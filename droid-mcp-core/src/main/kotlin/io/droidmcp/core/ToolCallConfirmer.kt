@@ -21,7 +21,9 @@ data class ToolCallRequest(
  * user a dialog ("Allow send_message to +1 555…?"). Return true to run the tool.
  *
  * Called on the caller's coroutine (switch to `Dispatchers.Main` yourself for UI). If it doesn't
- * answer within the registry's tool timeout, or throws, the call is declined.
+ * answer within the registry's tool timeout, or throws, the call is declined. Throw
+ * [ToolCallNotAnswered] when nobody got to answer (your own prompt timed out, or there was no way
+ * to ask), so the result says that instead of claiming the user said no.
  */
 fun interface ToolCallConfirmer {
     suspend fun confirm(request: ToolCallRequest): Boolean
@@ -52,3 +54,10 @@ fun interface ToolCallConfirmer {
         private const val MAX_ARGS_CHARS = 300
     }
 }
+
+/**
+ * Thrown from [ToolCallConfirmer.confirm] when the user didn't get to answer: the prompt timed out,
+ * couldn't be shown, or the host refused without asking. The call is declined as usual, and the `tool_call_declined` detail is
+ * [message], so the client and the audit log can tell it apart from a refusal.
+ */
+class ToolCallNotAnswered(override val message: String) : Exception(message)

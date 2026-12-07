@@ -28,7 +28,7 @@ data class SettingsState(
     val onWifi: Boolean = false,
     val alwaysAllowed: List<String> = emptyList(),
     /** Tools allowed "for 1 hour" right now. */
-    val temporarilyAllowed: Int = 0,
+    val temporarilyAllowed: Map<String, Long> = emptyMap(),
     val computerCount: Int = 0,
 ) {
     val currentNetworkTrusted: Boolean get() = currentSsid != null && currentSsid in trustedNetworks
@@ -65,6 +65,7 @@ sealed interface SettingsIntent {
     data class ForgetUnnamedNetwork(val fingerprint: String) : SettingsIntent
     data class ForgetAlwaysAllowed(val tool: String) : SettingsIntent
     data object ForgetTemporaryApprovals : SettingsIntent
+    data class ForgetTemporaryApproval(val tool: String) : SettingsIntent
     data object OpenComputers : SettingsIntent
 }
 

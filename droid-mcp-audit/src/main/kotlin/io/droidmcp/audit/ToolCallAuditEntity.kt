@@ -22,6 +22,9 @@ data class ToolCallAuditEntity(
     @ColumnInfo(name = "duration_ms") val durationMs: Long,
 )
 
+/** A client and the time of its most recent call (epoch millis). */
+data class ClientLastUsed(val clientLabel: String?, val lastUsed: Long)
+
 internal fun ToolCallAudit.toEntity(): ToolCallAuditEntity = ToolCallAuditEntity(
     timestamp = timestamp,
     toolName = toolName,

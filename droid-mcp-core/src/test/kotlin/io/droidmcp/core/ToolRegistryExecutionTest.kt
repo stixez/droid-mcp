@@ -112,6 +112,16 @@ class ToolRegistryExecutionTest {
     }
 
     @Test
+    fun `a confirmer that reports no answer passes its reason on`() = runBlocking {
+        var ran = false
+        val registry = ToolRegistry(confirmer = { throw ToolCallNotAnswered("Nobody answered on the phone.") })
+            .apply { register(destructive("send") { ran = true }) }
+        assertThat(registry.executeTool("send", emptyMap()).errorMessage)
+            .isEqualTo("tool_call_declined: Nobody answered on the phone.")
+        assertThat(ran).isFalse()
+    }
+
+    @Test
     fun `read-only tools that reach the internet still ask by default`() = runBlocking {
         var ran = false
         val fetch = object : McpTool {

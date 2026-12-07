@@ -1,5 +1,8 @@
 package io.droidmcp.app.feature.home
 
+import io.droidmcp.app.feature.activity.CallOutcome
+import io.droidmcp.app.feature.activity.outcome
+import androidx.compose.material.icons.outlined.Block
 import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
@@ -19,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.SystemUpdate
@@ -395,6 +399,21 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                         )
                     }
                 }
+                if (state.connection?.tls == true) {
+                    Spacer(Modifier.height(12.dp))
+                    if (state.client == ClientKind.ClaudeCode) {
+                        Banner(
+                            text = "Claude Code can't pin a self-signed certificate yet, so this command won't connect while HTTPS is on. " +
+                                "Use a client that can pin the fingerprint below, or turn off HTTPS in Settings.",
+                            icon = Icons.Outlined.Lock,
+                            tone = BannerTone.Attention,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                    }
+                    state.tlsFingerprint?.let { fingerprint ->
+                        FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
+                    }
+                }
             } else if (state.connectionKnown) {
                 Banner(
                     text = "Connect the phone to the same Wi-Fi as your computer, or switch to USB.",
@@ -493,14 +512,26 @@ private fun ActivityCard(state: HomeState, onOpen: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
-                        if (!last.success) {
-                            Icon(
-                                Icons.Outlined.ErrorOutline,
-                                contentDescription = "Failed",
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
+                        when (last.outcome()) {
+                            CallOutcome.Succeeded -> Unit
+                            CallOutcome.Failed -> {
+                                Icon(
+                                    Icons.Outlined.ErrorOutline,
+                                    contentDescription = "Failed",
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            CallOutcome.Declined, CallOutcome.NotAnswered -> {
+                                Icon(
+                                    Icons.Outlined.Block,
+                                    contentDescription = "Didn't run",
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
                         }
                         Text(last.toolName, style = AppTheme.code.label)
                         Text(
@@ -512,6 +543,24 @@ private fun ActivityCard(state: HomeState, onOpen: () -> Unit) {
                 }
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The certificate fingerprint a client pins for HTTPS, with a copy button. */
+@Composable
+private fun FingerprintRow(fingerprint: String, onCopy: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Certificate fingerprint (SHA-256)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(fingerprint, style = AppTheme.code.small)
+        }
+        IconButton(onClick = onCopy) {
+            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy fingerprint", modifier = Modifier.size(18.dp))
         }
     }
 }

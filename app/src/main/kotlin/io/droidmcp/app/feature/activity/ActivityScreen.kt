@@ -6,6 +6,19 @@ import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.HourglassEmpty
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,6 +66,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,8 +84,12 @@ import java.io.File
 import java.util.Calendar
 import java.util.Date
 
+/**
+ * @param title "Activity" as a tab; a computer's name when opened from Computers.
+ * @param onBack Shows a back arrow when the screen sits on top of another one.
+ */
 @Composable
-fun ActivityRoute(viewModel: ActivityViewModel) {
+fun ActivityRoute(viewModel: ActivityViewModel, title: String = "Activity", onBack: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -86,14 +105,33 @@ fun ActivityRoute(viewModel: ActivityViewModel) {
     }
 
     ScreenScaffold(
-        title = "Activity",
+        title = title,
         snackbarHostState = snackbar,
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                }
+            }
+        },
         actions = {
-            IconButton(onClick = { viewModel.onIntent(ActivityIntent.Export) }, enabled = state.items.isNotEmpty()) {
+            IconButton(
+                onClick = { viewModel.onIntent(ActivityIntent.SetSearchOpen(!state.searchOpen)) },
+                enabled = !state.logEmpty,
+            ) {
+                Icon(
+                    if (state.searchOpen) Icons.Outlined.SearchOff else Icons.Outlined.Search,
+                    contentDescription = if (state.searchOpen) "Close search" else "Search activity",
+                )
+            }
+            IconButton(onClick = { viewModel.onIntent(ActivityIntent.Export) }, enabled = !state.logEmpty) {
                 Icon(Icons.Outlined.IosShare, contentDescription = "Export as JSON")
             }
-            IconButton(onClick = { viewModel.onIntent(ActivityIntent.AskClear) }, enabled = state.items.isNotEmpty()) {
-                Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear activity")
+            // Clearing deletes every computer's calls, so only offer it on the full log, not one computer's view.
+            if (onBack == null) {
+                IconButton(onClick = { viewModel.onIntent(ActivityIntent.AskClear) }, enabled = !state.logEmpty) {
+                    Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear activity")
+                }
             }
         },
     ) { padding ->
@@ -125,22 +163,64 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    if (state.items.isEmpty()) {
+    if (state.error != null) {
+        MessageState(Icons.Outlined.ErrorOutline, "Something went wrong", state.error, Modifier.padding(contentPadding))
+        return
+    }
+    if (state.logEmpty && !state.filtered) {
         EmptyActivity(Modifier.padding(contentPadding))
         return
     }
     LazyColumn(
         contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = 24.dp),
     ) {
+        if (state.searchOpen) {
+            item(key = "search") {
+                val focus = remember { FocusRequester() }
+                // Opening search is a request to type: focus the field and bring up the keyboard.
+                LaunchedEffect(Unit) { focus.requestFocus() }
+                OutlinedTextField(
+                    value = state.search,
+                    onValueChange = { onIntent(ActivityIntent.SetSearch(it)) },
+                    placeholder = { Text("Tool, argument or error") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp)
+                        .focusRequester(focus),
+                )
+            }
+        }
         item(key = "filters") {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 ActivityFilter.entries.forEach { filter ->
                     FilterChip(
                         selected = state.filter == filter,
                         onClick = { onIntent(ActivityIntent.SetFilter(filter)) },
-                        label = {
-                            Text(if (filter == ActivityFilter.Failed) "Failed (${state.failedCount})" else filter.label)
-                        },
+                        label = { Text(filter.label) },
+                    )
+                }
+                if (state.clients.size > 1 || state.client != null) {
+                    MenuChip(
+                        label = state.client?.let { clientName(it) } ?: "Any computer",
+                        selected = state.client != null,
+                        options = listOf(null to "Any computer") + state.clients.map { it to (clientName(it) ?: it) },
+                        onSelect = { onIntent(ActivityIntent.SetClient(it)) },
+                    )
+                }
+                if (state.tools.size > 1 || state.tool != null) {
+                    MenuChip(
+                        label = state.tool ?: "Any tool",
+                        selected = state.tool != null,
+                        options = listOf(null to "Any tool") + state.tools.map { it to it },
+                        onSelect = { onIntent(ActivityIntent.SetTool(it)) },
                     )
                 }
             }
@@ -162,12 +242,50 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
             }
         }
         if (state.visible.isEmpty()) {
-            item(key = "none-failed") {
+            item(key = "no-match") {
+                Column(Modifier.padding(20.dp)) {
+                    Text(
+                        "No calls match these filters.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = { onIntent(ActivityIntent.ClearFilters) }, contentPadding = PaddingValues(0.dp)) {
+                        Text("Clear filters")
+                    }
+                }
+            }
+        } else if (state.capped) {
+            item(key = "capped") {
                 Text(
-                    "No failed calls.",
-                    style = MaterialTheme.typography.bodyLarge,
+                    "Showing the newest ${state.feedLimit} matching calls. Narrow the filters to find older ones, or export the full log.",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(20.dp),
+                )
+            }
+        }
+    }
+}
+
+/** A filter chip that opens a menu of [options] (value to label). */
+@Composable
+private fun MenuChip(label: String, selected: Boolean, options: List<Pair<String?, String>>, onSelect: (String?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected,
+            onClick = { open = true },
+            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingIcon = { Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (value, text) ->
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    onClick = {
+                        open = false
+                        onSelect(value)
+                    },
                 )
             }
         }
@@ -184,10 +302,12 @@ private fun ActivityRow(item: ActivityItem, onClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val (container, tint, icon) = when {
-            item.success -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Icons.Outlined.Check)
-            item.declined -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Icons.Outlined.Block)
-            else -> Triple(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, Icons.Outlined.ErrorOutline)
+        val outcome = item.outcome
+        val (container, tint, icon) = when (outcome) {
+            CallOutcome.Succeeded -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Icons.Outlined.Check)
+            CallOutcome.Declined -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Icons.Outlined.Block)
+            CallOutcome.NotAnswered -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Icons.Outlined.HourglassEmpty)
+            CallOutcome.Failed -> Triple(MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer, Icons.Outlined.ErrorOutline)
         }
         Box(
             Modifier
@@ -197,11 +317,7 @@ private fun ActivityRow(item: ActivityItem, onClick: () -> Unit) {
         ) {
             Icon(
                 icon,
-                contentDescription = when {
-                    item.success -> "Succeeded"
-                    item.declined -> "Declined"
-                    else -> "Failed"
-                },
+                contentDescription = outcome.label,
                 tint = tint,
                 modifier = Modifier.size(18.dp),
             )
@@ -210,17 +326,14 @@ private fun ActivityRow(item: ActivityItem, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(item.toolName, style = AppTheme.code.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                when {
-                    item.declined -> "You declined this"
-                    !item.success && item.error != null -> item.error
-                    else -> listOfNotNull(clientName(item.client), "${item.durationMs} ms").joinToString(" · ")
+                when (outcome) {
+                    CallOutcome.Declined -> "You declined this"
+                    CallOutcome.NotAnswered -> item.reason ?: outcome.label
+                    CallOutcome.Failed -> item.error ?: outcome.label
+                    CallOutcome.Succeeded -> listOfNotNull(clientName(item.client), "${item.durationMs} ms").joinToString(" · ")
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = when {
-                    item.success -> MaterialTheme.colorScheme.onSurfaceVariant
-                    item.declined -> MaterialTheme.colorScheme.tertiary
-                    else -> MaterialTheme.colorScheme.error
-                },
+                color = outcome.color(),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -250,17 +363,12 @@ private fun DetailSheet(item: ActivityItem, onDismiss: () -> Unit) {
             Text(item.toolName, style = AppTheme.code.label.copy(fontSize = MaterialTheme.typography.titleLarge.fontSize))
             Spacer(Modifier.height(4.dp))
             Text(
-                when {
-                    item.success -> "Succeeded"
-                    item.declined -> "Declined on the phone"
-                    else -> "Failed"
+                when (item.outcome) {
+                    CallOutcome.Declined -> "Declined on the phone"
+                    else -> item.outcome.label
                 },
                 style = MaterialTheme.typography.labelLarge,
-                color = when {
-                    item.success -> MaterialTheme.colorScheme.primary
-                    item.declined -> MaterialTheme.colorScheme.tertiary
-                    else -> MaterialTheme.colorScheme.error
-                },
+                color = if (item.outcome == CallOutcome.Succeeded) MaterialTheme.colorScheme.primary else item.outcome.color(),
             )
             Spacer(Modifier.height(16.dp))
             DetailLine("When", DateUtils.formatDateTime(context, item.timestamp, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME))
@@ -268,7 +376,7 @@ private fun DetailSheet(item: ActivityItem, onDismiss: () -> Unit) {
             DetailLine("Took", "${item.durationMs} ms")
             if (item.error != null) {
                 Spacer(Modifier.height(16.dp))
-                SheetLabel("Error", copyText = item.error)
+                SheetLabel(if (item.outcome == CallOutcome.Failed) "Error" else "Reason", copyText = item.error)
                 Text(item.error, style = AppTheme.code.medium, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(16.dp))
@@ -307,6 +415,17 @@ private fun DetailLine(label: String, value: String) {
 
 @Composable
 private fun EmptyActivity(modifier: Modifier = Modifier) {
+    MessageState(
+        Icons.Outlined.History,
+        "Nothing yet",
+        "Every tool a client calls shows up here, with what it asked for and how it went. Kept for 7 days.",
+        modifier,
+    )
+}
+
+/** A centered icon, title and explanation for screens with nothing to list. */
+@Composable
+private fun MessageState(icon: ImageVector, title: String, text: String, modifier: Modifier = Modifier) {
     Column(
         modifier
             .fillMaxSize()
@@ -320,13 +439,13 @@ private fun EmptyActivity(modifier: Modifier = Modifier) {
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(16.dp))
-        Text("Nothing yet", style = MaterialTheme.typography.titleLarge)
+        Text(title, style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Every tool a client calls shows up here, with what it asked for and how it went. Kept for 7 days.",
+            text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -334,7 +453,22 @@ private fun EmptyActivity(modifier: Modifier = Modifier) {
     }
 }
 
-private fun clientName(label: String?): String? = when (label) {
+private val CallOutcome.label: String
+    get() = when (this) {
+        CallOutcome.Succeeded -> "Succeeded"
+        CallOutcome.Failed -> "Failed"
+        CallOutcome.Declined -> "Declined"
+        CallOutcome.NotAnswered -> "Didn't run"
+    }
+
+@Composable
+private fun CallOutcome.color(): Color = when (this) {
+    CallOutcome.Succeeded -> MaterialTheme.colorScheme.onSurfaceVariant
+    CallOutcome.Declined, CallOutcome.NotAnswered -> MaterialTheme.colorScheme.tertiary
+    CallOutcome.Failed -> MaterialTheme.colorScheme.error
+}
+
+internal fun clientName(label: String?): String? = when (label) {
     null -> null
     "primary" -> "Shared token"
     "anonymous" -> "Unauthenticated client"

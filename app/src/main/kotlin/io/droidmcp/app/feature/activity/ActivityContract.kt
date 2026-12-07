@@ -1,14 +1,46 @@
 package io.droidmcp.app.feature.activity
 
+import io.droidmcp.audit.AuditQuery
 import io.droidmcp.core.ToolCallAudit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import io.droidmcp.app.core.time.startOfDay
 
+/** Status chips. Calls that didn't run because of the approval prompt aren't failures. */
 enum class ActivityFilter(val label: String) {
     All("All"),
     Failed("Failed"),
+    NotRun("Didn't run"),
 }
+
+/** How a call ended, as the log shows it. */
+enum class CallOutcome {
+    Succeeded,
+
+    /** The tool ran and reported an error. */
+    Failed,
+
+    /** The person tapped Deny on the phone. */
+    Declined,
+
+    /** Stopped at the approval step without a Deny: nobody answered, or the phone couldn't ask. */
+    NotAnswered,
+}
+
+/** Classifies a logged call from its success flag and error envelope. */
+fun callOutcome(success: Boolean, error: String?): CallOutcome = when {
+    success -> CallOutcome.Succeeded
+    error == null || !error.startsWith(DECLINED_CODE) -> CallOutcome.Failed
+    error.startsWith(USER_DECLINED) -> CallOutcome.Declined
+    else -> CallOutcome.NotAnswered
+}
+
+fun ToolCallAudit.outcome(): CallOutcome = callOutcome(success, errorMessage)
+
+private const val DECLINED_CODE = "tool_call_declined"
+
+/** The core's wording when the confirmer returned false, which the app does only for a Deny. */
+private const val USER_DECLINED = "tool_call_declined: The user didn't approve"
 
 /** One row of the feed, keyed by timestamp + name (the audit table has no exposed id). */
 data class ActivityItem(
@@ -22,12 +54,10 @@ data class ActivityItem(
     /** Pretty-printed arguments, or null when the call had none. */
     val arguments: String?,
 ) {
-    /** The user said no on the phone (or didn't answer); shown apart from real failures. */
-    val declined: Boolean get() = !success && error?.startsWith(DECLINED_PREFIX) == true
+    val outcome: CallOutcome get() = callOutcome(success, error)
 
-    companion object {
-        const val DECLINED_PREFIX = "tool_call_declined"
-    }
+    /** The error without its `code: ` prefix, for calls that didn't get past the approval step. */
+    val reason: String? get() = error?.substringAfter(": ", missingDelimiterValue = error)
 }
 
 /** A day heading and its calls. */
@@ -35,22 +65,57 @@ data class ActivityDay(val dayStart: Long, val items: List<ActivityItem>)
 
 data class ActivityState(
     val loading: Boolean = true,
+    /** Calls matching [client], [tool] and [search], newest first (status is applied on top). */
     val items: List<ActivityItem> = emptyList(),
     val filter: ActivityFilter = ActivityFilter.All,
+    /** Only this client's calls; null for every client. */
+    val client: String? = null,
+    /** Only calls to this tool; null for every tool. */
+    val tool: String? = null,
+    val search: String = "",
+    val searchOpen: Boolean = false,
+    /** Clients and tools that appear in the log, for the filter menus. */
+    val clients: List<String> = emptyList(),
+    val tools: List<String> = emptyList(),
+    /** The log has no calls at all (as opposed to none matching the filters). */
+    val logEmpty: Boolean = true,
+    /** The query hit [feedLimit], so older matching calls aren't shown. */
+    val capped: Boolean = false,
+    val feedLimit: Int = 0,
+    /** The log couldn't be read. */
+    val error: String? = null,
     val selected: ActivityItem? = null,
     val confirmClear: Boolean = false,
 ) {
     val visible: List<ActivityItem>
-        get() = if (filter == ActivityFilter.Failed) items.filterNot { it.success } else items
+        get() = when (filter) {
+            ActivityFilter.All -> items
+            ActivityFilter.Failed -> items.filter { it.outcome == CallOutcome.Failed }
+            ActivityFilter.NotRun -> items.filter { it.outcome == CallOutcome.Declined || it.outcome == CallOutcome.NotAnswered }
+        }
 
     val days: List<ActivityDay>
         get() = visible.groupBy { startOfDay(it.timestamp) }.map { (day, items) -> ActivityDay(day, items) }
 
-    val failedCount: Int get() = items.count { !it.success }
+    val filtered: Boolean get() = filter != ActivityFilter.All || client != null || tool != null || search.isNotBlank()
+
+    /** What the database query needs; the status chip only narrows between failures in memory. */
+    val query: AuditQuery
+        get() = AuditQuery(
+            client = client,
+            tool = tool,
+            success = if (filter == ActivityFilter.All) null else false,
+            text = search.trim().ifEmpty { null },
+        )
 }
 
 sealed interface ActivityIntent {
     data class SetFilter(val filter: ActivityFilter) : ActivityIntent
+    data class SetClient(val client: String?) : ActivityIntent
+    data class SetTool(val tool: String?) : ActivityIntent
+    data class SetSearch(val text: String) : ActivityIntent
+    data class SetSearchOpen(val open: Boolean) : ActivityIntent
+    data object ClearFilters : ActivityIntent
     data class Select(val item: ActivityItem) : ActivityIntent
     data object DismissDetail : ActivityIntent
     data object AskClear : ActivityIntent

@@ -190,6 +190,8 @@ class ToolRegistry(
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             null
+        } catch (e: ToolCallNotAnswered) {
+            return ToolResult.error("tool_call_declined", e.message)
         } catch (_: Exception) {
             false
         }

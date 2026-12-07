@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import io.droidmcp.core.AuditSink
 import io.droidmcp.core.ToolCallAudit
+import io.droidmcp.core.support.SqlLike
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,6 +80,29 @@ class RoomAuditSink(
     /** Reactive newest-first stream for a browse UI. */
     fun observe(limit: Int = 100): Flow<List<ToolCallAudit>> =
         dao.observe(limit).map { rows -> rows.map { it.toAudit() } }
+
+    /**
+     * Reactive newest-first stream narrowed by [query], over the whole retained history rather
+     * than the newest rows only.
+     */
+    fun observe(query: AuditQuery, limit: Int = 100): Flow<List<ToolCallAudit>> =
+        dao.observeFiltered(
+            client = query.client,
+            tool = query.tool,
+            success = query.success,
+            pattern = query.text?.trim()?.takeIf { it.isNotEmpty() }?.let { "%${SqlLike.escape(it)}%" },
+            limit = limit,
+        ).map { rows -> rows.map { it.toAudit() } }
+
+    /** Client label (null for in-process calls) to the time of its most recent call. */
+    fun observeLastUsed(): Flow<Map<String?, Long>> =
+        dao.observeLastUsed().map { rows -> rows.associate { it.clientLabel to it.lastUsed } }
+
+    /** Tool names that appear in the log, alphabetically. */
+    fun observeToolNames(): Flow<List<String>> = dao.observeToolNames()
+
+    /** Number of retained calls, updated as rows are added or pruned. */
+    fun observeCount(): Flow<Int> = dao.observeCount()
 
     suspend fun count(): Int = dao.count()
 

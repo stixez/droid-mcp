@@ -64,7 +64,7 @@ class SettingsViewModel(
             }
         }
         approvals?.let { memory ->
-            viewModelScope.launch { memory.temporary.collect { setState { copy(temporarilyAllowed = it.size) } } }
+            viewModelScope.launch { memory.temporary.collect { setState { copy(temporarilyAllowed = it) } } }
         }
     }
 
@@ -151,6 +151,7 @@ class SettingsViewModel(
                 update { it.copy(trustedFingerprints = it.trustedFingerprints - intent.fingerprint) }
             is SettingsIntent.ForgetAlwaysAllowed -> approvals?.forgetAlways(intent.tool)
             SettingsIntent.ForgetTemporaryApprovals -> approvals?.forgetTemporary()
+            is SettingsIntent.ForgetTemporaryApproval -> approvals?.forgetTemporary(intent.tool)
             SettingsIntent.OpenComputers -> emit(SettingsEffect.NavigateComputers)
         }
     }

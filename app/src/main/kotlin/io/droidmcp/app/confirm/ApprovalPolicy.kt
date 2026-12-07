@@ -17,7 +17,12 @@ interface ApprovalMemory {
     val temporary: StateFlow<Map<String, Long>>
     fun forgetAlways(tool: String)
     fun forgetTemporary()
+    fun forgetTemporary(tool: String)
 }
+
+/** Pure: 1-hour approvals still running at [now], soonest to end first. */
+fun activeApprovals(temporary: Map<String, Long>, now: Long): List<Pair<String, Long>> =
+    temporary.filterValues { it > now }.toList().sortedBy { it.second }
 
 /**
  * Remembers approvals beyond a single call, so a client doing ten timers in a row doesn't need
@@ -98,6 +103,10 @@ class ApprovalPolicy(
 
     override fun forgetTemporary() {
         _temporary.value = emptyMap()
+    }
+
+    override fun forgetTemporary(tool: String) {
+        _temporary.update { it - tool }
     }
 
     companion object {

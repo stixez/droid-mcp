@@ -27,6 +27,8 @@ data class HomeState(
     val token: String? = null,
     val port: Int = 8080,
     val tls: Boolean = false,
+    /** SHA-256 of the HTTPS certificate clients pin; null while HTTPS is off or not started. */
+    val tlsFingerprint: String? = null,
     val client: ClientKind = ClientKind.ClaudeCode,
     val route: Route = Route.Wifi,
     /** USB was picked for the user because there was no Wi-Fi address; undone when one appears. */
@@ -123,6 +125,7 @@ sealed interface HomeIntent {
     data object CopyConfig : HomeIntent
     data object CopyUrl : HomeIntent
     data object CopyToken : HomeIntent
+    data object CopyFingerprint : HomeIntent
     data object CopyAdbForward : HomeIntent
     data object OpenPermissions : HomeIntent
     data object OpenActivity : HomeIntent

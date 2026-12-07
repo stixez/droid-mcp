@@ -59,6 +59,8 @@ sealed interface ServerStatus {
         val token: String,
         val toolCount: Int,
         val startedAt: Long,
+        /** Listening on loopback only, reached through `adb forward`. */
+        val usbOnly: Boolean = false,
     ) : ServerStatus
 
     /**
@@ -132,6 +134,12 @@ interface PairingControl {
 
     /** The computer's token stops working at once. */
     suspend fun revokeComputer(name: String)
+
+    /**
+     * Give [name] a new token and stop the old one at once, keeping the name (and so its activity).
+     * Null if there's no such computer.
+     */
+    suspend fun replaceToken(name: String): PairedComputer?
 }
 
 /**
@@ -348,6 +356,15 @@ class ServerController(
             server?.restoreClient(computer.toClient())
         }
         return computer
+    }
+
+    override suspend fun replaceToken(name: String): PairedComputer? = buildLock.withLock {
+        val old = settings.snapshot().pairedComputers.firstOrNull { it.name == name } ?: return@withLock null
+        val fresh = old.copy(token = SettingsRepository.newToken())
+        settings.update { s -> s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) fresh else it }) }
+        // Same label: replaces the old token in the live server.
+        server?.restoreClient(fresh.toClient())
+        fresh
     }
 
     override suspend fun revokeComputer(name: String) {
@@ -585,6 +602,7 @@ class ServerController(
         token = s.token.orEmpty(),
         toolCount = visibleToolCount(running, s),
         startedAt = System.currentTimeMillis(),
+        usbOnly = s.usbOnly,
     )
 
     /** What clients see in tools/list: read-only mode hides every tool that changes something. */
