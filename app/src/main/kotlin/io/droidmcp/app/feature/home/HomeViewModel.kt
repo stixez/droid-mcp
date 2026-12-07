@@ -13,6 +13,7 @@ import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.SettingsStore
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.core.ToolCallAudit
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -43,6 +44,9 @@ class HomeViewModel(
                 .collect { (status, restart) -> setState { copy(status = status, restartNeeded = restart) } }
         }
         viewModelScope.launch {
+            server.tlsFingerprint.collect { setState { copy(tlsFingerprint = it) } }
+        }
+        viewModelScope.launch {
             server.pausedWhileClosed.collect { setState { copy(pausedWhileClosed = it) } }
         }
         viewModelScope.launch {
@@ -62,7 +66,8 @@ class HomeViewModel(
             }
         }
         viewModelScope.launch {
-            recentCalls.collect { calls ->
+            // A broken audit database only costs the activity card, never the app.
+            recentCalls.catch { emit(emptyList()) }.collect { calls ->
                 val startOfDay = startOfDay(now())
                 val today = calls.count { it.timestamp >= startOfDay }
                 setState {
@@ -88,6 +93,9 @@ class HomeViewModel(
             }
             HomeIntent.CopyUrl -> currentState.connection?.let { emit(HomeEffect.Copy(it.url, "Address", sensitive = false)) }
             HomeIntent.CopyToken -> currentState.connection?.token?.let { emit(HomeEffect.Copy(it, "Token", sensitive = true)) }
+            HomeIntent.CopyFingerprint -> currentState.tlsFingerprint?.let {
+                emit(HomeEffect.Copy(it, "Fingerprint", sensitive = false))
+            }
             HomeIntent.CopyAdbForward ->
                 emit(HomeEffect.Copy(ConnectionInfo.adbForwardCommand(currentState.activePort), "adb command", sensitive = false))
             HomeIntent.OpenPermissions -> emit(HomeEffect.NavigatePermissions)

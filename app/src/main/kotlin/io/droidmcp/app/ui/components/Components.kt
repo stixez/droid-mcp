@@ -1,5 +1,8 @@
 package io.droidmcp.app.ui.components
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.IconButton
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -260,4 +263,22 @@ fun Tag(text: String, modifier: Modifier = Modifier, color: Color = MaterialThem
 @Composable
 fun TagRow(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
+}
+
+/** The HTTPS certificate fingerprint clients pin, with a copy button. */
+@Composable
+fun FingerprintRow(fingerprint: String, onCopy: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "Certificate fingerprint (SHA-256)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(fingerprint, style = AppTheme.code.small)
+        }
+        IconButton(onClick = onCopy) {
+            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy fingerprint", modifier = Modifier.size(18.dp))
+        }
+    }
 }

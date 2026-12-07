@@ -105,9 +105,20 @@ class ToolRegistryExecutionTest {
     fun `a confirmer that throws or never answers declines`() = runBlocking {
         var ran = false
         val throwing = ToolRegistry(confirmer = { error("boom") }).apply { register(destructive("a") { ran = true }) }
-        assertThat(throwing.executeTool("a", emptyMap()).errorMessage).startsWith("tool_call_declined")
+        assertThat(throwing.executeTool("a", emptyMap()).errorMessage)
+            .isEqualTo("tool_call_declined: Couldn't ask for approval of 'a' (boom). It did not run.")
         val silent = ToolRegistry(toolTimeoutMs = 50, confirmer = { awaitCancellation() }).apply { register(destructive("b") { ran = true }) }
         assertThat(silent.executeTool("b", emptyMap()).errorMessage).startsWith("tool_call_declined")
+        assertThat(ran).isFalse()
+    }
+
+    @Test
+    fun `a confirmer that reports no answer passes its reason on`() = runBlocking {
+        var ran = false
+        val registry = ToolRegistry(confirmer = { throw ToolCallNotAnswered("Nobody answered on the phone.") })
+            .apply { register(destructive("send") { ran = true }) }
+        assertThat(registry.executeTool("send", emptyMap()).errorMessage)
+            .isEqualTo("tool_call_declined: Nobody answered on the phone.")
         assertThat(ran).isFalse()
     }
 

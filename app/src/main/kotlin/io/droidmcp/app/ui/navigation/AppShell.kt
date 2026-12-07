@@ -60,9 +60,11 @@ import io.droidmcp.app.feature.setup.SetupRoute
 import io.droidmcp.app.feature.setup.SetupViewModel
 import io.droidmcp.app.feature.tools.ToolsRoute
 import io.droidmcp.app.feature.tools.ToolsViewModel
+import io.droidmcp.audit.AuditQuery
 import io.droidmcp.audit.RoomAuditSink
 import io.droidmcp.core.ToolCallAudit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -82,6 +84,10 @@ data class SetupKey(val firstRun: Boolean) : NavKey
 
 @Serializable
 data object ComputersKey : NavKey
+
+/** The activity log filtered to one paired computer, opened from Computers. */
+@Serializable
+data class ComputerActivityKey(val name: String) : NavKey
 
 /** Rows Home reads to count today's calls; the card shows "500+" beyond it. */
 private const val RECENT_CALLS = 500
@@ -215,10 +221,18 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     pairing = graph.server,
                                     settings = graph.settings,
                                     network = graph.networkUpdates,
-                                    recentCalls = graph.audit.observe(limit = RECENT_CALLS),
+                                    lastUsed = graph.audit.observeLastUsed(),
                                     status = graph.server.status,
                                 )
                             },
+                            onBack = { backStack.removeLastOrNull() },
+                            onOpenActivity = { name -> backStack.add(ComputerActivityKey(name)) },
+                        )
+                    }
+                    entry<ComputerActivityKey> { key ->
+                        ActivityRoute(
+                            viewModel = viewModel { ActivityViewModel(AuditLog(graph.audit), lockedClient = key.name) },
+                            title = key.name,
                             onBack = { backStack.removeLastOrNull() },
                         )
                     }
@@ -261,7 +275,10 @@ private fun NavBackStack<NavKey>.replaceAll(vararg keys: NavKey) {
 
 /** Adapts the Room audit sink to what the Activity screen needs. */
 private class AuditLog(private val sink: RoomAuditSink) : ActivityLog {
-    override fun observe(limit: Int): Flow<List<ToolCallAudit>> = sink.observe(limit)
+    override fun observe(query: AuditQuery, limit: Int): Flow<List<ToolCallAudit>> = sink.observe(query, limit)
+    override fun observeClients(): Flow<List<String?>> = sink.observeLastUsed().map { it.keys.toList() }
+    override fun observeToolNames(): Flow<List<String>> = sink.observeToolNames()
     override suspend fun clear() = sink.clear()
-    override suspend fun exportJson(): String = sink.exportJson()
+    override suspend fun exportJson(client: String?): String =
+        if (client == null) sink.exportJson() else sink.exportJson(client)
 }

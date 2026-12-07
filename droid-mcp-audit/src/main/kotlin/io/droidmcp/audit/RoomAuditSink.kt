@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import io.droidmcp.core.AuditSink
 import io.droidmcp.core.ToolCallAudit
+import io.droidmcp.core.support.SqlLike
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -80,6 +81,33 @@ class RoomAuditSink(
     fun observe(limit: Int = 100): Flow<List<ToolCallAudit>> =
         dao.observe(limit).map { rows -> rows.map { it.toAudit() } }
 
+    /**
+     * Reactive newest-first stream narrowed by [query], over the whole retained history rather
+     * than the newest rows only.
+     */
+    fun observe(query: AuditQuery, limit: Int = 100): Flow<List<ToolCallAudit>> {
+        val text = query.text?.trim()?.takeIf { it.isNotEmpty() }
+        return dao.observeFiltered(
+            client = query.client,
+            tool = query.tool,
+            success = query.success,
+            pattern = text?.let { "%${SqlLike.escape(it)}%" },
+            // Arguments are stored as JSON, where a quote reads \" and a newline \n.
+            argsPattern = text?.let { "%${SqlLike.escape(jsonEscape(it))}%" },
+            limit = limit,
+        ).map { rows -> rows.map { it.toAudit() } }
+    }
+
+    /** Client label (null for in-process calls) to the time of its most recent call. */
+    fun observeLastUsed(): Flow<Map<String?, Long>> =
+        dao.observeLastUsed().map { rows -> rows.associate { it.clientLabel to it.lastUsed } }
+
+    /** Tool names that appear in the log, alphabetically. */
+    fun observeToolNames(): Flow<List<String>> = dao.observeToolNames()
+
+    /** Number of retained calls, updated as rows are added or pruned. */
+    fun observeCount(): Flow<Int> = dao.observeCount()
+
     suspend fun count(): Int = dao.count()
 
     /** Force a retention sweep now. @return rows deleted. No-op if retention is zero. */
@@ -91,9 +119,14 @@ class RoomAuditSink(
     suspend fun clear() = dao.clear()
 
     /** Serialize the full history (oldest-first) to a JSON array string. */
-    suspend fun exportJson(): String {
+    suspend fun exportJson(): String = toJson(dao.all())
+
+    /** Serialize one client's history (oldest-first), e.g. to share a single computer's calls. */
+    suspend fun exportJson(clientLabel: String): String = toJson(dao.allForClient(clientLabel))
+
+    private fun toJson(rows: List<ToolCallAuditEntity>): String {
         val array = JSONArray()
-        dao.all().forEach { row ->
+        rows.forEach { row ->
             array.put(
                 JSONObject().apply {
                     put("timestamp", row.timestamp)
@@ -125,6 +158,9 @@ class RoomAuditSink(
 
     companion object {
         const val DB_NAME: String = "droid_mcp_audit.db"
+
+        /** [text] as it appears inside a JSON string literal (without the surrounding quotes). */
+        internal fun jsonEscape(text: String): String = JSONObject.quote(text).removeSurrounding("\"")
         private const val PRUNE_INTERVAL_MS = 60_000L
     }
 }

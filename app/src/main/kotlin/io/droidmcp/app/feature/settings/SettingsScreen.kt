@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +48,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import io.droidmcp.app.confirm.activeApprovals
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +74,8 @@ import io.droidmcp.app.ui.components.SettingsGroup
 import io.droidmcp.app.ui.components.SwitchRow
 import io.droidmcp.app.ui.grant.rememberGrantLauncher
 import io.droidmcp.app.ui.grant.startSafely
+import io.droidmcp.app.ui.components.FingerprintRow
+import io.droidmcp.app.ui.copyText
 import io.droidmcp.app.ui.theme.AppTheme
 
 @Composable
@@ -93,6 +99,9 @@ fun SettingsRoute(
                 SettingsEffect.NavigateComputers -> onOpenComputers()
                 is SettingsEffect.OpenUrl -> context.startSafely(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
                 is SettingsEffect.Message -> snackbar.showSnackbar(effect.text)
+                is SettingsEffect.Copy -> if (context.copyText(effect.what, effect.text, sensitive = false)) {
+                    snackbar.showSnackbar("${effect.what} copied")
+                }
             }
         }
     }
@@ -197,8 +206,18 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
 
         item(key = "approvals-header") { SectionHeader("Approvals", subtitle = "Tools that run without asking you first") }
         item(key = "approvals") {
+            // Re-read the clock every 30 s, so expired 1-hour approvals drop off and "min left" stays
+            // true, and at once when approvals change (one granted while this screen is open).
+            val now by produceState(System.currentTimeMillis(), state.temporarilyAllowed) {
+                value = System.currentTimeMillis()
+                while (true) {
+                    delay(30_000)
+                    value = System.currentTimeMillis()
+                }
+            }
+            val temporary = activeApprovals(state.temporarilyAllowed, now)
             SettingsGroup {
-                if (state.alwaysAllowed.isEmpty() && state.temporarilyAllowed == 0) {
+                if (state.alwaysAllowed.isEmpty() && temporary.isEmpty()) {
                     Text(
                         "Nothing yet. When you tap \"Always allow\" on an approval, the tool shows up here.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -216,21 +235,23 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                         onRemove = { onIntent(SettingsIntent.ForgetAlwaysAllowed(tool)) },
                     )
                 }
-                if (state.temporarilyAllowed > 0) {
-                    if (state.alwaysAllowed.isNotEmpty()) RowDivider()
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            if (state.temporarilyAllowed == 1) "1 tool allowed for the next hour" else "${state.temporarilyAllowed} tools allowed for the next hour",
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = { onIntent(SettingsIntent.ForgetTemporaryApprovals) }) { Text("Ask again") }
-                    }
+                temporary.forEachIndexed { index, (tool, until) ->
+                    if (index > 0 || state.alwaysAllowed.isNotEmpty()) RowDivider()
+                    val minutes = ((until - now + 59_999) / 60_000).coerceAtLeast(1)
+                    RemovableRow(
+                        title = tool,
+                        subtitle = if (minutes == 1L) "Allowed for 1 more minute" else "Allowed for $minutes more minutes",
+                        mono = true,
+                        removeLabel = "Ask again for $tool",
+                        onRemove = { onIntent(SettingsIntent.ForgetTemporaryApproval(tool)) },
+                    )
+                }
+                if (temporary.size > 1) {
+                    RowDivider()
+                    TextButton(
+                        onClick = { onIntent(SettingsIntent.ForgetTemporaryApprovals) },
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    ) { Text("Ask again for all ${temporary.size}") }
                 }
             }
         }
@@ -273,10 +294,11 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     onChange = { onIntent(SettingsIntent.SetTls(it)) },
                 )
                 state.tlsFingerprint?.let { fingerprint ->
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                        Text("Certificate fingerprint (SHA-256)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(fingerprint, style = AppTheme.code.small)
-                    }
+                    FingerprintRow(
+                        fingerprint,
+                        onCopy = { onIntent(SettingsIntent.CopyFingerprint) },
+                        modifier = Modifier.padding(start = 16.dp, end = 4.dp, bottom = 8.dp),
+                    )
                 }
                 RowDivider()
                 SwitchRow(

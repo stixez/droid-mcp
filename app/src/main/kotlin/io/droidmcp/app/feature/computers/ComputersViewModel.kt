@@ -6,8 +6,8 @@ import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
 import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.app.data.settings.SettingsStore
-import io.droidmcp.core.ToolCallAudit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -16,14 +16,16 @@ class ComputersViewModel(
     private val pairing: PairingControl,
     private val settings: SettingsStore,
     network: Flow<LocalNetwork>,
-    recentCalls: Flow<List<ToolCallAudit>>,
+    /** Client label to the time of its latest call, over the whole activity log. */
+    lastUsed: Flow<Map<String?, Long>>,
     status: Flow<ServerStatus> = flowOf(ServerStatus.Stopped),
 ) : MviViewModel<ComputersState, ComputersIntent, ComputersEffect>(ComputersState()) {
 
     init {
         viewModelScope.launch {
-            combine(settings.settings, recentCalls, status) { s, calls, st -> Triple(s, calls, st) }.collect { (s, calls, st) ->
-                val lastUse = calls.groupBy { it.clientLabel }.mapValues { (_, rows) -> rows.maxOf { it.timestamp } }
+            // A broken audit database only costs the "last used" line.
+            val lastUse = lastUsed.catch { emit(emptyMap()) }
+            combine(settings.settings, lastUse, status) { s, used, st -> Triple(s, used, st) }.collect { (s, lastUse, st) ->
                 // A running server keeps its port and scheme until restarted, whatever Settings says now.
                 val live = st as? ServerStatus.Running
                 setState {
@@ -69,6 +71,21 @@ class ComputersViewModel(
             }
             ComputersIntent.CopyJson -> currentState.showingConnection?.let {
                 emit(ComputersEffect.Copy(it.jsonConfig(), "Config"))
+            }
+            is ComputersIntent.AskReplaceToken -> setState { copy(confirmReplace = intent.name) }
+            ComputersIntent.CancelReplaceToken -> setState { copy(confirmReplace = null) }
+            ComputersIntent.ConfirmReplaceToken -> {
+                val name = currentState.confirmReplace ?: return
+                setState { copy(confirmReplace = null) }
+                viewModelScope.launch {
+                    val fresh = pairing.replaceToken(name) ?: return@launch
+                    setState { copy(showing = fresh) }
+                    emit(ComputersEffect.Message("New token for $name. The old one no longer works"))
+                }
+            }
+            is ComputersIntent.OpenActivity -> {
+                setState { copy(showing = null) }
+                emit(ComputersEffect.OpenActivity(intent.name))
             }
             is ComputersIntent.AskRevoke -> setState { copy(confirmRevoke = intent.name) }
             ComputersIntent.CancelRevoke -> setState { copy(confirmRevoke = null) }

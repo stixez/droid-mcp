@@ -22,6 +22,8 @@ data class ComputersState(
     val port: Int = 8080,
     val tls: Boolean = false,
     val confirmRevoke: String? = null,
+    /** Computer waiting for "Replace its token?" to be confirmed. */
+    val confirmReplace: String? = null,
 ) {
     /** Connection details for [showing], or null. */
     val showingConnection: ConnectionInfo?
@@ -43,11 +45,18 @@ sealed interface ComputersIntent {
     data class AskRevoke(val name: String) : ComputersIntent
     data object ConfirmRevoke : ComputersIntent
     data object CancelRevoke : ComputersIntent
+    data class AskReplaceToken(val name: String) : ComputersIntent
+    data object ConfirmReplaceToken : ComputersIntent
+    data object CancelReplaceToken : ComputersIntent
+    data class OpenActivity(val name: String) : ComputersIntent
 }
 
 sealed interface ComputersEffect {
     data class Copy(val text: String, val what: String) : ComputersEffect
     data class Message(val text: String) : ComputersEffect
+
+    /** Show the activity log filtered to this computer. */
+    data class OpenActivity(val name: String) : ComputersEffect
 }
 
 /** Pure: null when [name] can be used for a new computer, else why not. */

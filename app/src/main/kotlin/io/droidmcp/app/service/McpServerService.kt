@@ -96,6 +96,8 @@ class McpServerService : DroidMcpServerService() {
                 when {
                     status is ServerStatus.Paused -> status.reason.removePrefix("Paused: ").replaceFirstChar { it.uppercase() }
                     running == null -> "Starting the server"
+                    // Loopback only: the Wi-Fi address would look reachable but isn't.
+                    running.usbOnly -> "Listening over USB only, on port ${running.port}"
                     address != null -> "Listening on $address:${running.port}"
                     else -> "Running, but the phone has no network"
                 },

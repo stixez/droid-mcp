@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import io.droidmcp.app.MainActivity
 import io.droidmcp.app.R
 import io.droidmcp.core.ToolCallConfirmer
+import io.droidmcp.core.ToolCallNotAnswered
 import io.droidmcp.core.ToolCallRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +59,8 @@ data class PendingConfirmation(
 /**
  * Asks the person holding the phone before a client runs a tool that sends, deletes or changes
  * something. In the app it's a dialog; otherwise a heads-up notification with Allow and Deny.
- * No answer within [timeoutMs] counts as Deny, and the client gets `tool_call_declined`.
+ * No answer within [timeoutMs] counts as Deny, and the client gets `tool_call_declined`, with a
+ * detail that says nobody answered (see [ToolCallNotAnswered]) so the log doesn't blame the user.
  */
 class ConfirmationCenter(
     private val context: Context,
@@ -98,7 +100,7 @@ class ConfirmationCenter(
     override suspend fun confirm(request: ToolCallRequest): Boolean {
         // A model must never answer its own approval: while one waits, tools that can tap, type,
         // press notification buttons or cover the screen are refused, even if approved before.
-        if (request.toolName in UI_DRIVERS && hasPending()) return false
+        if (request.toolName in UI_DRIVERS && hasPending()) throw ToolCallNotAnswered(BLOCKED_WHILE_PENDING)
         // Approved earlier "for 1 hour" or "always": run without asking.
         if (policy?.isPreApproved(request.toolName) == true) return true
         val id = nextId.getAndIncrement()
@@ -109,10 +111,11 @@ class ConfirmationCenter(
         if (!isAppInForeground() && !postNotification(item)) {
             // Nowhere to ask: no app on screen and approvals can't be shown. Refuse rather than wait.
             finish(id)
-            return false
+            throw ToolCallNotAnswered(COULD_NOT_ASK)
         }
         return try {
-            withTimeoutOrNull(timeoutMs) { answer.await() } ?: false
+            withTimeoutOrNull(timeoutMs) { answer.await() }
+                ?: throw ToolCallNotAnswered("Nobody answered on the phone within ${timeoutMs / 1000} s. It did not run.")
         } finally {
             finish(id)
         }
@@ -142,8 +145,9 @@ class ConfirmationCenter(
     fun onAppBackgrounded() {
         _pending.value.filter { it.id !in notified }.forEach { item ->
             // Notifications are off: nowhere left to answer, so refuse now instead of letting the
-            // client wait out the timeout (confirm() does the same for a new request).
-            if (!postNotification(item)) waiting[item.id]?.complete(false)
+            // client wait out the timeout (confirm() does the same for a new request). Not a Deny:
+            // the user never answered, so say so rather than complete(false).
+            if (!postNotification(item)) waiting[item.id]?.completeExceptionally(ToolCallNotAnswered(COULD_NOT_ASK))
         }
     }
 
@@ -254,6 +258,10 @@ class ConfirmationCenter(
 
     companion object {
         const val DEFAULT_TIMEOUT_MS = 60_000L
+
+        /** `tool_call_declined` details for calls the user never got to answer. */
+        const val COULD_NOT_ASK = "Couldn't ask on the phone: the app isn't open and approval notifications are off. It did not run."
+        const val BLOCKED_WHILE_PENDING = "Screen control is blocked while an approval is waiting on the phone. It did not run."
 
         /**
          * Tools that act on whatever is on screen or in the notification shade, which includes

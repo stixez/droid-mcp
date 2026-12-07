@@ -190,8 +190,14 @@ class ToolRegistry(
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive()
             null
-        } catch (_: Exception) {
-            false
+        } catch (e: ToolCallNotAnswered) {
+            return ToolResult.error("tool_call_declined", e.message)
+        } catch (e: Exception) {
+            // A broken confirmer isn't the user saying no; keep the two apart.
+            return ToolResult.error(
+                "tool_call_declined",
+                "Couldn't ask for approval of '${request.toolName}' (${e.message ?: e::class.java.simpleName}). It did not run.",
+            )
         }
         return when (approved) {
             true -> null

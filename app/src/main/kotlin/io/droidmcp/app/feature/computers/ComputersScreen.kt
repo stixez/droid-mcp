@@ -26,6 +26,8 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Laptop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -60,7 +62,7 @@ import io.droidmcp.app.ui.copyText
 import io.droidmcp.app.ui.relativeTime
 
 @Composable
-fun ComputersRoute(viewModel: ComputersViewModel, onBack: () -> Unit) {
+fun ComputersRoute(viewModel: ComputersViewModel, onBack: () -> Unit, onOpenActivity: (String) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -71,6 +73,7 @@ fun ComputersRoute(viewModel: ComputersViewModel, onBack: () -> Unit) {
                     snackbar.showSnackbar("${effect.what} copied")
                 }
                 is ComputersEffect.Message -> snackbar.showSnackbar(effect.text)
+                is ComputersEffect.OpenActivity -> onOpenActivity(effect.name)
             }
         }
     }
@@ -106,6 +109,20 @@ fun ComputersRoute(viewModel: ComputersViewModel, onBack: () -> Unit) {
             text = { Text("Its token stops working right away. Other computers stay connected.") },
             confirmButton = { TextButton(onClick = { viewModel.onIntent(ComputersIntent.ConfirmRevoke) }) { Text("Disconnect") } },
             dismissButton = { TextButton(onClick = { viewModel.onIntent(ComputersIntent.CancelRevoke) }) { Text("Cancel") } },
+        )
+    }
+    state.confirmReplace?.let { name ->
+        AlertDialog(
+            onDismissRequest = { viewModel.onIntent(ComputersIntent.CancelReplaceToken) },
+            title = { Text("Replace $name's token?") },
+            text = {
+                Text(
+                    "The current token stops working right away. Run the new command on $name to connect it again. " +
+                        "Do this if the token may have leaked.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { viewModel.onIntent(ComputersIntent.ConfirmReplaceToken) }) { Text("Replace") } },
+            dismissButton = { TextButton(onClick = { viewModel.onIntent(ComputersIntent.CancelReplaceToken) }) { Text("Cancel") } },
         )
     }
     if (state.showing != null) CommandSheet(state, viewModel::onIntent)
@@ -242,6 +259,18 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                 }
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { onIntent(ComputersIntent.CopyJson) }) { Text("Copy JSON") }
+            }
+            Row(Modifier.padding(top = 8.dp)) {
+                TextButton(onClick = { onIntent(ComputersIntent.OpenActivity(computer.name)) }) {
+                    Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("View activity")
+                }
+                TextButton(onClick = { onIntent(ComputersIntent.AskReplaceToken(computer.name)) }) {
+                    Icon(Icons.Outlined.Key, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("New token")
+                }
             }
         }
     }

@@ -1,5 +1,15 @@
 package io.droidmcp.app
 
+import io.droidmcp.app.feature.activity.CallOutcome
+import io.droidmcp.app.feature.activity.callOutcome
+import io.droidmcp.app.confirm.activeApprovals
+import io.droidmcp.core.McpTool
+import io.droidmcp.core.ToolCallConfirmer
+import io.droidmcp.core.ToolCallNotAnswered
+import io.droidmcp.core.ToolParameter
+import io.droidmcp.core.ToolRegistry
+import io.droidmcp.core.ToolResult
+import kotlinx.coroutines.runBlocking
 import com.google.common.truth.Truth.assertThat
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.permissions.Capability
@@ -265,6 +275,32 @@ class ActivityLogicTest {
         val row = ToolCallAudit(5, "get_battery_info", "primary", null, true, null, 1)
         val keys = listOf(row, row, row.copy(timestamp = 9)).toItems().map { it.key }
         assertThat(keys).containsNoDuplicates()
+    }
+
+    @Test fun `outcomes match what the core registry actually returns`() = runBlocking {
+        fun registry(confirmer: ToolCallConfirmer) = ToolRegistry(confirmer = confirmer).apply {
+            register(object : McpTool {
+                override val name = "send"
+                override val description = "test"
+                override val parameters = emptyList<ToolParameter>()
+                override val annotations = ToolAnnotations(destructiveHint = true)
+                override suspend fun execute(params: Map<String, Any>) = ToolResult.error("send_failed", "no signal")
+            })
+        }
+        suspend fun outcomeOf(confirmer: ToolCallConfirmer): CallOutcome {
+            val result = registry(confirmer).executeTool("send", emptyMap())
+            return callOutcome(result.isSuccess, result.errorMessage)
+        }
+        assertThat(outcomeOf { false }).isEqualTo(CallOutcome.Declined)
+        assertThat(outcomeOf { throw ToolCallNotAnswered(ConfirmationCenter.COULD_NOT_ASK) }).isEqualTo(CallOutcome.NotAnswered)
+        assertThat(outcomeOf { error("notification channel broken") }).isEqualTo(CallOutcome.NotAnswered)
+        assertThat(outcomeOf { true }).isEqualTo(CallOutcome.Failed)
+        assertThat(callOutcome(true, null)).isEqualTo(CallOutcome.Succeeded)
+    }
+
+    @Test fun `active approvals drop expired ones and sort by end time`() {
+        assertThat(activeApprovals(mapOf("a" to 50L, "b" to 300L, "c" to 200L), now = 100L))
+            .containsExactly("c" to 200L, "b" to 300L).inOrder()
     }
 
     @Test fun `arguments are pretty printed and empty objects hidden`() {
