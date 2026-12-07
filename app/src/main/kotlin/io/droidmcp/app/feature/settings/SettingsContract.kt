@@ -66,6 +66,7 @@ sealed interface SettingsIntent {
     data class ForgetAlwaysAllowed(val tool: String) : SettingsIntent
     data object ForgetTemporaryApprovals : SettingsIntent
     data class ForgetTemporaryApproval(val tool: String) : SettingsIntent
+    data object CopyFingerprint : SettingsIntent
     data object OpenComputers : SettingsIntent
 }
 
@@ -75,6 +76,7 @@ sealed interface SettingsEffect {
     data class LaunchGrant(val capability: Capability) : SettingsEffect
     data class OpenUrl(val url: String) : SettingsEffect
     data class Message(val text: String) : SettingsEffect
+    data class Copy(val text: String, val what: String) : SettingsEffect
 }
 
 /** Pure: null when [text] is a usable port, else what's wrong with it. */

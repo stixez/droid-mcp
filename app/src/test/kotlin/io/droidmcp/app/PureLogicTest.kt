@@ -293,6 +293,7 @@ class ActivityLogicTest {
         }
         assertThat(outcomeOf { false }).isEqualTo(CallOutcome.Declined)
         assertThat(outcomeOf { throw ToolCallNotAnswered(ConfirmationCenter.COULD_NOT_ASK) }).isEqualTo(CallOutcome.NotAnswered)
+        assertThat(outcomeOf { error("notification channel broken") }).isEqualTo(CallOutcome.NotAnswered)
         assertThat(outcomeOf { true }).isEqualTo(CallOutcome.Failed)
         assertThat(callOutcome(true, null)).isEqualTo(CallOutcome.Succeeded)
     }

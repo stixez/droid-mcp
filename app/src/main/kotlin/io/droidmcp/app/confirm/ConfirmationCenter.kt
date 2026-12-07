@@ -145,8 +145,9 @@ class ConfirmationCenter(
     fun onAppBackgrounded() {
         _pending.value.filter { it.id !in notified }.forEach { item ->
             // Notifications are off: nowhere left to answer, so refuse now instead of letting the
-            // client wait out the timeout (confirm() does the same for a new request).
-            if (!postNotification(item)) waiting[item.id]?.complete(false)
+            // client wait out the timeout (confirm() does the same for a new request). Not a Deny:
+            // the user never answered, so say so rather than complete(false).
+            if (!postNotification(item)) waiting[item.id]?.completeExceptionally(ToolCallNotAnswered(COULD_NOT_ASK))
         }
     }
 

@@ -22,7 +22,8 @@ interface AuditDao {
 
     /**
      * Newest-first stream narrowed by the non-null filters. [pattern] is a `LIKE` pattern (escape
-     * with `\`) matched against the tool name, arguments and error.
+     * with `\`) matched against the tool name and error; [argsPattern] is the same text as it appears
+     * inside the stored arguments JSON (quotes, backslashes and newlines escaped).
      */
     @Query(
         """
@@ -31,11 +32,22 @@ interface AuditDao {
           AND (:tool IS NULL OR tool_name = :tool)
           AND (:success IS NULL OR success = :success)
           AND (:pattern IS NULL OR tool_name LIKE :pattern ESCAPE '\'
-               OR arguments_json LIKE :pattern ESCAPE '\' OR error_message LIKE :pattern ESCAPE '\')
+               OR arguments_json LIKE :argsPattern ESCAPE '\' OR error_message LIKE :pattern ESCAPE '\')
         ORDER BY timestamp DESC LIMIT :limit
         """
     )
-    fun observeFiltered(client: String?, tool: String?, success: Boolean?, pattern: String?, limit: Int): Flow<List<ToolCallAuditEntity>>
+    fun observeFiltered(
+        client: String?,
+        tool: String?,
+        success: Boolean?,
+        pattern: String?,
+        argsPattern: String?,
+        limit: Int,
+    ): Flow<List<ToolCallAuditEntity>>
+
+    /** One client's rows oldest-first, for a per-client export. */
+    @Query("SELECT * FROM tool_call_audit WHERE client_label = :client ORDER BY timestamp ASC")
+    suspend fun allForClient(client: String): List<ToolCallAuditEntity>
 
     /** Each client's most recent call, over the whole retained history. */
     @Query("SELECT client_label AS clientLabel, MAX(timestamp) AS lastUsed FROM tool_call_audit GROUP BY client_label")

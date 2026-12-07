@@ -64,12 +64,15 @@ data class ActivityItem(
 data class ActivityDay(val dayStart: Long, val items: List<ActivityItem>)
 
 data class ActivityState(
-    val loading: Boolean = true,
+    /** The first feed query has answered (with rows or an error). */
+    val feedLoaded: Boolean = false,
     /** Calls matching [client], [tool] and [search], newest first (status is applied on top). */
     val items: List<ActivityItem> = emptyList(),
     val filter: ActivityFilter = ActivityFilter.All,
     /** Only this client's calls; null for every client. */
     val client: String? = null,
+    /** [client] is fixed (the per-computer view): no computer menu, and Clear filters keeps it. */
+    val clientLocked: Boolean = false,
     /** Only calls to this tool; null for every tool. */
     val tool: String? = null,
     val search: String = "",
@@ -77,8 +80,8 @@ data class ActivityState(
     /** Clients and tools that appear in the log, for the filter menus. */
     val clients: List<String> = emptyList(),
     val tools: List<String> = emptyList(),
-    /** The log has no calls at all (as opposed to none matching the filters). */
-    val logEmpty: Boolean = true,
+    /** The log has no calls at all (as opposed to none matching the filters); null until known. */
+    val logEmpty: Boolean? = null,
     /** The query hit [feedLimit], so older matching calls aren't shown. */
     val capped: Boolean = false,
     val feedLimit: Int = 0,
@@ -97,7 +100,12 @@ data class ActivityState(
     val days: List<ActivityDay>
         get() = visible.groupBy { startOfDay(it.timestamp) }.map { (day, items) -> ActivityDay(day, items) }
 
-    val filtered: Boolean get() = filter != ActivityFilter.All || client != null || tool != null || search.isNotBlank()
+    /** Waiting for the feed or for whether the log has anything, so neither "Nothing yet" nor the list flashes. */
+    val loading: Boolean get() = !feedLoaded || logEmpty == null
+
+    /** Filters the user chose; a locked client doesn't count, Clear filters can't remove it. */
+    val filtered: Boolean
+        get() = filter != ActivityFilter.All || (client != null && !clientLocked) || tool != null || search.isNotBlank()
 
     /** What the database query needs; the status chip only narrows between failures in memory. */
     val query: AuditQuery

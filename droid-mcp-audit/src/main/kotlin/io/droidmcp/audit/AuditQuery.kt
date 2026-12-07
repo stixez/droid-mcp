@@ -6,7 +6,8 @@ package io.droidmcp.audit
  * @property client only calls from this client label
  * @property tool only calls to this tool
  * @property success only successful (true) or failed (false) calls
- * @property text case-insensitive substring of the tool name, arguments or error
+ * @property text substring of the tool name, arguments or error. Case is ignored for ASCII letters
+ *   only (SQLite `LIKE`), so "ÉCOLE" doesn't find "école"
  */
 data class AuditQuery(
     val client: String? = null,

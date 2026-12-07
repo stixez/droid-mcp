@@ -1,12 +1,13 @@
 public abstract interface class io/droidmcp/audit/AuditDao {
 	public abstract fun all (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun allForClient (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun count (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun deleteOlderThan (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun insert (Lio/droidmcp/audit/ToolCallAuditEntity;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun observe (I)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun observeCount ()Lkotlinx/coroutines/flow/Flow;
-	public abstract fun observeFiltered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;I)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun observeFiltered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;I)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun observeLastUsed ()Lkotlinx/coroutines/flow/Flow;
 	public abstract fun observeToolNames ()Lkotlinx/coroutines/flow/Flow;
 	public abstract fun recent (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -16,13 +17,14 @@ public final class io/droidmcp/audit/AuditDao_Impl : io/droidmcp/audit/AuditDao 
 	public static final field Companion Lio/droidmcp/audit/AuditDao_Impl$Companion;
 	public fun <init> (Landroidx/room/RoomDatabase;)V
 	public fun all (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun allForClient (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun count (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun deleteOlderThan (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun insert (Lio/droidmcp/audit/ToolCallAuditEntity;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun observe (I)Lkotlinx/coroutines/flow/Flow;
 	public fun observeCount ()Lkotlinx/coroutines/flow/Flow;
-	public fun observeFiltered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;I)Lkotlinx/coroutines/flow/Flow;
+	public fun observeFiltered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;I)Lkotlinx/coroutines/flow/Flow;
 	public fun observeLastUsed ()Lkotlinx/coroutines/flow/Flow;
 	public fun observeToolNames ()Lkotlinx/coroutines/flow/Flow;
 	public fun recent (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -86,6 +88,7 @@ public final class io/droidmcp/audit/RoomAuditSink : io/droidmcp/core/AuditSink 
 	public final fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close ()V
 	public final fun count (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun exportJson (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun exportJson (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun flush (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun observe (I)Lkotlinx/coroutines/flow/Flow;

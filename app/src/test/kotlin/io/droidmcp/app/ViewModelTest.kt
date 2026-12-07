@@ -1,5 +1,6 @@
 package io.droidmcp.app
 
+import kotlinx.coroutines.flow.filterNotNull
 import io.droidmcp.app.feature.activity.CallOutcome
 import io.droidmcp.app.confirm.activeApprovals
 import io.droidmcp.app.feature.computers.ComputersEffect
@@ -237,10 +238,12 @@ class ViewModelTest {
     private class FakeActivityLog(rows: List<ToolCallAudit>) : ActivityLog {
         val rows = MutableStateFlow(rows)
         val queries = mutableListOf<AuditQuery>()
-        var failReads = false
+        val exports = mutableListOf<String?>()
+        /** Queries that throw, like Room does for a pattern SQLite rejects. */
+        var failWhen: (AuditQuery) -> Boolean = { false }
         override fun observe(query: AuditQuery, limit: Int): Flow<List<ToolCallAudit>> {
             queries += query
-            if (failReads) return flow { throw IllegalStateException("db gone") }
+            if (failWhen(query)) return flow { throw IllegalStateException("LIKE or GLOB pattern too complex") }
             return this.rows.map { all ->
                 all.filter { r ->
                     (query.client == null || r.clientLabel == query.client) &&
@@ -253,7 +256,10 @@ class ViewModelTest {
         override fun observeClients(): Flow<List<String?>> = rows.map { all -> all.map { it.clientLabel }.distinct() }
         override fun observeToolNames(): Flow<List<String>> = rows.map { all -> all.map { it.toolName }.distinct().sorted() }
         override suspend fun clear() { rows.value = emptyList() }
-        override suspend fun exportJson() = "[]"
+        override suspend fun exportJson(client: String?): String {
+            exports += client
+            return "[]"
+        }
     }
 
     @Test fun `activity separates failures from calls that didn't run, and clears`() = runTest(dispatcher) {
@@ -294,9 +300,9 @@ class ViewModelTest {
                 ToolCallAudit(1, "send_message", "Laptop", "{}", true, null, 9),
             ),
         )
-        val vm = ActivityViewModel(log, initialClient = "Laptop", searchDebounceMs = 100)
+        val vm = ActivityViewModel(log, searchDebounceMs = 100)
         advanceUntilIdle()
-        assertThat(vm.state.value.items.map { it.timestamp }).containsExactly(2L, 1L).inOrder()
+        vm.onIntent(ActivityIntent.SetClient("Laptop"))
         vm.onIntent(ActivityIntent.SetTool("send_message"))
         advanceUntilIdle()
         assertThat(vm.state.value.items.map { it.timestamp }).containsExactly(1L)
@@ -306,14 +312,68 @@ class ViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.items.map { it.toolName }).containsExactly("read_calendar")
         assertThat(log.queries.last()).isEqualTo(AuditQuery(text = "cal"))
-        vm.onIntent(ActivityIntent.SetSearch("zzz"))
+        vm.onIntent(ActivityIntent.SetSearch("x".repeat(10_000)))
+        assertThat(vm.state.value.search).hasLength(200)
+    }
+
+    @Test fun `a computer's activity never shows other computers' calls`() = runTest(dispatcher) {
+        val log = FakeActivityLog(
+            listOf(
+                ToolCallAudit(2, "send_message", "Desktop", "{}", true, null, 5),
+                ToolCallAudit(1, "read_calendar", "Laptop", "{}", true, null, 9),
+            ),
+        )
+        val vm = ActivityViewModel(log, lockedClient = "Laptop")
         advanceUntilIdle()
-        assertThat(vm.state.value.visible).isEmpty()
+        assertThat(vm.state.value.items.map { it.client }).containsExactly("Laptop")
+        vm.onIntent(ActivityIntent.SetClient(null))
+        vm.onIntent(ActivityIntent.SetTool("send_message"))
+        vm.onIntent(ActivityIntent.ClearFilters)
+        advanceUntilIdle()
+        assertThat(vm.state.value.client).isEqualTo("Laptop")
+        assertThat(vm.state.value.filtered).isFalse()
+        assertThat(vm.state.value.items.map { it.client }).containsExactly("Laptop")
+        vm.onIntent(ActivityIntent.Export)
+        advanceUntilIdle()
+        assertThat(log.exports).containsExactly("Laptop")
+        vm.onIntent(ActivityIntent.AskClear)
+        vm.onIntent(ActivityIntent.ConfirmClear)
+        advanceUntilIdle()
+        assertThat(log.rows.value).hasSize(2)
+    }
+
+    @Test fun `a failed query doesn't stop later ones`() = runTest(dispatcher) {
+        val log = FakeActivityLog(listOf(ToolCallAudit(1, "read_calendar", "Laptop", "{}", true, null, 9)))
+        log.failWhen = { it.text == "bad" }
+        val vm = ActivityViewModel(log, searchDebounceMs = 100)
+        advanceUntilIdle()
+        vm.onIntent(ActivityIntent.SetSearchOpen(true))
+        vm.onIntent(ActivityIntent.SetSearch("bad"))
+        advanceUntilIdle()
+        assertThat(vm.state.value.error).isNotNull()
+        vm.onIntent(ActivityIntent.SetSearch("cal"))
+        advanceUntilIdle()
+        assertThat(vm.state.value.error).isNull()
+        assertThat(vm.state.value.items.map { it.toolName }).containsExactly("read_calendar")
+    }
+
+    @Test fun `activity keeps loading until it knows whether the log is empty`() = runTest(dispatcher) {
+        val clients = MutableStateFlow<List<String?>?>(null)
+        val log = object : ActivityLog by FakeActivityLog(listOf(ToolCallAudit(1, "vibrate", "primary", null, true, null, 1))) {
+            override fun observeClients(): Flow<List<String?>> = clients.filterNotNull()
+        }
+        val vm = ActivityViewModel(log)
+        advanceUntilIdle()
+        assertThat(vm.state.value.items).hasSize(1)
+        assertThat(vm.state.value.loading).isTrue()
+        clients.value = listOf("primary")
+        advanceUntilIdle()
+        assertThat(vm.state.value.loading).isFalse()
         assertThat(vm.state.value.logEmpty).isFalse()
     }
 
     @Test fun `activity shows an error instead of spinning when the log can't be read`() = runTest(dispatcher) {
-        val log = FakeActivityLog(emptyList()).apply { failReads = true }
+        val log = FakeActivityLog(emptyList()).apply { failWhen = { true } }
         val vm = ActivityViewModel(log)
         advanceUntilIdle()
         assertThat(vm.state.value.loading).isFalse()
@@ -326,6 +386,11 @@ class ViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.items).hasSize(500)
         assertThat(vm.state.value.capped).isTrue()
+
+        val exactly = ActivityViewModel(FakeActivityLog(rows.take(500)))
+        advanceUntilIdle()
+        assertThat(exactly.state.value.items).hasSize(500)
+        assertThat(exactly.state.value.capped).isFalse()
     }
 
     @Test fun `a late settings emission doesn't undo a forget or an always`() = runTest(dispatcher) {

@@ -115,21 +115,25 @@ fun ActivityRoute(viewModel: ActivityViewModel, title: String = "Activity", onBa
             }
         },
         actions = {
+            val hasCalls = state.logEmpty == false
             IconButton(
                 onClick = { viewModel.onIntent(ActivityIntent.SetSearchOpen(!state.searchOpen)) },
-                enabled = !state.logEmpty,
+                enabled = hasCalls,
             ) {
                 Icon(
                     if (state.searchOpen) Icons.Outlined.SearchOff else Icons.Outlined.Search,
                     contentDescription = if (state.searchOpen) "Close search" else "Search activity",
                 )
             }
-            IconButton(onClick = { viewModel.onIntent(ActivityIntent.Export) }, enabled = !state.logEmpty) {
-                Icon(Icons.Outlined.IosShare, contentDescription = "Export as JSON")
+            IconButton(onClick = { viewModel.onIntent(ActivityIntent.Export) }, enabled = hasCalls) {
+                Icon(
+                    Icons.Outlined.IosShare,
+                    contentDescription = if (state.clientLocked) "Export this computer's calls as JSON" else "Export as JSON",
+                )
             }
             // Clearing deletes every computer's calls, so only offer it on the full log, not one computer's view.
-            if (onBack == null) {
-                IconButton(onClick = { viewModel.onIntent(ActivityIntent.AskClear) }, enabled = !state.logEmpty) {
+            if (!state.clientLocked) {
+                IconButton(onClick = { viewModel.onIntent(ActivityIntent.AskClear) }, enabled = hasCalls) {
                     Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear activity")
                 }
             }
@@ -163,105 +167,120 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    if (state.error != null) {
-        MessageState(Icons.Outlined.ErrorOutline, "Something went wrong", state.error, Modifier.padding(contentPadding))
-        return
-    }
-    if (state.logEmpty && !state.filtered) {
+    if (state.logEmpty == true && !state.filtered && !state.clientLocked) {
         EmptyActivity(Modifier.padding(contentPadding))
         return
     }
-    LazyColumn(
-        contentPadding = PaddingValues(top = contentPadding.calculateTopPadding(), bottom = 24.dp),
-    ) {
+    Column(Modifier.padding(top = contentPadding.calculateTopPadding())) {
+        // Outside the list, so it's always on screen when opened and asks for focus once per opening.
         if (state.searchOpen) {
-            item(key = "search") {
-                val focus = remember { FocusRequester() }
-                // Opening search is a request to type: focus the field and bring up the keyboard.
-                LaunchedEffect(Unit) { focus.requestFocus() }
-                OutlinedTextField(
-                    value = state.search,
-                    onValueChange = { onIntent(ActivityIntent.SetSearch(it)) },
-                    placeholder = { Text("Tool, argument or error") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp)
-                        .focusRequester(focus),
-                )
-            }
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            OutlinedTextField(
+                value = state.search,
+                onValueChange = { onIntent(ActivityIntent.SetSearch(it)) },
+                placeholder = { Text("Tool, argument or error") },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp)
+                    .focusRequester(focus),
+            )
         }
-        item(key = "filters") {
-            Row(
-                Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ActivityFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = state.filter == filter,
-                        onClick = { onIntent(ActivityIntent.SetFilter(filter)) },
-                        label = { Text(filter.label) },
-                    )
-                }
-                if (state.clients.size > 1 || state.client != null) {
-                    MenuChip(
-                        label = state.client?.let { clientName(it) } ?: "Any computer",
-                        selected = state.client != null,
-                        options = listOf(null to "Any computer") + state.clients.map { it to (clientName(it) ?: it) },
-                        onSelect = { onIntent(ActivityIntent.SetClient(it)) },
-                    )
-                }
-                if (state.tools.size > 1 || state.tool != null) {
-                    MenuChip(
-                        label = state.tool ?: "Any tool",
-                        selected = state.tool != null,
-                        options = listOf(null to "Any tool") + state.tools.map { it to it },
-                        onSelect = { onIntent(ActivityIntent.SetTool(it)) },
-                    )
-                }
-            }
-        }
-        state.days.forEach { day ->
-            stickyHeader(key = "day-${day.dayStart}") {
-                Text(
-                    dayLabel(day.dayStart),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surface)
-                        .padding(horizontal = 20.dp, vertical = 10.dp),
-                )
-            }
-            items(day.items, key = { it.key }) { item ->
-                ActivityRow(item, onClick = { onIntent(ActivityIntent.Select(item)) })
-            }
-        }
-        if (state.visible.isEmpty()) {
-            item(key = "no-match") {
-                Column(Modifier.padding(20.dp)) {
-                    Text(
-                        "No calls match these filters.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = { onIntent(ActivityIntent.ClearFilters) }, contentPadding = PaddingValues(0.dp)) {
-                        Text("Clear filters")
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "filters") {
+                Row(
+                    Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ActivityFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = state.filter == filter,
+                            onClick = { onIntent(ActivityIntent.SetFilter(filter)) },
+                            label = { Text(filter.label) },
+                        )
+                    }
+                    if (!state.clientLocked && (state.clients.size > 1 || state.client != null)) {
+                        MenuChip(
+                            label = state.client?.let { clientName(it) } ?: "Any computer",
+                            selected = state.client != null,
+                            options = listOf(null to "Any computer") + state.clients.map { it to (clientName(it) ?: it) },
+                            onSelect = { onIntent(ActivityIntent.SetClient(it)) },
+                        )
+                    }
+                    if (state.tools.size > 1 || state.tool != null) {
+                        MenuChip(
+                            label = state.tool ?: "Any tool",
+                            selected = state.tool != null,
+                            options = listOf(null to "Any tool") + state.tools.map { it to it },
+                            onSelect = { onIntent(ActivityIntent.SetTool(it)) },
+                        )
                     }
                 }
             }
-        } else if (state.capped) {
-            item(key = "capped") {
-                Text(
-                    "Showing the newest ${state.feedLimit} matching calls. Narrow the filters to find older ones, or export the full log.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(20.dp),
-                )
+            if (state.error != null) {
+                // Inline, with the filters still above it, so the user can change what caused it.
+                item(key = "error") {
+                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            state.error + " Try other filters or a shorter search.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                return@LazyColumn
+            }
+            state.days.forEach { day ->
+                stickyHeader(key = "day-${day.dayStart}") {
+                    Text(
+                        dayLabel(day.dayStart),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                    )
+                }
+                items(day.items, key = { it.key }) { item ->
+                    ActivityRow(item, onClick = { onIntent(ActivityIntent.Select(item)) })
+                }
+            }
+            if (state.visible.isEmpty()) {
+                item(key = "no-match") {
+                    Column(Modifier.padding(20.dp)) {
+                        Text(
+                            if (state.filtered) "No calls match these filters." else "No calls from this computer yet.",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (state.filtered) {
+                            TextButton(onClick = { onIntent(ActivityIntent.ClearFilters) }, contentPadding = PaddingValues(0.dp)) {
+                                Text("Clear filters")
+                            }
+                        }
+                    }
+                }
+            }
+            // Also when nothing is visible: Failed and Didn't run narrow the newest rows in memory,
+            // so older matches can exist past the cap.
+            if (state.capped) {
+                item(key = "capped") {
+                    Text(
+                        "Only the newest ${state.feedLimit} matching calls are checked. Narrow the filters to find older ones, " +
+                            if (state.clientLocked) "or export this computer's log." else "or export the full log.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(20.dp),
+                    )
+                }
             }
         }
     }

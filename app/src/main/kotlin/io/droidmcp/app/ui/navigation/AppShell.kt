@@ -231,7 +231,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                     }
                     entry<ComputerActivityKey> { key ->
                         ActivityRoute(
-                            viewModel = viewModel { ActivityViewModel(AuditLog(graph.audit), initialClient = key.name) },
+                            viewModel = viewModel { ActivityViewModel(AuditLog(graph.audit), lockedClient = key.name) },
                             title = key.name,
                             onBack = { backStack.removeLastOrNull() },
                         )
@@ -279,5 +279,6 @@ private class AuditLog(private val sink: RoomAuditSink) : ActivityLog {
     override fun observeClients(): Flow<List<String?>> = sink.observeLastUsed().map { it.keys.toList() }
     override fun observeToolNames(): Flow<List<String>> = sink.observeToolNames()
     override suspend fun clear() = sink.clear()
-    override suspend fun exportJson(): String = sink.exportJson()
+    override suspend fun exportJson(client: String?): String =
+        if (client == null) sink.exportJson() else sink.exportJson(client)
 }

@@ -74,6 +74,7 @@ import io.droidmcp.app.ui.components.SettingsGroup
 import io.droidmcp.app.ui.components.SwitchRow
 import io.droidmcp.app.ui.grant.rememberGrantLauncher
 import io.droidmcp.app.ui.grant.startSafely
+import io.droidmcp.app.ui.components.FingerprintRow
 import io.droidmcp.app.ui.copyText
 import io.droidmcp.app.ui.theme.AppTheme
 
@@ -98,6 +99,9 @@ fun SettingsRoute(
                 SettingsEffect.NavigateComputers -> onOpenComputers()
                 is SettingsEffect.OpenUrl -> context.startSafely(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
                 is SettingsEffect.Message -> snackbar.showSnackbar(effect.text)
+                is SettingsEffect.Copy -> if (context.copyText(effect.what, effect.text, sensitive = false)) {
+                    snackbar.showSnackbar("${effect.what} copied")
+                }
             }
         }
     }
@@ -202,8 +206,10 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
 
         item(key = "approvals-header") { SectionHeader("Approvals", subtitle = "Tools that run without asking you first") }
         item(key = "approvals") {
-            // Re-read the clock every 30 s, so expired 1-hour approvals drop off and "min left" stays true.
-            val now by produceState(System.currentTimeMillis()) {
+            // Re-read the clock every 30 s, so expired 1-hour approvals drop off and "min left" stays
+            // true, and at once when approvals change (one granted while this screen is open).
+            val now by produceState(System.currentTimeMillis(), state.temporarilyAllowed) {
+                value = System.currentTimeMillis()
                 while (true) {
                     delay(30_000)
                     value = System.currentTimeMillis()
@@ -288,19 +294,11 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     onChange = { onIntent(SettingsIntent.SetTls(it)) },
                 )
                 state.tlsFingerprint?.let { fingerprint ->
-                    val context = LocalContext.current
-                    Row(
-                        Modifier.padding(start = 16.dp, end = 4.dp, bottom = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Certificate fingerprint (SHA-256)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(fingerprint, style = AppTheme.code.small)
-                        }
-                        IconButton(onClick = { context.copyText("Fingerprint", fingerprint, sensitive = false) }) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy fingerprint", modifier = Modifier.size(18.dp))
-                        }
-                    }
+                    FingerprintRow(
+                        fingerprint,
+                        onCopy = { onIntent(SettingsIntent.CopyFingerprint) },
+                        modifier = Modifier.padding(start = 16.dp, end = 4.dp, bottom = 8.dp),
+                    )
                 }
                 RowDivider()
                 SwitchRow(

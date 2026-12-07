@@ -152,6 +152,7 @@ class SettingsViewModel(
             is SettingsIntent.ForgetAlwaysAllowed -> approvals?.forgetAlways(intent.tool)
             SettingsIntent.ForgetTemporaryApprovals -> approvals?.forgetTemporary()
             is SettingsIntent.ForgetTemporaryApproval -> approvals?.forgetTemporary(intent.tool)
+            SettingsIntent.CopyFingerprint -> currentState.tlsFingerprint?.let { emit(SettingsEffect.Copy(it, "Fingerprint")) }
             SettingsIntent.OpenComputers -> emit(SettingsEffect.NavigateComputers)
         }
     }

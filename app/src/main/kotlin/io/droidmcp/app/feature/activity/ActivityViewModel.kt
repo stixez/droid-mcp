@@ -28,19 +28,28 @@ interface ActivityLog {
     fun observeToolNames(): Flow<List<String>>
 
     suspend fun clear()
-    suspend fun exportJson(): String
+
+    /** Every call, or only [client]'s when given, as a JSON array. */
+    suspend fun exportJson(client: String? = null): String
+}
+
+/** One query's outcome: its rows, or the failure that ended it. */
+private sealed interface FeedResult {
+    data class Rows(val rows: List<ToolCallAudit>) : FeedResult
+    data object Failed : FeedResult
 }
 
 /**
- * @param initialClient Start filtered to this client, e.g. when opened from Computers.
+ * @param lockedClient Show only this client's calls, for good: the screen opened from Computers
+ *   is titled with that computer's name, so its filters must never show anyone else's calls.
  */
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class ActivityViewModel(
     private val log: ActivityLog,
-    initialClient: String? = null,
+    lockedClient: String? = null,
     private val searchDebounceMs: Long = SEARCH_DEBOUNCE_MS,
 ) : MviViewModel<ActivityState, ActivityIntent, ActivityEffect>(
-    ActivityState(client = initialClient, feedLimit = FEED_LIMIT),
+    ActivityState(client = lockedClient, clientLocked = lockedClient != null, feedLimit = FEED_LIMIT),
 ) {
 
     private val query = MutableStateFlow(currentState.query)
@@ -50,15 +59,31 @@ class ActivityViewModel(
             query
                 .debounce { if (it.text == null) 0L else searchDebounceMs }
                 .distinctUntilChanged()
-                .flatMapLatest { q -> log.observe(q, FEED_LIMIT) }
-                .catch { setState { copy(loading = false, error = READ_ERROR) } }
-                .collect { rows ->
-                    setState { copy(loading = false, error = null, items = rows.toItems(), capped = rows.size >= FEED_LIMIT) }
+                .flatMapLatest { q ->
+                    // Caught per query, so the next filter or search change queries again.
+                    log.observe(q, FEED_LIMIT + 1)
+                        .map<List<ToolCallAudit>, FeedResult> { FeedResult.Rows(it) }
+                        .catch { emit(FeedResult.Failed) }
+                }
+                .collect { result ->
+                    when (result) {
+                        is FeedResult.Rows -> setState {
+                            copy(
+                                feedLoaded = true,
+                                error = null,
+                                items = result.rows.take(FEED_LIMIT).toItems(),
+                                // One row past the limit proves older matches exist.
+                                capped = result.rows.size > FEED_LIMIT,
+                            )
+                        }
+                        FeedResult.Failed -> setState { copy(feedLoaded = true, error = READ_ERROR, items = emptyList(), capped = false) }
+                    }
                 }
         }
         viewModelScope.launch {
             combine(log.observeClients(), log.observeToolNames()) { clients, tools -> clients to tools }
-                .catch { setState { copy(loading = false, error = READ_ERROR) } }
+                // Without these lists only the menus are missing; assume there may be calls.
+                .catch { setState { copy(clients = emptyList(), tools = emptyList(), logEmpty = false) } }
                 .collect { (clients, tools) ->
                     setState {
                         copy(
@@ -74,20 +99,28 @@ class ActivityViewModel(
     override fun onIntent(intent: ActivityIntent) {
         when (intent) {
             is ActivityIntent.SetFilter -> updateQuery { copy(filter = intent.filter) }
-            is ActivityIntent.SetClient -> updateQuery { copy(client = intent.client) }
+            is ActivityIntent.SetClient -> if (!currentState.clientLocked) updateQuery { copy(client = intent.client) }
             is ActivityIntent.SetTool -> updateQuery { copy(tool = intent.tool) }
-            is ActivityIntent.SetSearch -> updateQuery { copy(search = intent.text) }
+            is ActivityIntent.SetSearch -> updateQuery { copy(search = intent.text.take(MAX_SEARCH_CHARS)) }
             is ActivityIntent.SetSearchOpen -> updateQuery {
                 if (intent.open) copy(searchOpen = true) else copy(searchOpen = false, search = "")
             }
             ActivityIntent.ClearFilters -> updateQuery {
-                copy(filter = ActivityFilter.All, client = null, tool = null, search = "", searchOpen = false)
+                copy(
+                    filter = ActivityFilter.All,
+                    client = if (clientLocked) client else null,
+                    tool = null,
+                    search = "",
+                    searchOpen = false,
+                )
             }
             is ActivityIntent.Select -> setState { copy(selected = intent.item) }
             ActivityIntent.DismissDetail -> setState { copy(selected = null) }
             ActivityIntent.AskClear -> setState { copy(confirmClear = true) }
             ActivityIntent.CancelClear -> setState { copy(confirmClear = false) }
             ActivityIntent.ConfirmClear -> {
+                // Clearing deletes every client's calls; a locked view never offers it.
+                if (currentState.clientLocked) return
                 setState { copy(confirmClear = false) }
                 viewModelScope.launch {
                     log.clear()
@@ -96,10 +129,11 @@ class ActivityViewModel(
                 }
             }
             ActivityIntent.Export -> viewModelScope.launch {
-                if (currentState.logEmpty) {
+                val state = currentState
+                if (state.logEmpty == true) {
                     emit(ActivityEffect.Message("Nothing to export yet"))
                 } else {
-                    emit(ActivityEffect.ShareJson(log.exportJson()))
+                    emit(ActivityEffect.ShareJson(log.exportJson(if (state.clientLocked) state.client else null)))
                 }
             }
         }
@@ -113,6 +147,9 @@ class ActivityViewModel(
     private companion object {
         const val FEED_LIMIT = 500
         const val SEARCH_DEBOUNCE_MS = 250L
+
+        /** Far below SQLite's LIKE pattern limit; nobody searches a log with more. */
+        const val MAX_SEARCH_CHARS = 200
         const val READ_ERROR = "Couldn't read the activity log."
     }
 }

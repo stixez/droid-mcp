@@ -68,6 +68,7 @@ import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.app.ui.grant.rememberGrantLauncher
+import io.droidmcp.app.ui.components.FingerprintRow
 import io.droidmcp.app.ui.components.Banner
 import io.droidmcp.app.ui.components.BannerTone
 import io.droidmcp.app.ui.components.CodeBlock
@@ -402,9 +403,11 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                 if (state.connection?.tls == true) {
                     Spacer(Modifier.height(12.dp))
                     if (state.client == ClientKind.ClaudeCode) {
+                        // The fingerprint exists only while a server is built; don't point at a missing row.
+                        val pin = if (state.tlsFingerprint != null) "the fingerprint below" else "the certificate's fingerprint (shown once the server is on)"
                         Banner(
                             text = "Claude Code can't pin a self-signed certificate yet, so this command won't connect while HTTPS is on. " +
-                                "Use a client that can pin the fingerprint below, or turn off HTTPS in Settings.",
+                                "Use a client that can pin $pin, or turn off HTTPS in Settings.",
                             icon = Icons.Outlined.Lock,
                             tone = BannerTone.Attention,
                         )
@@ -543,24 +546,6 @@ private fun ActivityCard(state: HomeState, onOpen: () -> Unit) {
                 }
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-/** The certificate fingerprint a client pins for HTTPS, with a copy button. */
-@Composable
-private fun FingerprintRow(fingerprint: String, onCopy: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                "Certificate fingerprint (SHA-256)",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(fingerprint, style = AppTheme.code.small)
-        }
-        IconButton(onClick = onCopy) {
-            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy fingerprint", modifier = Modifier.size(18.dp))
         }
     }
 }
