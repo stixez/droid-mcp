@@ -5,7 +5,11 @@ plugins {
 
 android {
     namespace = "io.droidmcp.sample"
-    compileSdk = libs.versions.sampleCompileSdk.get().toInt()
+    compileSdk {
+        version = release(libs.versions.sampleCompileSdk.get().toInt()) {
+            minorApiLevel = libs.versions.sampleCompileSdkMinor.get().toInt()
+        }
+    }
 
     defaultConfig {
         applicationId = "io.droidmcp.sample"
