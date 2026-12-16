@@ -259,6 +259,18 @@ class ToolsLogicTest {
         assertThat(ToolsState(groups = groups, query = "create").visibleGroups.single().tools.single().name).isEqualTo("create_event")
     }
 
+    @Test fun `offered count skips switched-off tools, ungranted groups and, in read-only mode, writers`() {
+        val mixed = listOf(
+            ToolGroupUi(
+                "calendar", "Calendar", ToolSection.PersonalData, true, null,
+                listOf(tool("read_calendar").copy(readOnly = true), tool("create_event"), tool("delete_event", enabled = false)),
+            ),
+            ToolGroupUi("sms", "Messages", ToolSection.PersonalData, false, "sms", listOf(tool("read_sms").copy(readOnly = true))),
+        )
+        assertThat(ToolsState(groups = mixed).offeredCount).isEqualTo(2)
+        assertThat(ToolsState(groups = mixed, readOnly = true).offeredCount).isEqualTo(1)
+    }
+
     @Test fun `search expands every hit`() {
         assertThat(ToolsState(groups = groups, query = "x").isExpanded("calendar")).isTrue()
         assertThat(ToolsState(groups = groups).isExpanded("calendar")).isFalse()

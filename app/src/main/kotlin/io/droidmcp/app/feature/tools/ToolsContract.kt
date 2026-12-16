@@ -51,7 +51,9 @@ data class ToolsState(
 
     fun isExpanded(id: String): Boolean = id in expanded || query.isNotBlank()
 
-    val offeredCount: Int get() = groups.filter { it.available }.sumOf { it.enabledCount }
+    /** What clients see: switched-on tools in granted groups, and in read-only mode only the read-only ones. */
+    val offeredCount: Int
+        get() = groups.filter { it.available }.sumOf { group -> group.tools.count { it.enabled && (!readOnly || it.readOnly) } }
 }
 
 sealed interface ToolsIntent {
