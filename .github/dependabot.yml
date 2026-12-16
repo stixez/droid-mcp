@@ -20,6 +20,9 @@ updates:
         versions: [">= 1.19"]
       - dependency-name: "com.squareup.okhttp3:*"
         versions: [">= 5"]
+      # biometric 1.4 needs compileSdk 36.1 in every app that uses droid-mcp-biometric.
+      - dependency-name: "androidx.biometric:*"
+        versions: [">= 1.4"]
       # JUnit 6 needs Java 17 bytecode; modules target Java 11 so consumers don't have to.
       - dependency-name: "org.junit.jupiter:*"
         versions: [">= 6"]
