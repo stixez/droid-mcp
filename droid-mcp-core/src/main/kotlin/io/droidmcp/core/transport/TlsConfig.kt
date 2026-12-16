@@ -2,6 +2,7 @@ package io.droidmcp.core.transport
 
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.util.Base64
 
 /**
  * TLS material for [HttpTransport]. Holds a keystore containing the server's
@@ -35,5 +36,21 @@ class TlsConfig(
         MessageDigest.getInstance("SHA-256")
             .digest(cert.encoded)
             .joinToString(":") { "%02X".format(it) }
+    }
+
+    /**
+     * The server certificate in PEM form (`-----BEGIN CERTIFICATE-----`), for clients that trust
+     * a certificate file instead of pinning, such as Node's `NODE_EXTRA_CA_CERTS` or
+     * `curl --cacert`. Public data: it holds no private key.
+     */
+    val certificatePem: String by lazy {
+        val cert = keyStore.getCertificate(keyAlias)
+            ?: error("No certificate under alias '$keyAlias' in keystore")
+        val body = Base64.getMimeEncoder(PEM_LINE_LENGTH, "\n".toByteArray()).encodeToString(cert.encoded)
+        "-----BEGIN CERTIFICATE-----\n$body\n-----END CERTIFICATE-----\n"
+    }
+
+    private companion object {
+        const val PEM_LINE_LENGTH = 64
     }
 }

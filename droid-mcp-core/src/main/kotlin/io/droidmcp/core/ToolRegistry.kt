@@ -88,6 +88,12 @@ class ToolRegistry(
 
     private fun notifyChanged() = listeners.notifyChanged()
 
+    /**
+     * Tell listeners the client-visible set may have changed without a registry edit, e.g. a
+     * [ClientToolPolicy] now answers differently.
+     */
+    internal fun notifyVisibilityChanged() = notifyChanged()
+
     /** The registered tool with this [name], or null if none is registered. */
     fun getTool(name: String): McpTool? = tools[name]
 
