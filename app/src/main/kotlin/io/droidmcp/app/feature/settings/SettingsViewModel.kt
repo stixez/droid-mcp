@@ -4,6 +4,10 @@ import androidx.lifecycle.viewModelScope
 import io.droidmcp.app.core.mvi.MviViewModel
 import io.droidmcp.app.confirm.ApprovalMemory
 import io.droidmcp.app.confirm.ApprovalPolicy
+import io.droidmcp.app.data.backup.BackupControl
+import io.droidmcp.app.data.backup.DocumentIo
+import io.droidmcp.app.data.backup.NotABackupException
+import io.droidmcp.app.data.backup.SettingsBackup
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
@@ -24,10 +28,15 @@ class SettingsViewModel(
     /** Asks GitHub; returns the newer version or null. */
     private val checkForUpdate: suspend () -> String? = { null },
     localName: Flow<LocalNameState> = emptyFlow(),
+    private val backups: BackupControl? = null,
+    private val documents: DocumentIo? = null,
 ) : MviViewModel<SettingsState, SettingsIntent, SettingsEffect>(SettingsState(versionName = versionName)) {
 
     /** Trusted Wi-Fi was turned on while the Wi-Fi name was hidden; trust it once it shows. */
     private var trustFirstNetwork = false
+
+    /** The picked backup file, waiting for its password. */
+    private var pendingBackup: ByteArray? = null
 
     init {
         viewModelScope.launch {
@@ -128,6 +137,102 @@ class SettingsViewModel(
                 }
             }
             is SettingsIntent.SetUsbOnly -> update { it.copy(usbOnly = intent.value) }
+            SettingsIntent.StartExport -> setState { copy(backup = BackupDialog.Export()) }
+            is SettingsIntent.EditBackupPassword -> setState {
+                copy(
+                    backup = when (val b = backup) {
+                        is BackupDialog.Export -> b.copy(password = intent.text, error = null)
+                        is BackupDialog.Unlock -> b.copy(password = intent.text, error = null)
+                        else -> b
+                    },
+                )
+            }
+            is SettingsIntent.EditBackupConfirm -> setState {
+                copy(backup = (backup as? BackupDialog.Export)?.copy(confirm = intent.text, error = null) ?: backup)
+            }
+            is SettingsIntent.SetBackupSecrets -> setState {
+                copy(backup = (backup as? BackupDialog.Export)?.copy(withSecrets = intent.value) ?: backup)
+            }
+            SettingsIntent.ConfirmExport -> {
+                val dialog = currentState.backup as? BackupDialog.Export ?: return
+                val error = validateBackupPassword(dialog.password, dialog.confirm)
+                if (error != null) {
+                    setState { copy(backup = dialog.copy(error = error)) }
+                    return
+                }
+                emit(SettingsEffect.PickBackupDestination(SettingsBackup.FILE_NAME))
+            }
+            is SettingsIntent.BackupDestinationChosen -> {
+                val dialog = currentState.backup as? BackupDialog.Export ?: return
+                val uri = intent.uri ?: return
+                val backups = backups ?: return
+                val documents = documents ?: return
+                setState { copy(backup = dialog.copy(working = true)) }
+                viewModelScope.launch {
+                    val result = runCatching {
+                        documents.write(uri, backups.export(dialog.withSecrets, dialog.password.toCharArray()))
+                    }
+                    setState { copy(backup = null) }
+                    emit(
+                        SettingsEffect.Message(
+                            if (result.isSuccess) "Backup saved. Keep the password: there's no way to open it without." else "Couldn't save the backup",
+                        ),
+                    )
+                }
+            }
+            SettingsIntent.StartImport -> emit(SettingsEffect.PickBackupSource)
+            is SettingsIntent.BackupSourceChosen -> {
+                val uri = intent.uri ?: return
+                val documents = documents ?: return
+                viewModelScope.launch {
+                    val bytes = runCatching { documents.read(uri) }.getOrNull()
+                    if (bytes == null) {
+                        emit(SettingsEffect.Message("Couldn't read that file"))
+                        return@launch
+                    }
+                    pendingBackup = bytes
+                    setState { copy(backup = BackupDialog.Unlock()) }
+                }
+            }
+            SettingsIntent.ConfirmUnlock -> {
+                val dialog = currentState.backup as? BackupDialog.Unlock ?: return
+                val bytes = pendingBackup ?: return
+                val backups = backups ?: return
+                setState { copy(backup = dialog.copy(working = true)) }
+                viewModelScope.launch {
+                    try {
+                        val contents = backups.open(bytes, dialog.password.toCharArray())
+                        setState {
+                            copy(
+                                backup = if (contents == null) {
+                                    dialog.copy(working = false, error = "Wrong password")
+                                } else {
+                                    BackupDialog.ConfirmRestore(contents)
+                                },
+                            )
+                        }
+                    } catch (e: NotABackupException) {
+                        pendingBackup = null
+                        setState { copy(backup = null) }
+                        emit(SettingsEffect.Message(e.message ?: "Not a droid-mcp backup"))
+                    }
+                }
+            }
+            SettingsIntent.ConfirmRestore -> {
+                val dialog = currentState.backup as? BackupDialog.ConfirmRestore ?: return
+                val backups = backups ?: return
+                setState { copy(backup = dialog.copy(working = true)) }
+                viewModelScope.launch {
+                    val result = runCatching { backups.restore(dialog.contents) }
+                    pendingBackup = null
+                    setState { copy(backup = null) }
+                    emit(SettingsEffect.Message(if (result.isSuccess) "Settings restored" else "Couldn't restore the backup"))
+                }
+            }
+            SettingsIntent.CancelBackup -> {
+                pendingBackup = null
+                setState { copy(backup = null) }
+            }
             is SettingsIntent.SetLocalNameEnabled -> update { it.copy(localNameEnabled = intent.value) }
             is SettingsIntent.EditLocalName ->
                 setState { copy(localNameInput = intent.text.lowercase().filterNot(Char::isWhitespace).take(63), localNameError = null) }

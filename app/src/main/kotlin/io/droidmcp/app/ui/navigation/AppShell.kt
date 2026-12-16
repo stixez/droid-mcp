@@ -213,6 +213,8 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     network = graph.networkUpdates,
                                     checkForUpdate = graph.updates::checkNow,
                                     localName = graph.localName.state,
+                                    backups = graph.backups,
+                                    documents = graph.documents,
                                 )
                             },
                             onBack = { backStack.removeLastOrNull() },

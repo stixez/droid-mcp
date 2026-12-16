@@ -1,6 +1,8 @@
 package io.droidmcp.app.feature.settings
 
 import io.droidmcp.app.data.permissions.Capability
+import io.droidmcp.app.data.backup.BackupContents
+import io.droidmcp.app.data.backup.BackupCrypto
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.settings.ThemeMode
 
@@ -37,6 +39,7 @@ data class SettingsState(
     val localNameError: String? = null,
     /** What the responder is doing with the saved name right now. */
     val localNameStatus: LocalNameState = LocalNameState.Off,
+    val backup: BackupDialog? = null,
 ) {
     val localNameChanged: Boolean get() = localNameInput != localName
 
@@ -79,7 +82,64 @@ sealed interface SettingsIntent {
     data class SetLocalNameEnabled(val value: Boolean) : SettingsIntent
     data class EditLocalName(val text: String) : SettingsIntent
     data object SaveLocalName : SettingsIntent
+
+    data object StartExport : SettingsIntent
+    data class EditBackupPassword(val text: String) : SettingsIntent
+    data class EditBackupConfirm(val text: String) : SettingsIntent
+    data class SetBackupSecrets(val value: Boolean) : SettingsIntent
+    data object ConfirmExport : SettingsIntent
+    /** The file picked for a new backup; null when the user backed out. */
+    data class BackupDestinationChosen(val uri: String?) : SettingsIntent
+    data object StartImport : SettingsIntent
+    /** The backup file picked to restore; null when the user backed out. */
+    data class BackupSourceChosen(val uri: String?) : SettingsIntent
+    data object ConfirmUnlock : SettingsIntent
+    data object ConfirmRestore : SettingsIntent
+    data object CancelBackup : SettingsIntent
 }
+
+/** The backup dialogs, one at a time. */
+sealed interface BackupDialog {
+    val working: Boolean get() = false
+
+    data class Export(
+        val password: String = "",
+        val confirm: String = "",
+        val withSecrets: Boolean = false,
+        val error: String? = null,
+        override val working: Boolean = false,
+    ) : BackupDialog
+
+    data class Unlock(
+        val password: String = "",
+        val error: String? = null,
+        override val working: Boolean = false,
+    ) : BackupDialog
+
+    data class ConfirmRestore(val contents: BackupContents, override val working: Boolean = false) : BackupDialog
+}
+
+/** Pure: null when [password] and [confirm] can protect a backup, else what's wrong. */
+fun validateBackupPassword(password: String, confirm: String): String? = when {
+    password.length < BackupCrypto.MIN_PASSWORD -> "Use at least ${BackupCrypto.MIN_PASSWORD} characters"
+    password != confirm -> "The passwords don't match"
+    else -> null
+}
+
+/** Pure: what restoring [contents] will do, for the confirmation dialog. */
+fun describeRestore(contents: BackupContents): String = buildString {
+    append("Your settings, approvals and trusted Wi-Fi networks will be replaced with the ones in this backup.")
+    when {
+        contents.computerCount == 0 -> Unit
+        contents.hasSecrets -> append(" Its ${plural(contents.computerCount, "computer")} and tokens come back, so they connect without pairing again.")
+        else -> append(
+            " Its ${plural(contents.computerCount, "computer")} come back with new tokens: copy each one's command again.",
+        )
+    }
+    if (contents.hasSecrets && contents.tlsKeystore != null) append(" The HTTPS certificate is restored too.")
+}
+
+private fun plural(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
 
 sealed interface SettingsEffect {
     data object NavigatePermissions : SettingsEffect
@@ -88,6 +148,12 @@ sealed interface SettingsEffect {
     data class OpenUrl(val url: String) : SettingsEffect
     data class Message(val text: String) : SettingsEffect
     data class Copy(val text: String, val what: String) : SettingsEffect
+
+    /** Ask the user where to save a backup, suggesting [fileName]. */
+    data class PickBackupDestination(val fileName: String) : SettingsEffect
+
+    /** Ask the user for a backup file to restore. */
+    data object PickBackupSource : SettingsEffect
 }
 
 /** Pure: null when [text] is a usable port, else what's wrong with it. */

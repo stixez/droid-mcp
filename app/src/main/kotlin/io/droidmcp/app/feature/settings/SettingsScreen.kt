@@ -1,5 +1,11 @@
 package io.droidmcp.app.feature.settings
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import io.droidmcp.app.data.backup.SettingsBackup
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.LocalNameState
 import android.content.Intent
@@ -93,6 +99,12 @@ fun SettingsRoute(
     val snackbar = remember { SnackbarHostState() }
     // MainActivity re-checks permissions on resume, which also covers coming back from the dialog.
     val grant = rememberGrantLauncher(onReturn = {})
+    val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(SettingsBackup.MIME_TYPE)) { uri ->
+        viewModel.onIntent(SettingsIntent.BackupDestinationChosen(uri?.toString()))
+    }
+    val openBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        viewModel.onIntent(SettingsIntent.BackupSourceChosen(uri?.toString()))
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
@@ -105,6 +117,8 @@ fun SettingsRoute(
                 is SettingsEffect.Copy -> if (context.copyText(effect.what, effect.text, sensitive = false)) {
                     snackbar.showSnackbar("${effect.what} copied")
                 }
+                is SettingsEffect.PickBackupDestination -> context.launchSafely { saveBackup.launch(effect.fileName) }
+                SettingsEffect.PickBackupSource -> context.launchSafely { openBackup.launch(arrayOf("*/*")) }
             }
         }
     }
@@ -131,6 +145,7 @@ fun SettingsRoute(
     if (state.showLicenses) {
         LicensesDialog(onDismiss = { viewModel.onIntent(SettingsIntent.HideLicenses) })
     }
+    state.backup?.let { BackupDialogs(it, viewModel::onIntent) }
 }
 
 @Composable
@@ -418,6 +433,23 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
             }
         }
 
+        item(key = "backup-header") { SectionHeader("Backup", subtitle = "For moving to a new phone") }
+        item(key = "backup") {
+            SettingsGroup {
+                NavRow(
+                    title = "Save settings to a file",
+                    subtitle = "Protected by a password you choose",
+                    onClick = { onIntent(SettingsIntent.StartExport) },
+                )
+                RowDivider()
+                NavRow(
+                    title = "Restore from a file",
+                    subtitle = "Replaces the settings on this phone",
+                    onClick = { onIntent(SettingsIntent.StartImport) },
+                )
+            }
+        }
+
         item(key = "about-header") { SectionHeader("About") }
         item(key = "about") {
             SettingsGroup {
@@ -562,4 +594,114 @@ internal fun localNameStatusText(state: SettingsState): Pair<String, Boolean>? =
     is LocalNameState.InUse -> "Another device on this Wi-Fi is already ${localHost(s.name)}. Pick another name." to true
     is LocalNameState.Failed -> "Couldn't answer as ${localHost(s.name)}: ${s.reason}" to true
     LocalNameState.Off -> (if (state.usbOnly) "Not used while USB only is on" else "Starts with the server, on Wi-Fi") to false
+}
+
+/** A picker that's missing (no Files app, or a locked-down profile) shouldn't crash the screen. */
+private fun android.content.Context.launchSafely(launch: () -> Unit) {
+    try {
+        launch()
+    } catch (_: android.content.ActivityNotFoundException) {
+        android.widget.Toast.makeText(this, "No app on this phone can pick files", android.widget.Toast.LENGTH_LONG).show()
+    }
+}
+
+@Composable
+private fun BackupDialogs(dialog: BackupDialog, onIntent: (SettingsIntent) -> Unit) {
+    val cancel = { onIntent(SettingsIntent.CancelBackup) }
+    when (dialog) {
+        is BackupDialog.Export -> AlertDialog(
+            onDismissRequest = { if (!dialog.working) cancel() },
+            title = { Text("Save settings") },
+            text = {
+                Column {
+                    Text(
+                        "Choose a password for the file. You'll need it to restore; nobody can open the file without it.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    PasswordField(dialog.password, "Password", enabled = !dialog.working) { onIntent(SettingsIntent.EditBackupPassword(it)) }
+                    Spacer(Modifier.height(8.dp))
+                    PasswordField(dialog.confirm, "Password again", enabled = !dialog.working, error = dialog.error) {
+                        onIntent(SettingsIntent.EditBackupConfirm(it))
+                    }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = dialog.withSecrets,
+                                enabled = !dialog.working,
+                                role = Role.Checkbox,
+                                onValueChange = { onIntent(SettingsIntent.SetBackupSecrets(it)) },
+                            )
+                            .padding(top = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Checkbox(checked = dialog.withSecrets, onCheckedChange = null)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Include tokens and the HTTPS certificate", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Your computers then connect to the new phone without pairing again. Anyone with the " +
+                                    "file and the password could connect too.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onIntent(SettingsIntent.ConfirmExport) }, enabled = !dialog.working) {
+                    Text(if (dialog.working) "Saving…" else "Choose where to save")
+                }
+            },
+            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text("Cancel") } },
+        )
+        is BackupDialog.Unlock -> AlertDialog(
+            onDismissRequest = { if (!dialog.working) cancel() },
+            title = { Text("Open backup") },
+            text = {
+                Column {
+                    Text("Enter the password the backup was saved with.", style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(12.dp))
+                    PasswordField(dialog.password, "Password", enabled = !dialog.working, error = dialog.error) {
+                        onIntent(SettingsIntent.EditBackupPassword(it))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onIntent(SettingsIntent.ConfirmUnlock) }, enabled = !dialog.working && dialog.password.isNotEmpty()) {
+                    Text(if (dialog.working) "Opening…" else "Open")
+                }
+            },
+            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text("Cancel") } },
+        )
+        is BackupDialog.ConfirmRestore -> AlertDialog(
+            onDismissRequest = { if (!dialog.working) cancel() },
+            title = { Text("Restore these settings?") },
+            text = { Text(describeRestore(dialog.contents)) },
+            confirmButton = {
+                TextButton(onClick = { onIntent(SettingsIntent.ConfirmRestore) }, enabled = !dialog.working) {
+                    Text(if (dialog.working) "Restoring…" else "Restore")
+                }
+            },
+            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun PasswordField(value: String, label: String, enabled: Boolean, error: String? = null, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        enabled = enabled,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

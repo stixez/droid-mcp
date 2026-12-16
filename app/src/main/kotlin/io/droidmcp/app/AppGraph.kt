@@ -9,7 +9,12 @@ import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionRepository
+import io.droidmcp.app.data.backup.BackupManager
+import io.droidmcp.app.data.backup.DocumentIo
 import io.droidmcp.app.data.server.LocalNameResponder
+import io.droidmcp.app.data.server.tlsKeystoreFile
+import androidx.core.net.toUri
+import kotlinx.coroutines.withContext
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.localNameTarget
 import io.droidmcp.app.data.server.NetworkAddress
@@ -112,6 +117,24 @@ class AppGraph(app: Application) {
         currentNetwork = network::current,
     )
 
+    val backups = BackupManager(settings, server, tlsKeystoreFile(app))
+
+    /** Reads and writes the files the user picks for backups. */
+    val documents = object : DocumentIo {
+        override suspend fun read(uri: String): ByteArray = withContext(Dispatchers.IO) {
+            app.contentResolver.openInputStream(uri.toUri())?.use { input ->
+                // A backup is a few KB; refuse anything absurd instead of filling memory.
+                val bytes = input.readNBytesCompat(MAX_BACKUP_BYTES + 1)
+                require(bytes.size <= MAX_BACKUP_BYTES) { "File too large" }
+                bytes
+            } ?: error("Couldn't open $uri")
+        }
+
+        override suspend fun write(uri: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+            app.contentResolver.openOutputStream(uri.toUri(), "wt")?.use { it.write(bytes) } ?: error("Couldn't open $uri")
+        }
+    }
+
     /** Answers for `<name>.local` while the server serves on Wi-Fi; see [localNameTarget]. */
     val localName = LocalNameResponder(app)
 
@@ -146,6 +169,19 @@ class AppGraph(app: Application) {
 }
 
 private const val SHARE_STOP_MS = 5_000L
+private const val MAX_BACKUP_BYTES = 4 * 1024 * 1024
+
+/** InputStream.readNBytes needs API 33; this reads up to [limit] bytes on any version. */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
 
 /** Whether an activity of ours is on screen, and which one (printing needs an Activity). */
 class ForegroundTracker {

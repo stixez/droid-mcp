@@ -515,7 +515,7 @@ class ServerController(
                 // The names let clients that check them (Claude Code via NODE_EXTRA_CA_CERTS)
                 // accept the certificate. A certificate missing one is made again, new fingerprint.
                 val tls = SelfSignedCert.loadOrCreate(
-                    File(context.filesDir, TLS_KEYSTORE),
+                    tlsKeystoreFile(context),
                     httpsPort = AppSettings.TLS_PORT,
                     dnsNames = snapshot.certificateHosts,
                     ipAddresses = listOf(HttpTransport.LOOPBACK),
@@ -753,7 +753,6 @@ class ServerController(
 
     private companion object {
         const val TAG = "ServerController"
-        const val TLS_KEYSTORE = "droid-mcp-tls.p12"
         const val PORT_RELEASE_WINDOW_MS = 5_000L
         const val PORT_RETRY_DELAY_MS = 800L
         /** How long settings must stay unchanged before the server restarts to apply them. */
@@ -763,6 +762,9 @@ class ServerController(
             "Paused: Android hides the Wi-Fi name from apps in the background. Open droid-mcp to check this network."
     }
 }
+
+/** Where the HTTPS key and certificate live; a backup with secrets carries this file. */
+fun tlsKeystoreFile(context: Context): File = File(context.filesDir, "droid-mcp-tls.p12")
 
 private fun PairedComputer.toClient() = TokenStore.PairedClient(label = name, token = token, createdAt = createdAt)
 
