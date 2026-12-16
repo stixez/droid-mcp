@@ -1,0 +1,174 @@
+package io.droidmcp.app
+
+import com.google.common.truth.Truth.assertThat
+import io.droidmcp.app.data.server.LocalNetwork
+import io.droidmcp.app.data.server.PairingControl
+import io.droidmcp.app.data.server.clientAllows
+import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.PairedComputer
+import io.droidmcp.app.data.settings.SettingsRepository
+import io.droidmcp.app.feature.computers.ComputerUi
+import io.droidmcp.app.feature.computers.ComputersEffect
+import io.droidmcp.app.feature.computers.ComputersIntent
+import io.droidmcp.app.feature.computers.ComputersViewModel
+import io.droidmcp.app.feature.computers.ToolChoice
+import io.droidmcp.app.feature.computers.ToolChoiceGroup
+import io.droidmcp.app.feature.computers.ToolChooser
+import io.droidmcp.app.feature.computers.accessSummary
+import io.droidmcp.app.feature.computers.chosenToolsMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+/** Per-computer tool access: storage, the server's policy, and the Computers screen. */
+class ComputerAccessTest {
+
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After fun tearDown() = Dispatchers.resetMain()
+
+    @Test fun `access survives encoding, and old entries read as everything`() {
+        val list = listOf(
+            PairedComputer("Laptop", "tok-0123456789abcdef", 5),
+            PairedComputer("Work", "tok-fedcba9876543210", 6, AccessLevel.ReadOnly),
+            PairedComputer("Kiosk", "tok-aaaaaaaaaaaaaaaa", 7, AccessLevel.Chosen, setOf("get_battery", "list_events")),
+            PairedComputer("Empty", "tok-bbbbbbbbbbbbbbbb", 8, AccessLevel.Chosen, emptySet()),
+        )
+        assertThat(SettingsRepository.decodeComputers(SettingsRepository.encodeComputers(list))).isEqualTo(list)
+
+        val legacy = "Old\u001ftok-cccccccccccccccc\u001f3"
+        assertThat(SettingsRepository.decodeComputers(setOf(legacy)).single().access).isEqualTo(AccessLevel.Everything)
+        // A level this version doesn't know falls back to the narrowest one, with its list.
+        val future = "New\u001ftok-dddddddddddddddd\u001f4\u001fSomethingNew\u001fget_battery"
+        val decoded = SettingsRepository.decodeComputers(setOf(future)).single()
+        assertThat(decoded.access).isEqualTo(AccessLevel.Chosen)
+        assertThat(decoded.allowedTools).containsExactly("get_battery")
+    }
+
+    @Test fun `the server policy`() {
+        val computers = listOf(
+            PairedComputer("Laptop", "t1-0123456789abcdef", 1),
+            PairedComputer("Work", "t2-0123456789abcdef", 2, AccessLevel.ReadOnly),
+            PairedComputer("Kiosk", "t3-0123456789abcdef", 3, AccessLevel.Chosen, setOf("get_battery")),
+        ).associateBy { it.name }
+
+        assertThat(clientAllows(computers, "primary", "send_sms", readOnly = false)).isTrue()
+        assertThat(clientAllows(computers, "anonymous", "send_sms", readOnly = false)).isTrue()
+        assertThat(clientAllows(computers, "Laptop", "send_sms", readOnly = false)).isTrue()
+        assertThat(clientAllows(computers, "Work", "send_sms", readOnly = false)).isFalse()
+        assertThat(clientAllows(computers, "Work", "list_sms", readOnly = true)).isTrue()
+        assertThat(clientAllows(computers, "Kiosk", "get_battery", readOnly = true)).isTrue()
+        assertThat(clientAllows(computers, "Kiosk", "list_sms", readOnly = true)).isFalse()
+        // Removed a moment ago (its token may still be in flight): nothing.
+        assertThat(clientAllows(computers, "Gone", "get_battery", readOnly = true)).isFalse()
+    }
+
+    @Test fun `summaries and messages`() {
+        assertThat(accessSummary(ComputerUi("A", 0, null))).isEqualTo("Can use every tool")
+        assertThat(accessSummary(ComputerUi("A", 0, null, AccessLevel.ReadOnly))).isEqualTo("Can only read")
+        assertThat(accessSummary(ComputerUi("A", 0, null, AccessLevel.Chosen, 0))).isEqualTo("Can't use any tools")
+        assertThat(accessSummary(ComputerUi("A", 0, null, AccessLevel.Chosen, 3))).isEqualTo("Can use 3 chosen tools")
+        assertThat(chosenToolsMessage("A", 1)).isEqualTo("A can use 1 tool")
+    }
+
+    @Test fun `a refused tool shows as didn't run, with the reason`() {
+        val outcome = io.droidmcp.app.feature.activity.callOutcome(false, "tool_not_allowed: Tool 'send_sms' is not available to this client")
+        assertThat(outcome).isEqualTo(io.droidmcp.app.feature.activity.CallOutcome.NotAnswered)
+    }
+
+    @Test fun `chooser search keeps whole groups whose title matches`() {
+        val chooser = ToolChooser(
+            "A",
+            listOf(
+                ToolChoiceGroup("Calendar", listOf(ToolChoice("list_events", true), ToolChoice("create_event", false))),
+                ToolChoiceGroup("Device", listOf(ToolChoice("get_battery", true))),
+            ),
+            selected = emptySet(),
+            query = "calendar",
+        )
+        assertThat(chooser.visibleGroups.single().tools).hasSize(2)
+        assertThat(chooser.copy(query = "battery").visibleGroups.single().tools.map { it.name }).containsExactly("get_battery")
+        assertThat(chooser.copy(query = "zzz").visibleGroups).isEmpty()
+    }
+
+    private class RecordingPairing(private val settings: FakeSettingsStore) : PairingControl {
+        val accessCalls = mutableListOf<Triple<String, AccessLevel, Set<String>>>()
+        override suspend fun addComputer(name: String) = error("unused")
+        override suspend fun revokeComputer(name: String) = Unit
+        override suspend fun replaceToken(name: String) = error("unused")
+        override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) {
+            accessCalls += Triple(name, access, tools)
+            settings.update { s ->
+                s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) it.copy(access = access, allowedTools = tools) else it })
+            }
+        }
+    }
+
+    private val groups = listOf(
+        ToolChoiceGroup("Calendar", listOf(ToolChoice("list_events", true), ToolChoice("create_event", false))),
+        ToolChoiceGroup("Device", listOf(ToolChoice("get_battery", true))),
+    )
+
+    @Test fun `read only is saved at once, chosen only after picking`() = runTest(dispatcher) {
+        val settings = FakeSettingsStore(
+            io.droidmcp.app.data.settings.AppSettings(pairedComputers = listOf(PairedComputer("Laptop", "t".repeat(32), 1))),
+        )
+        val pairing = RecordingPairing(settings)
+        val vm = ComputersViewModel(
+            pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), MutableStateFlow(emptyMap()),
+            toolChoices = { groups },
+        )
+        advanceUntilIdle()
+
+        vm.onIntent(ComputersIntent.SetAccess("Laptop", AccessLevel.ReadOnly))
+        advanceUntilIdle()
+        assertThat(pairing.accessCalls.single()).isEqualTo(Triple("Laptop", AccessLevel.ReadOnly, emptySet<String>()))
+        assertThat(vm.state.value.computers.single().access).isEqualTo(AccessLevel.ReadOnly)
+
+        // "Only tools I choose" opens the list, starting from what read-only allowed.
+        vm.onIntent(ComputersIntent.SetAccess("Laptop", AccessLevel.Chosen))
+        advanceUntilIdle()
+        assertThat(pairing.accessCalls).hasSize(1)
+        assertThat(vm.state.value.chooser?.selected).containsExactly("list_events", "get_battery")
+
+        vm.onIntent(ComputersIntent.SetChoiceGroup("Calendar", selected = false))
+        vm.onIntent(ComputersIntent.ToggleChoice("create_event"))
+        assertThat(vm.state.value.chooser?.selected).containsExactly("get_battery", "create_event")
+        vm.onIntent(ComputersIntent.SaveChoices)
+        advanceUntilIdle()
+        assertThat(pairing.accessCalls.last()).isEqualTo(Triple("Laptop", AccessLevel.Chosen, setOf("get_battery", "create_event")))
+        assertThat(vm.state.value.chooser).isNull()
+        assertThat(vm.state.value.computers.single().chosenCount).isEqualTo(2)
+        assertThat(vm.effects.first()).isEqualTo(ComputersEffect.Message("Laptop can use 2 tools"))
+    }
+
+    @Test fun `cancelling the chooser changes nothing`() = runTest(dispatcher) {
+        val settings = FakeSettingsStore(
+            io.droidmcp.app.data.settings.AppSettings(pairedComputers = listOf(PairedComputer("Laptop", "t".repeat(32), 1))),
+        )
+        val pairing = RecordingPairing(settings)
+        val vm = ComputersViewModel(
+            pairing, settings, MutableStateFlow(LocalNetwork(null, onWifi = false)), MutableStateFlow(emptyMap()),
+            toolChoices = { groups },
+        )
+        advanceUntilIdle()
+        vm.onIntent(ComputersIntent.SetAccess("Laptop", AccessLevel.Chosen))
+        advanceUntilIdle()
+        // From "every tool", everything starts ticked.
+        assertThat(vm.state.value.chooser?.selected).containsExactly("list_events", "create_event", "get_battery")
+        vm.onIntent(ComputersIntent.CancelChoices)
+        advanceUntilIdle()
+        assertThat(pairing.accessCalls).isEmpty()
+        assertThat(vm.state.value.computers.single().access).isEqualTo(AccessLevel.Everything)
+    }
+}

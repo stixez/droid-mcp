@@ -18,6 +18,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.ui.state.ToggleableState
+import io.droidmcp.app.data.settings.AccessLevel
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -60,6 +72,7 @@ import io.droidmcp.app.ui.components.ScreenScaffold
 import io.droidmcp.app.ui.components.SettingsGroup
 import io.droidmcp.app.ui.copyText
 import io.droidmcp.app.ui.relativeTime
+import io.droidmcp.app.ui.theme.AppTheme
 
 @Composable
 fun ComputersRoute(viewModel: ComputersViewModel, onBack: () -> Unit, onOpenActivity: (String) -> Unit) {
@@ -126,6 +139,18 @@ fun ComputersRoute(viewModel: ComputersViewModel, onBack: () -> Unit, onOpenActi
         )
     }
     if (state.showing != null) CommandSheet(state, viewModel::onIntent)
+    state.chooser?.let { ChooserDialog(it, viewModel::onIntent) }
+}
+
+/** Pure: one line saying what [computer] may use. */
+internal fun accessSummary(computer: ComputerUi): String = when (computer.access) {
+    AccessLevel.Everything -> "Can use every tool"
+    AccessLevel.ReadOnly -> "Can only read"
+    AccessLevel.Chosen -> when (computer.chosenCount) {
+        0 -> "Can't use any tools"
+        1 -> "Can use 1 chosen tool"
+        else -> "Can use ${computer.chosenCount} chosen tools"
+    }
 }
 
 @Composable
@@ -189,6 +214,13 @@ private fun ComputerRow(computer: ComputerUi, onIntent: (ComputersIntent) -> Uni
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (computer.access != AccessLevel.Everything) {
+                Text(
+                    accessSummary(computer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
         }
         IconButton(onClick = { onIntent(ComputersIntent.AskRevoke(computer.name)) }) {
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Disconnect ${computer.name}")
@@ -260,6 +292,7 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { onIntent(ComputersIntent.CopyJson) }) { Text("Copy JSON") }
             }
+            state.showingUi?.let { AccessSection(it, onIntent) }
             Row(Modifier.padding(top = 8.dp)) {
                 TextButton(onClick = { onIntent(ComputersIntent.OpenActivity(computer.name)) }) {
                     Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -274,4 +307,137 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
             }
         }
     }
+}
+
+@Composable
+private fun AccessSection(computer: ComputerUi, onIntent: (ComputersIntent) -> Unit) {
+    Text(
+        "What it can use",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 24.dp, bottom = 4.dp),
+    )
+    Column(Modifier.selectableGroup()) {
+        AccessOption(
+            title = "Every tool",
+            subtitle = "Everything you've switched on in Tools",
+            selected = computer.access == AccessLevel.Everything,
+            onClick = { onIntent(ComputersIntent.SetAccess(computer.name, AccessLevel.Everything)) },
+        )
+        AccessOption(
+            title = "Read only",
+            subtitle = "It can look things up, but not send, change or delete anything",
+            selected = computer.access == AccessLevel.ReadOnly,
+            onClick = { onIntent(ComputersIntent.SetAccess(computer.name, AccessLevel.ReadOnly)) },
+        )
+        AccessOption(
+            title = "Only tools I choose",
+            subtitle = if (computer.access == AccessLevel.Chosen) accessSummary(computer) else "Pick them from a list",
+            selected = computer.access == AccessLevel.Chosen,
+            onClick = { onIntent(ComputersIntent.SetAccess(computer.name, AccessLevel.Chosen)) },
+        )
+    }
+    if (computer.access == AccessLevel.Chosen) {
+        TextButton(onClick = { onIntent(ComputersIntent.OpenChooser(computer.name)) }, modifier = Modifier.padding(start = 40.dp)) {
+            Text("Change tools")
+        }
+    }
+    Text(
+        "Changes apply at once, also to a computer that's connected now.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
+private fun AccessOption(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onClick, role = Role.RadioButton)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ChooserDialog(chooser: ToolChooser, onIntent: (ComputersIntent) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onIntent(ComputersIntent.CancelChoices) },
+        title = { Text("Tools for ${chooser.computer}") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = chooser.query,
+                    onValueChange = { onIntent(ComputersIntent.SearchChooser(it)) },
+                    placeholder = { Text("Search tools") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    "${chooser.selected.size} chosen",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                )
+                if (chooser.groups.isEmpty()) {
+                    Text("No tools are switched on yet. Allow some in Tools first.", style = MaterialTheme.typography.bodyMedium)
+                }
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    chooser.visibleGroups.forEach { group ->
+                        item(key = "g:" + group.title) {
+                            val chosen = group.tools.count { it.name in chooser.selected }
+                            val state = when (chosen) {
+                                0 -> ToggleableState.Off
+                                group.tools.size -> ToggleableState.On
+                                else -> ToggleableState.Indeterminate
+                            }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = state == ToggleableState.On,
+                                        role = Role.Checkbox,
+                                        onValueChange = { onIntent(ComputersIntent.SetChoiceGroup(group.title, state != ToggleableState.On)) },
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TriStateCheckbox(state = state, onClick = null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(group.title, style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                        items(group.tools, key = { "t:" + group.title + ":" + it.name }) { tool ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .toggleable(
+                                        value = tool.name in chooser.selected,
+                                        role = Role.Checkbox,
+                                        onValueChange = { onIntent(ComputersIntent.ToggleChoice(tool.name)) },
+                                    )
+                                    .padding(start = 28.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Checkbox(checked = tool.name in chooser.selected, onCheckedChange = null)
+                                Spacer(Modifier.width(12.dp))
+                                Text(tool.name, style = AppTheme.code.medium)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onIntent(ComputersIntent.SaveChoices) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { onIntent(ComputersIntent.CancelChoices) }) { Text("Cancel") } },
+    )
 }

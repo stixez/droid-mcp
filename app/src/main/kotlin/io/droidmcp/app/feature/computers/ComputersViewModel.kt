@@ -5,6 +5,7 @@ import io.droidmcp.app.core.mvi.MviViewModel
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
 import io.droidmcp.app.data.server.ServerStatus
+import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.SettingsStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -19,6 +20,8 @@ class ComputersViewModel(
     /** Client label to the time of its latest call, over the whole activity log. */
     lastUsed: Flow<Map<String?, Long>>,
     status: Flow<ServerStatus> = flowOf(ServerStatus.Stopped),
+    /** The tools offered on the phone right now, for "Choose tools". */
+    private val toolChoices: suspend () -> List<ToolChoiceGroup> = { emptyList() },
 ) : MviViewModel<ComputersState, ComputersIntent, ComputersEffect>(ComputersState()) {
 
     init {
@@ -30,7 +33,9 @@ class ComputersViewModel(
                 val live = st as? ServerStatus.Running
                 setState {
                     copy(
-                        computers = s.pairedComputers.map { ComputerUi(it.name, it.createdAt, lastUse[it.name]) },
+                        computers = s.pairedComputers.map {
+                            ComputerUi(it.name, it.createdAt, lastUse[it.name], it.access, it.allowedTools.size)
+                        },
                         port = live?.port ?: s.activePort,
                         tls = live?.tls ?: s.tlsEnabled,
                         // Keep the open sheet in sync if its computer was revoked elsewhere.
@@ -86,6 +91,44 @@ class ComputersViewModel(
             is ComputersIntent.OpenActivity -> {
                 setState { copy(showing = null) }
                 emit(ComputersEffect.OpenActivity(intent.name))
+            }
+            is ComputersIntent.SetAccess -> {
+                if (intent.access == AccessLevel.Chosen) {
+                    // Nothing is saved until the user picks the tools.
+                    onIntent(ComputersIntent.OpenChooser(intent.name))
+                    return
+                }
+                viewModelScope.launch { pairing.setComputerAccess(intent.name, intent.access, emptySet()) }
+            }
+            is ComputersIntent.OpenChooser -> viewModelScope.launch {
+                val computer = settings.snapshot().pairedComputers.firstOrNull { it.name == intent.name } ?: return@launch
+                val groups = toolChoices()
+                // Start from what it has now: its picks, or under "read only" every reading tool.
+                val selected = when (computer.access) {
+                    AccessLevel.Chosen -> computer.allowedTools
+                    AccessLevel.ReadOnly -> groups.flatMap { it.tools }.filter { it.readOnly }.map { it.name }.toSet()
+                    AccessLevel.Everything -> groups.flatMap { it.tools }.map { it.name }.toSet()
+                }
+                setState { copy(chooser = ToolChooser(computer.name, groups, selected)) }
+            }
+            is ComputersIntent.SearchChooser -> setState { copy(chooser = chooser?.copy(query = intent.query)) }
+            is ComputersIntent.ToggleChoice -> setState {
+                val c = chooser ?: return@setState this
+                copy(chooser = c.copy(selected = if (intent.tool in c.selected) c.selected - intent.tool else c.selected + intent.tool))
+            }
+            is ComputersIntent.SetChoiceGroup -> setState {
+                val c = chooser ?: return@setState this
+                val names = c.groups.firstOrNull { it.title == intent.title }?.tools?.map { it.name }?.toSet().orEmpty()
+                copy(chooser = c.copy(selected = if (intent.selected) c.selected + names else c.selected - names))
+            }
+            ComputersIntent.CancelChoices -> setState { copy(chooser = null) }
+            ComputersIntent.SaveChoices -> {
+                val c = currentState.chooser ?: return
+                setState { copy(chooser = null) }
+                viewModelScope.launch {
+                    pairing.setComputerAccess(c.computer, AccessLevel.Chosen, c.selected)
+                    emit(ComputersEffect.Message(chosenToolsMessage(c.computer, c.selected.size)))
+                }
             }
             is ComputersIntent.AskRevoke -> setState { copy(confirmRevoke = intent.name) }
             ComputersIntent.CancelRevoke -> setState { copy(confirmRevoke = null) }

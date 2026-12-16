@@ -1,6 +1,7 @@
 package io.droidmcp.app.feature.computers
 
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.PairedComputer
 
 data class ComputerUi(
@@ -8,7 +9,36 @@ data class ComputerUi(
     val createdAt: Long,
     /** Time of this computer's latest tool call, from the activity log; null if none yet. */
     val lastUsed: Long?,
+    val access: AccessLevel = AccessLevel.Everything,
+    /** How many tools it may use when [access] is [AccessLevel.Chosen]. */
+    val chosenCount: Int = 0,
 )
+
+/** A tool the user can tick for a computer. */
+data class ToolChoice(val name: String, val readOnly: Boolean)
+
+/** Tools offered on the phone right now, grouped as on the Tools screen. */
+data class ToolChoiceGroup(val title: String, val tools: List<ToolChoice>)
+
+/** The "Choose tools" dialog for one computer. */
+data class ToolChooser(
+    val computer: String,
+    val groups: List<ToolChoiceGroup>,
+    val selected: Set<String>,
+    val query: String = "",
+) {
+    /** Groups and tools matching [query]; a group whose title matches keeps all its tools. */
+    val visibleGroups: List<ToolChoiceGroup>
+        get() {
+            val q = query.trim()
+            if (q.isEmpty()) return groups
+            return groups.mapNotNull { g ->
+                if (g.title.contains(q, ignoreCase = true)) return@mapNotNull g
+                val hits = g.tools.filter { it.name.contains(q, ignoreCase = true) }
+                if (hits.isEmpty()) null else g.copy(tools = hits)
+            }
+        }
+}
 
 data class ComputersState(
     val computers: List<ComputerUi> = emptyList(),
@@ -24,7 +54,11 @@ data class ComputersState(
     val confirmRevoke: String? = null,
     /** Computer waiting for "Replace its token?" to be confirmed. */
     val confirmReplace: String? = null,
+    val chooser: ToolChooser? = null,
 ) {
+    /** The list entry for the computer in [showing], for its access controls. */
+    val showingUi: ComputerUi? get() = showing?.let { open -> computers.firstOrNull { it.name == open.name } }
+
     /** Connection details for [showing], or null. */
     val showingConnection: ConnectionInfo?
         get() {
@@ -49,6 +83,13 @@ sealed interface ComputersIntent {
     data object ConfirmReplaceToken : ComputersIntent
     data object CancelReplaceToken : ComputersIntent
     data class OpenActivity(val name: String) : ComputersIntent
+    data class SetAccess(val name: String, val access: AccessLevel) : ComputersIntent
+    data class OpenChooser(val name: String) : ComputersIntent
+    data class SearchChooser(val query: String) : ComputersIntent
+    data class ToggleChoice(val tool: String) : ComputersIntent
+    data class SetChoiceGroup(val title: String, val selected: Boolean) : ComputersIntent
+    data object SaveChoices : ComputersIntent
+    data object CancelChoices : ComputersIntent
 }
 
 sealed interface ComputersEffect {
@@ -70,4 +111,11 @@ fun validateComputerName(name: String, existing: List<String>): String? {
         existing.any { it.equals(trimmed, ignoreCase = true) } -> "You already have a computer with that name"
         else -> null
     }
+}
+
+/** Pure: the confirmation after saving a computer's chosen tools. */
+fun chosenToolsMessage(computer: String, count: Int): String = when (count) {
+    0 -> "$computer can't use any tools now"
+    1 -> "$computer can use 1 tool"
+    else -> "$computer can use $count tools"
 }

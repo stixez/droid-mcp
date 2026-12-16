@@ -7,6 +7,7 @@ import com.topjohnwu.superuser.Shell
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionSource
+import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.SettingsRepository
@@ -140,6 +141,22 @@ interface PairingControl {
      * Null if there's no such computer.
      */
     suspend fun replaceToken(name: String): PairedComputer?
+
+    /**
+     * Limit what [name] may use. Applies to its open connections at once: they're told to list
+     * their tools again. [tools] matters only for [AccessLevel.Chosen].
+     */
+    suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>)
+}
+
+/**
+ * Pure: whether the client with [label] may see and call [toolName]. The shared token ("primary")
+ * and an open server ("anonymous") get everything the phone offers; a paired computer gets what
+ * its access allows; any other label (a computer removed a moment ago) gets nothing.
+ */
+fun clientAllows(computers: Map<String, PairedComputer>, label: String, toolName: String, readOnly: Boolean): Boolean {
+    if (label == TokenStore.PRIMARY_LABEL || label == HttpTransport.ANONYMOUS_LABEL) return true
+    return computers[label]?.allows(toolName, readOnly) ?: false
 }
 
 /**
@@ -256,6 +273,18 @@ class ServerController(
     /** Address the user chose to serve on while the Wi-Fi name was hidden; cleared when it changes. */
     private val servedHere = MutableStateFlow<String?>(null)
 
+    /**
+     * Paired computers by name, as the client policy reads them on every request. Kept here and
+     * updated in the same step as the token store, rather than read from [currentSettings], which
+     * catches up with a save a moment later: a computer added a moment ago must get its tools.
+     */
+    @Volatile
+    private var computers: Map<String, PairedComputer> = emptyMap()
+
+    private fun rememberComputers(list: List<PairedComputer>) {
+        computers = list.associateBy { it.name }
+    }
+
     init {
         // Grants and revocations while running: add or drop the affected tools in place. The SDK
         // announces the change to connected clients (notifications/tools/list_changed).
@@ -353,15 +382,31 @@ class ServerController(
         // has finished, so the live server gets it here. Never neither.
         buildLock.withLock {
             settings.update { s -> s.copy(pairedComputers = s.pairedComputers.filterNot { it.name == computer.name } + computer) }
+            rememberComputers(settings.snapshot().pairedComputers)
             server?.restoreClient(computer.toClient())
         }
         return computer
+    }
+
+    override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) {
+        buildLock.withLock {
+            settings.update { s ->
+                s.copy(
+                    pairedComputers = s.pairedComputers.map {
+                        if (it.name == name) it.copy(access = access, allowedTools = tools) else it
+                    },
+                )
+            }
+            rememberComputers(settings.snapshot().pairedComputers)
+            server?.clientAccessChanged()
+        }
     }
 
     override suspend fun replaceToken(name: String): PairedComputer? = buildLock.withLock {
         val old = settings.snapshot().pairedComputers.firstOrNull { it.name == name } ?: return@withLock null
         val fresh = old.copy(token = SettingsRepository.newToken())
         settings.update { s -> s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) fresh else it }) }
+        rememberComputers(settings.snapshot().pairedComputers)
         // Same label: replaces the old token in the live server.
         server?.restoreClient(fresh.toClient())
         fresh
@@ -370,6 +415,7 @@ class ServerController(
     override suspend fun revokeComputer(name: String) {
         buildLock.withLock {
             settings.update { s -> s.copy(pairedComputers = s.pairedComputers.filterNot { it.name == name }) }
+            rememberComputers(settings.snapshot().pairedComputers)
             server?.revokeClient(name)
         }
     }
@@ -406,6 +452,7 @@ class ServerController(
             permissions.refresh()
 
             val tools = catalog.availableTools(snapshot, permissions.granted.value)
+            rememberComputers(snapshot.pairedComputers)
             val builder = DroidMcp.builder()
                 .addTools(tools)
                 .enableHttpServer(
@@ -418,6 +465,8 @@ class ServerController(
                 )
                 .withAuditSink(auditSink())
                 .addBuiltInPrompts()
+                // Read on every request, so access changes apply without a restart.
+                .restrictClientTools { label, tool -> clientAllows(computers, label, tool.name, tool.annotations.readOnlyHint) }
             // Providers check their own permissions and stay empty without them.
             listOf(
                 MediaTools.resources(context),

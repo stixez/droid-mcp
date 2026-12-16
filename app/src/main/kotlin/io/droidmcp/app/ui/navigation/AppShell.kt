@@ -49,6 +49,8 @@ import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.feature.activity.ActivityLog
 import io.droidmcp.app.feature.computers.ComputersRoute
 import io.droidmcp.app.feature.computers.ComputersViewModel
+import io.droidmcp.app.feature.computers.ToolChoice
+import io.droidmcp.app.feature.computers.ToolChoiceGroup
 import io.droidmcp.app.feature.activity.ActivityRoute
 import io.droidmcp.app.feature.activity.ActivityViewModel
 import io.droidmcp.app.feature.home.HomeRoute
@@ -60,6 +62,8 @@ import io.droidmcp.app.feature.setup.SetupRoute
 import io.droidmcp.app.feature.setup.SetupViewModel
 import io.droidmcp.app.feature.tools.ToolsRoute
 import io.droidmcp.app.feature.tools.ToolsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.droidmcp.audit.AuditQuery
 import io.droidmcp.audit.RoomAuditSink
 import io.droidmcp.core.ToolCallAudit
@@ -223,6 +227,13 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     network = graph.networkUpdates,
                                     lastUsed = graph.audit.observeLastUsed(),
                                     status = graph.server.status,
+                                    toolChoices = {
+                                        withContext(Dispatchers.Default) {
+                                            graph.catalog.resolve(graph.settings.snapshot(), graph.permissions.granted.value)
+                                                .filter { it.available && it.tools.isNotEmpty() }
+                                                .map { r -> ToolChoiceGroup(r.group.title, r.tools.map { ToolChoice(it.name, it.annotations.readOnlyHint) }) }
+                                        }
+                                    },
                                 )
                             },
                             onBack = { backStack.removeLastOrNull() },

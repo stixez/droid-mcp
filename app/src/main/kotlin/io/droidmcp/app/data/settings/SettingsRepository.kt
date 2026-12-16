@@ -23,8 +23,34 @@ import java.util.Base64
 /** Light, dark, or whatever the phone uses. */
 enum class ThemeMode { System, Light, Dark }
 
-/** A computer with its own token, revocable on its own. */
-data class PairedComputer(val name: String, val token: String, val createdAt: Long)
+/** How much of the server a paired computer may use. */
+enum class AccessLevel {
+    /** Every tool switched on for the phone. */
+    Everything,
+
+    /** Only tools that read, never ones that send, change or delete. */
+    ReadOnly,
+
+    /** Only the tools in [PairedComputer.allowedTools]. */
+    Chosen,
+}
+
+/** A computer with its own token, revocable on its own, and its own limit on tools. */
+data class PairedComputer(
+    val name: String,
+    val token: String,
+    val createdAt: Long,
+    val access: AccessLevel = AccessLevel.Everything,
+    /** The tools it may use when [access] is [AccessLevel.Chosen]; ignored otherwise. */
+    val allowedTools: Set<String> = emptySet(),
+) {
+    /** Pure: whether this computer may see and call the tool [toolName]. */
+    fun allows(toolName: String, readOnly: Boolean): Boolean = when (access) {
+        AccessLevel.Everything -> true
+        AccessLevel.ReadOnly -> readOnly
+        AccessLevel.Chosen -> toolName in allowedTools
+    }
+}
 
 /** Everything the user can configure, as one immutable snapshot. */
 data class AppSettings(
@@ -213,15 +239,26 @@ class SettingsRepository(context: Context) : SettingsStore {
         private val random = SecureRandom()
         private const val FIELD_SEPARATOR = '\u001f'
 
-        /** One entry per computer: name, token and time joined by a unit separator nobody types. */
+        /**
+         * One entry per computer: name, token, time, access level and allowed tools (comma
+         * separated), joined by a unit separator nobody types. Entries from before access levels
+         * have only the first three fields and read as [AccessLevel.Everything].
+         */
         internal fun encodeComputers(list: List<PairedComputer>): Set<String> =
-            list.map { listOf(it.name, it.token, it.createdAt.toString()).joinToString(FIELD_SEPARATOR.toString()) }.toSet()
+            list.map {
+                listOf(it.name, it.token, it.createdAt.toString(), it.access.name, it.allowedTools.sorted().joinToString(","))
+                    .joinToString(FIELD_SEPARATOR.toString())
+            }.toSet()
 
         internal fun decodeComputers(raw: Set<String>): List<PairedComputer> =
             raw.mapNotNull { entry ->
                 val parts = entry.split(FIELD_SEPARATOR)
-                if (parts.size != 3) return@mapNotNull null
-                PairedComputer(parts[0], parts[1], parts[2].toLongOrNull() ?: 0L)
+                if (parts.size != 3 && parts.size != 5) return@mapNotNull null
+                val computer = PairedComputer(parts[0], parts[1], parts[2].toLongOrNull() ?: 0L)
+                if (parts.size == 3) return@mapNotNull computer
+                // An unknown level (from a newer version) falls back to the narrowest one.
+                val access = AccessLevel.entries.firstOrNull { it.name == parts[3] } ?: AccessLevel.Chosen
+                computer.copy(access = access, allowedTools = parts[4].split(',').filter { it.isNotBlank() }.toSet())
             }.sortedBy { it.createdAt }
 
         internal fun encodeFingerprints(map: Map<String, String>): Set<String> =

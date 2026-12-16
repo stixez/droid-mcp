@@ -2,6 +2,7 @@ package io.droidmcp.app.feature.activity
 
 import io.droidmcp.audit.AuditQuery
 import io.droidmcp.core.ToolCallAudit
+import io.droidmcp.core.protocol.McpProtocolImpl
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import io.droidmcp.app.core.time.startOfDay
@@ -23,13 +24,17 @@ enum class CallOutcome {
     /** The person tapped Deny on the phone. */
     Declined,
 
-    /** Stopped at the approval step without a Deny: nobody answered, or the phone couldn't ask. */
+    /**
+     * Stopped before running without a Deny: nobody answered, the phone couldn't ask, or the
+     * computer isn't allowed that tool.
+     */
     NotAnswered,
 }
 
 /** Classifies a logged call from its success flag and error envelope. */
 fun callOutcome(success: Boolean, error: String?): CallOutcome = when {
     success -> CallOutcome.Succeeded
+    error != null && error.startsWith(McpProtocolImpl.TOOL_NOT_ALLOWED) -> CallOutcome.NotAnswered
     error == null || !error.startsWith(DECLINED_CODE) -> CallOutcome.Failed
     error.startsWith(USER_DECLINED) -> CallOutcome.Declined
     else -> CallOutcome.NotAnswered
