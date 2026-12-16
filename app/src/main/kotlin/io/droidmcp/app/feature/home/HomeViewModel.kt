@@ -83,7 +83,6 @@ class HomeViewModel(
                 is ServerStatus.Running, is ServerStatus.Paused, ServerStatus.Starting -> server.stop()
                 ServerStatus.Stopped, is ServerStatus.Failed -> server.start()
             }
-            HomeIntent.Restart -> server.restart()
             is HomeIntent.SelectClient -> setState { copy(client = intent.client) }
             is HomeIntent.SelectRoute -> setState { copy(route = intent.route, autoUsb = false) }
             HomeIntent.ToggleTokenVisible -> setState { copy(tokenVisible = !tokenVisible) }

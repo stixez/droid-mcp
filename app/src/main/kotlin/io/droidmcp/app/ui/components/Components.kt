@@ -282,3 +282,6 @@ fun FingerprintRow(fingerprint: String, onCopy: () -> Unit, modifier: Modifier =
         }
     }
 }
+
+/** Shown for the moment between saving a setting the server was built with and its restart. */
+const val APPLYING_TEXT = "Applying your changes. The server restarts, so connected computers may need to reconnect."

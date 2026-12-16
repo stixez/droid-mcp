@@ -69,6 +69,7 @@ import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.app.ui.grant.rememberGrantLauncher
 import io.droidmcp.app.ui.components.FingerprintRow
+import io.droidmcp.app.ui.components.APPLYING_TEXT
 import io.droidmcp.app.ui.components.Banner
 import io.droidmcp.app.ui.components.BannerTone
 import io.droidmcp.app.ui.components.CodeBlock
@@ -159,11 +160,9 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
         if (state.restartNeeded) {
             item(key = "restart") {
                 Banner(
-                    text = "Settings changed. Restart the server to apply them.",
+                    text = APPLYING_TEXT,
                     icon = Icons.Outlined.Restore,
-                    tone = BannerTone.Attention,
-                    actionLabel = "Restart",
-                    onAction = { onIntent(HomeIntent.Restart) },
+                    tone = BannerTone.Info,
                     modifier = Modifier.animateItem(),
                 )
             }

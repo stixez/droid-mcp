@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.droidmcp.app.R
 import io.droidmcp.app.data.settings.ThemeMode
+import io.droidmcp.app.ui.components.APPLYING_TEXT
 import io.droidmcp.app.ui.components.Banner
 import io.droidmcp.app.ui.components.BannerTone
 import io.droidmcp.app.ui.components.ScreenScaffold
@@ -138,11 +139,9 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
         item(key = "restart") {
             AnimatedVisibility(state.restartNeeded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Banner(
-                    text = "Restart the server to apply your changes.",
+                    text = APPLYING_TEXT,
                     icon = Icons.Outlined.Restore,
-                    tone = BannerTone.Attention,
-                    actionLabel = "Restart",
-                    onAction = { onIntent(SettingsIntent.Restart) },
+                    tone = BannerTone.Info,
                 )
             }
         }

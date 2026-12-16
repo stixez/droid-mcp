@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.droidmcp.app.data.tools.ToolSection
 import io.droidmcp.app.ui.AppIcons
+import io.droidmcp.app.ui.components.APPLYING_TEXT
 import io.droidmcp.app.ui.components.Banner
 import io.droidmcp.app.ui.components.BannerTone
 import io.droidmcp.app.ui.components.ScreenScaffold
@@ -121,11 +122,9 @@ fun ToolsContent(state: ToolsState, onIntent: (ToolsIntent) -> Unit, contentPadd
         item(key = "restart") {
             AnimatedVisibility(state.restartNeeded, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
                 Banner(
-                    text = "Restart the server to apply the new behaviour.",
+                    text = APPLYING_TEXT,
                     icon = Icons.Outlined.Restore,
-                    tone = BannerTone.Attention,
-                    actionLabel = "Restart",
-                    onAction = { onIntent(ToolsIntent.Restart) },
+                    tone = BannerTone.Info,
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }

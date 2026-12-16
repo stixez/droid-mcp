@@ -118,7 +118,6 @@ fun HomeState.withNetwork(n: LocalNetwork): HomeState = when {
 
 sealed interface HomeIntent {
     data object ToggleServer : HomeIntent
-    data object Restart : HomeIntent
     data class SelectClient(val client: ClientKind) : HomeIntent
     data class SelectRoute(val route: Route) : HomeIntent
     data object ToggleTokenVisible : HomeIntent

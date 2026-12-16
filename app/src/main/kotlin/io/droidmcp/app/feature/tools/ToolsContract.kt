@@ -64,7 +64,6 @@ sealed interface ToolsIntent {
     data class SetAllowFileWrites(val value: Boolean) : ToolsIntent
     data class Grant(val capabilityId: String) : ToolsIntent
     data object RefreshPermissions : ToolsIntent
-    data object Restart : ToolsIntent
 }
 
 sealed interface ToolsEffect {

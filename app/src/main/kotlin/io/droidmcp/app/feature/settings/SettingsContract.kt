@@ -49,7 +49,6 @@ sealed interface SettingsIntent {
     data object AskRotateToken : SettingsIntent
     data object CancelRotateToken : SettingsIntent
     data object ConfirmRotateToken : SettingsIntent
-    data object Restart : SettingsIntent
     data object OpenPermissions : SettingsIntent
     data object AllowWifiDetails : SettingsIntent
     data object OpenSource : SettingsIntent

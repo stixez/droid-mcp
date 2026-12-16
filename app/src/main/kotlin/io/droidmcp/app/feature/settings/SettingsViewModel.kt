@@ -104,7 +104,6 @@ class SettingsViewModel(
                     emit(SettingsEffect.Message("New token created. Copy the new command to your clients."))
                 }
             }
-            SettingsIntent.Restart -> server.restart()
             SettingsIntent.OpenPermissions -> emit(SettingsEffect.NavigatePermissions)
             SettingsIntent.AllowWifiDetails -> emit(SettingsEffect.LaunchGrant(Capabilities.get(Capabilities.WIFI)))
             SettingsIntent.OpenSource -> emit(SettingsEffect.OpenUrl(SOURCE_URL))

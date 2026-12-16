@@ -36,7 +36,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
@@ -73,7 +75,7 @@ sealed interface ServerStatus {
     data class Failed(val reason: String) : ServerStatus
 }
 
-/** The settings that are baked into a server when it's built; changing them needs a restart. */
+/** The settings that are baked into a server when it's built; changing them restarts it ([ServerController]). */
 private data class BakedSettings(
     val port: Int,
     val readOnly: Boolean,
@@ -95,7 +97,10 @@ private data class BakedSettings(
 interface ServerControl {
     val status: StateFlow<ServerStatus>
 
-    /** True while running with settings that only take effect after a restart. */
+    /**
+     * True while running with saved settings the server wasn't built with. The controller
+     * restarts the server on its own a moment later, so screens show this as "applying".
+     */
     val restartNeeded: StateFlow<Boolean>
 
     /** SHA-256 of the TLS certificate while TLS is on, for clients that pin it. */
@@ -298,6 +303,12 @@ class ServerController(
         scope.launch {
             combine(network, currentSettings) { net, s -> net.takeIf { learnTrust(it, s, servedHere.value) != null } }
                 .collect { net -> if (net != null) settings.update { s -> learnTrust(net, s, servedHere.value) ?: s } }
+        }
+        // Settings baked into the server (port, HTTPS, read-only, approvals…) apply by restarting
+        // it. The pause lets a burst of changes (a few switches in a row) cost one restart.
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        scope.launch {
+            restartNeeded.debounce(APPLY_DELAY_MS).filter { it }.collect { restartIfRunning() }
         }
         // Pause and resume as the network changes: trusted Wi-Fi only, or unencrypted on a new Wi-Fi.
         scope.launch {
@@ -721,6 +732,8 @@ class ServerController(
         const val TLS_KEYSTORE = "droid-mcp-tls.p12"
         const val PORT_RELEASE_WINDOW_MS = 5_000L
         const val PORT_RETRY_DELAY_MS = 800L
+        /** How long settings must stay unchanged before the server restarts to apply them. */
+        const val APPLY_DELAY_MS = 1_500L
         const val BACKGROUND_START_REFUSED = "Android didn't let the server start in the background. Open the app and try again."
         const val HIDDEN_IN_BACKGROUND =
             "Paused: Android hides the Wi-Fi name from apps in the background. Open droid-mcp to check this network."
