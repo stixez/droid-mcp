@@ -70,7 +70,12 @@ sealed interface ServerStatus {
      * The service is up but not listening, because of the network the phone is on. With
      * [canServeHere] the user can serve on it anyway ([ServerControl.serveOnThisNetwork]).
      */
-    data class Paused(val reason: String, val canServeHere: Boolean = false) : ServerStatus
+    data class Paused(
+        val reason: String,
+        val canServeHere: Boolean = false,
+        /** Only opening the app can end it: Android hides the Wi-Fi name from background apps. */
+        val needsAppOpen: Boolean = false,
+    ) : ServerStatus
 
     data class Failed(val reason: String) : ServerStatus
 }
@@ -635,7 +640,7 @@ class ServerController(
         if (verdict.reason == HIDDEN_IN_BACKGROUND && !Capabilities.BACKGROUND_LOCATION.isGranted(context)) {
             _pausedWhileClosed.value = true
         }
-        return ServerStatus.Paused(verdict.reason, verdict.canServeHere)
+        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.reason == HIDDEN_IN_BACKGROUND)
     }
 
     override fun dismissPausedWhileClosed() {

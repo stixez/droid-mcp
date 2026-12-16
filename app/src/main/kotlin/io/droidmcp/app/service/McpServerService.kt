@@ -19,7 +19,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -42,6 +44,16 @@ class McpServerService : DroidMcpServerService() {
                 .drop(1)
                 .collect { (status, net) -> refreshNotification(status, net) }
         }
+        scope.launch {
+            controller.status
+                .map { (it as? ServerStatus.Paused)?.needsAppOpen == true }
+                .distinctUntilChanged()
+                .collect { waiting ->
+                    // In the app already: the Home card says it, and the name is read again anyway.
+                    if (waiting && !appGraph.foreground.isForeground.value) PausedAlert.show(this@McpServerService)
+                    if (!waiting) PausedAlert.cancel(this@McpServerService)
+                }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -53,6 +65,7 @@ class McpServerService : DroidMcpServerService() {
 
     override fun onDestroy() {
         scope.cancel()
+        PausedAlert.cancel(this)
         super.onDestroy()
     }
 
