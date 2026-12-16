@@ -2,6 +2,7 @@ package io.droidmcp.app.feature.computers
 
 import androidx.lifecycle.viewModelScope
 import io.droidmcp.app.core.mvi.MviViewModel
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
 import io.droidmcp.app.data.server.ServerStatus
@@ -22,6 +23,7 @@ class ComputersViewModel(
     status: Flow<ServerStatus> = flowOf(ServerStatus.Stopped),
     /** The tools offered on the phone right now, for "Choose tools". */
     private val toolChoices: suspend () -> List<ToolChoiceGroup> = { emptyList() },
+    localName: Flow<LocalNameState> = flowOf(LocalNameState.Off),
 ) : MviViewModel<ComputersState, ComputersIntent, ComputersEffect>(ComputersState()) {
 
     init {
@@ -46,6 +48,9 @@ class ComputersViewModel(
         }
         viewModelScope.launch {
             network.collect { n -> setState { copy(host = n.address) } }
+        }
+        viewModelScope.launch {
+            localName.collect { n -> setState { copy(localName = (n as? LocalNameState.Active)?.name) } }
         }
     }
 

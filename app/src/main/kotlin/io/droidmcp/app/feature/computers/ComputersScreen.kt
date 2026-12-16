@@ -275,7 +275,15 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
             )
             CodeBlock(connection.claudeCodeCommand(), wrap = true)
-            if (state.host == null) {
+            if (state.tls) {
+                Text(
+                    "The server uses HTTPS. Set up the certificate on ${computer.name} as shown on Home.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+            if (state.host == null && state.localName == null) {
                 Text(
                     "Replace PHONE_IP with the phone's address once it's on Wi-Fi.",
                     style = MaterialTheme.typography.bodySmall,

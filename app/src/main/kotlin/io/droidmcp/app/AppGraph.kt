@@ -9,7 +9,9 @@ import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionRepository
+import io.droidmcp.app.data.server.LocalNameResponder
 import io.droidmcp.app.data.server.LocalNetwork
+import io.droidmcp.app.data.server.localNameTarget
 import io.droidmcp.app.data.server.NetworkAddress
 import io.droidmcp.app.data.server.ServerController
 import io.droidmcp.app.data.settings.SettingsRepository
@@ -26,6 +28,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -108,6 +112,9 @@ class AppGraph(app: Application) {
         currentNetwork = network::current,
     )
 
+    /** Answers for `<name>.local` while the server serves on Wi-Fi; see [localNameTarget]. */
+    val localName = LocalNameResponder(app)
+
     init {
         // Shizuku's binder arrives asynchronously after process start, and can die with the
         // Shizuku app. Re-check so the shell tools appear or disappear on their own.
@@ -120,6 +127,13 @@ class AppGraph(app: Application) {
             foreground.isForeground.drop(1).collect { visible ->
                 if (visible) confirmations.onAppForegrounded() else confirmations.onAppBackgrounded()
             }
+        }
+        // Answer for <name>.local while the server is reachable over Wi-Fi. collectLatest stops the
+        // old responder (which says goodbye) whenever the name, the address or the server changes.
+        appScope.launch {
+            combine(server.status, server.currentSettings, networkUpdates) { status, s, net -> localNameTarget(status, s, net) }
+                .distinctUntilChanged()
+                .collectLatest { target -> if (target != null) localName.run(target.first, target.second) else localName.idle() }
         }
         // A guide on screen could cover an approval's details; take it down when one appears.
         appScope.launch {

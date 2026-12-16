@@ -1,6 +1,7 @@
 package io.droidmcp.app.feature.settings
 
 import io.droidmcp.app.data.permissions.Capability
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.settings.ThemeMode
 
 data class SettingsState(
@@ -30,7 +31,15 @@ data class SettingsState(
     /** Tools allowed "for 1 hour" right now. */
     val temporarilyAllowed: Map<String, Long> = emptyMap(),
     val computerCount: Int = 0,
+    val localNameEnabled: Boolean = true,
+    val localName: String = "droid-mcp",
+    val localNameInput: String = "droid-mcp",
+    val localNameError: String? = null,
+    /** What the responder is doing with the saved name right now. */
+    val localNameStatus: LocalNameState = LocalNameState.Off,
 ) {
+    val localNameChanged: Boolean get() = localNameInput != localName
+
     val currentNetworkTrusted: Boolean get() = currentSsid != null && currentSsid in trustedNetworks
 
     /** The trusted list matters: it's the only place served, or, without HTTPS, where it serves without asking. */
@@ -67,6 +76,9 @@ sealed interface SettingsIntent {
     data class ForgetTemporaryApproval(val tool: String) : SettingsIntent
     data object CopyFingerprint : SettingsIntent
     data object OpenComputers : SettingsIntent
+    data class SetLocalNameEnabled(val value: Boolean) : SettingsIntent
+    data class EditLocalName(val text: String) : SettingsIntent
+    data object SaveLocalName : SettingsIntent
 }
 
 sealed interface SettingsEffect {

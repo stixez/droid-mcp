@@ -85,11 +85,14 @@ private data class BakedSettings(
     val confirmRiskyCalls: Boolean,
     val token: String?,
     val usbOnly: Boolean,
+    /** The names in the HTTPS certificate; only matter while HTTPS is on. */
+    val certificateHosts: List<String>?,
 ) {
     // With HTTPS the server always binds the HTTPS port, so the HTTP port doesn't matter then.
     constructor(s: AppSettings) : this(
         s.activePort,
         s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.confirmRiskyCalls, s.token, s.usbOnly,
+        s.certificateHosts.takeIf { s.tlsEnabled },
     )
 }
 
@@ -105,6 +108,9 @@ interface ServerControl {
 
     /** SHA-256 of the TLS certificate while TLS is on, for clients that pin it. */
     val tlsFingerprint: StateFlow<String?>
+
+    /** The TLS certificate (PEM) while TLS is on, for clients that trust it as a file. */
+    val tlsCertificate: StateFlow<String?>
 
     /**
      * Trusted Wi-Fi paused the server while the app was closed, only because Android hid the
@@ -199,6 +205,9 @@ class ServerController(
 
     private val _tlsFingerprint = MutableStateFlow<String?>(null)
     override val tlsFingerprint: StateFlow<String?> = _tlsFingerprint.asStateFlow()
+
+    private val _tlsCertificate = MutableStateFlow<String?>(null)
+    override val tlsCertificate: StateFlow<String?> = _tlsCertificate.asStateFlow()
 
     private val _pausedWhileClosed = MutableStateFlow(false)
     override val pausedWhileClosed: StateFlow<Boolean> = _pausedWhileClosed.asStateFlow()
@@ -496,10 +505,18 @@ class ServerController(
                     confirmer = confirmer,
                 )
             }
+            var certificate: String? = null
             if (snapshot.tlsEnabled) {
-                builder.enableTls(
-                    SelfSignedCert.loadOrCreate(File(context.filesDir, TLS_KEYSTORE), httpsPort = AppSettings.TLS_PORT),
+                // The names let clients that check them (Claude Code via NODE_EXTRA_CA_CERTS)
+                // accept the certificate. A certificate missing one is made again, new fingerprint.
+                val tls = SelfSignedCert.loadOrCreate(
+                    File(context.filesDir, TLS_KEYSTORE),
+                    httpsPort = AppSettings.TLS_PORT,
+                    dnsNames = snapshot.certificateHosts,
+                    ipAddresses = listOf(HttpTransport.LOOPBACK),
                 )
+                certificate = tls.certificatePem
+                builder.enableTls(tls)
             }
 
             val fresh = builder.build()
@@ -512,6 +529,7 @@ class ServerController(
                 server = fresh
                 built.value = snapshot.copy(token = token)
                 _tlsFingerprint.value = fresh.tlsFingerprint
+                _tlsCertificate.value = certificate
                 builtShellBackend = shellBackend()
             }
             fresh
@@ -585,6 +603,7 @@ class ServerController(
         server = null
         built.value = null
         _tlsFingerprint.value = null
+        _tlsCertificate.value = null
     }
 
     /** Null when the network is fine to serve on, else why not. HTTPS and USB only as built, if running. */

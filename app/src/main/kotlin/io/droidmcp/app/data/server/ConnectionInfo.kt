@@ -41,5 +41,18 @@ data class ConnectionInfo(
 
         /** USB route: the client connects to localhost and adb forwards the port to the phone. */
         fun adbForwardCommand(port: Int): String = "adb forward tcp:$port tcp:$port"
+
+        /** File name suggested for the phone's certificate on the computer. */
+        const val CERTIFICATE_FILE = "droid-mcp.pem"
+
+        /**
+         * Starts Claude Code trusting the phone's certificate, saved in the home folder as
+         * [CERTIFICATE_FILE]. Node reads `NODE_EXTRA_CA_CERTS` only at startup, so it goes on the
+         * command that starts `claude`, not in Claude Code's settings.
+         */
+        fun trustCommandPosix(): String = "NODE_EXTRA_CA_CERTS=\"${'$'}HOME/$CERTIFICATE_FILE\" claude"
+
+        /** [trustCommandPosix] for PowerShell. */
+        fun trustCommandPowerShell(): String = "${'$'}env:NODE_EXTRA_CA_CERTS = \"${'$'}HOME\\$CERTIFICATE_FILE\"; claude"
     }
 }

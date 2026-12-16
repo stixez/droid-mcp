@@ -1,6 +1,7 @@
 package io.droidmcp.app.feature.computers
 
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.PairedComputer
 
@@ -49,6 +50,8 @@ data class ComputersState(
     val showing: PairedComputer? = null,
     /** Where clients connect; null without an address (the sheet then shows only the token). */
     val host: String? = null,
+    /** The phone's `.local` name while it answers for it; preferred over [host], which can change. */
+    val localName: String? = null,
     val port: Int = 8080,
     val tls: Boolean = false,
     val confirmRevoke: String? = null,
@@ -63,7 +66,8 @@ data class ComputersState(
     val showingConnection: ConnectionInfo?
         get() {
             val computer = showing ?: return null
-            return ConnectionInfo(host = host ?: "PHONE_IP", port = port, tls = tls, token = computer.token)
+            val address = localName?.let(::localHost) ?: host ?: "PHONE_IP"
+            return ConnectionInfo(host = address, port = port, tls = tls, token = computer.token)
         }
 }
 

@@ -3,7 +3,9 @@ package io.droidmcp.app.feature.home
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.Capability
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
+import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.core.ToolCallAudit
 
@@ -29,6 +31,12 @@ data class HomeState(
     val tls: Boolean = false,
     /** SHA-256 of the HTTPS certificate clients pin; null while HTTPS is off or not started. */
     val tlsFingerprint: String? = null,
+    /** The HTTPS certificate (PEM) for clients that trust it as a file; null like [tlsFingerprint]. */
+    val tlsCertificate: String? = null,
+    /** Whether computers can reach the phone as `<name>.local`. */
+    val localName: LocalNameState = LocalNameState.Off,
+    /** The user chose the IP address over the `.local` name. */
+    val preferIp: Boolean = false,
     val client: ClientKind = ClientKind.ClaudeCode,
     val route: Route = Route.Wifi,
     /** USB was picked for the user because there was no Wi-Fi address; undone when one appears. */
@@ -69,7 +77,7 @@ data class HomeState(
             val secure = live?.tls ?: tls
             val host = when (route) {
                 Route.Usb -> "localhost"
-                Route.Wifi -> network?.address ?: return null
+                Route.Wifi -> wifiName?.let(::localHost) ?: network?.address ?: return null
             }
             return ConnectionInfo(host = host, port = p, tls = secure, token = t)
         }
@@ -93,6 +101,19 @@ data class HomeState(
         }
 
     val isRunning: Boolean get() = status is ServerStatus.Running
+
+    /** The `.local` name the Wi-Fi command uses, or null when it uses the IP address. */
+    val wifiName: String? get() = (localName as? LocalNameState.Active)?.name?.takeUnless { preferIp }
+
+    /** The phone answers for its name, so the user can choose between the name and the IP. */
+    val canUseName: Boolean get() = localName is LocalNameState.Active && route == Route.Wifi
+
+    /**
+     * HTTPS over Wi-Fi by IP address: the certificate names `localhost` and the `.local` name, not
+     * addresses, so clients that check names (Claude Code) will refuse it.
+     */
+    val certificateMismatch: Boolean
+        get() = connection?.let { it.tls && route == Route.Wifi && wifiName == null } ?: false
 
     /** The port clients reach: the running server's, else the saved one. */
     val activePort: Int get() = connection?.port ?: (status as? ServerStatus.Running)?.port ?: port
@@ -136,6 +157,16 @@ sealed interface HomeIntent {
     data object AllowBackgroundLocation : HomeIntent
     data object DismissPausedWhileClosed : HomeIntent
     data object ServeOnThisNetwork : HomeIntent
+    data class SetPreferIp(val value: Boolean) : HomeIntent
+    data object CopyCertificate : HomeIntent
+    data object ShareCertificate : HomeIntent
+    data class CopyTrustCommand(val shell: TrustShell) : HomeIntent
+}
+
+/** Where the user starts Claude Code, for the line that makes it trust the phone's certificate. */
+enum class TrustShell(val label: String) {
+    Posix("macOS / Linux"),
+    PowerShell("Windows"),
 }
 
 sealed interface HomeEffect {
@@ -146,6 +177,9 @@ sealed interface HomeEffect {
     data object NavigateComputers : HomeEffect
     data class OpenUrl(val url: String) : HomeEffect
     data class LaunchGrant(val capability: Capability) : HomeEffect
+
+    /** Offer [pem] as a `.pem` file through the share sheet (email, Quick Share, a chat…). */
+    data class ShareCertificate(val pem: String) : HomeEffect
 }
 
 /**

@@ -5,7 +5,9 @@ import io.droidmcp.app.core.mvi.MviViewModel
 import io.droidmcp.app.confirm.ApprovalMemory
 import io.droidmcp.app.confirm.ApprovalPolicy
 import io.droidmcp.app.data.permissions.Capabilities
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
+import io.droidmcp.app.data.server.validateLocalName
 import io.droidmcp.app.data.server.ServerControl
 import io.droidmcp.app.data.settings.AppSettings
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +23,7 @@ class SettingsViewModel(
     network: Flow<LocalNetwork> = emptyFlow(),
     /** Asks GitHub; returns the newer version or null. */
     private val checkForUpdate: suspend () -> String? = { null },
+    localName: Flow<LocalNameState> = emptyFlow(),
 ) : MviViewModel<SettingsState, SettingsIntent, SettingsEffect>(SettingsState(versionName = versionName)) {
 
     /** Trusted Wi-Fi was turned on while the Wi-Fi name was hidden; trust it once it shows. */
@@ -45,12 +48,16 @@ class SettingsViewModel(
                         unnamedNetworks = s.trustedFingerprints.filterValues { it.isEmpty() }.keys.sorted(),
                         alwaysAllowed = s.alwaysAllowedTools.filter(ApprovalPolicy::canAlwaysAllow).sorted(),
                         computerCount = s.pairedComputers.size,
+                        localNameEnabled = s.localNameEnabled,
+                        localNameInput = if (localNameChanged) localNameInput else s.localName,
+                        localName = s.localName,
                     )
                 }
             }
         }
         viewModelScope.launch { server.restartNeeded.collect { setState { copy(restartNeeded = it) } } }
         viewModelScope.launch { server.tlsFingerprint.collect { setState { copy(tlsFingerprint = it) } } }
+        viewModelScope.launch { localName.collect { setState { copy(localNameStatus = it) } } }
         viewModelScope.launch {
             network.collect { n ->
                 setState { copy(currentSsid = n.ssid, onWifi = n.onWifi) }
@@ -121,6 +128,23 @@ class SettingsViewModel(
                 }
             }
             is SettingsIntent.SetUsbOnly -> update { it.copy(usbOnly = intent.value) }
+            is SettingsIntent.SetLocalNameEnabled -> update { it.copy(localNameEnabled = intent.value) }
+            is SettingsIntent.EditLocalName ->
+                setState { copy(localNameInput = intent.text.lowercase().filterNot(Char::isWhitespace).take(63), localNameError = null) }
+            SettingsIntent.SaveLocalName -> {
+                val name = currentState.localNameInput
+                val error = validateLocalName(name)
+                if (error != null) {
+                    setState { copy(localNameError = error) }
+                    return
+                }
+                update { it.copy(localName = name) }
+                emit(
+                    SettingsEffect.Message(
+                        if (currentState.tls) "Saved. The HTTPS certificate changes too, so send it to your computers again" else "Saved",
+                    ),
+                )
+            }
             is SettingsIntent.SetTrustedWifiOnly -> {
                 val ssid = currentState.currentSsid
                 update { s ->

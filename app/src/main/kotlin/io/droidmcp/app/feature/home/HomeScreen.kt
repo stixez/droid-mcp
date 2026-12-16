@@ -1,5 +1,11 @@
 package io.droidmcp.app.feature.home
 
+import androidx.compose.material.icons.outlined.Share
+import io.droidmcp.app.data.server.localHost
+import io.droidmcp.app.data.server.LocalNameState
+import io.droidmcp.app.ui.shareTextFile
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import io.droidmcp.app.feature.activity.CallOutcome
 import io.droidmcp.app.feature.activity.outcome
 import androidx.compose.material.icons.outlined.Block
@@ -92,6 +98,7 @@ fun HomeRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     // Coming back from the grant brings the app to the front, which checks the network again.
     val launchGrant = rememberGrantLauncher(onReturn = {})
 
@@ -107,6 +114,9 @@ fun HomeRoute(
                 HomeEffect.NavigateComputers -> onOpenComputers()
                 is HomeEffect.OpenUrl -> context.startSafely(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
                 is HomeEffect.LaunchGrant -> launchGrant(effect.capability)
+                is HomeEffect.ShareCertificate -> scope.launch {
+                    context.shareTextFile(effect.pem, ConnectionInfo.CERTIFICATE_FILE, "application/x-pem-file", "Send certificate")
+                }
             }
         }
     }
@@ -255,7 +265,7 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                 is ServerStatus.Running -> {
                     val host = when (state.route) {
                         Route.Usb -> "localhost"
-                        Route.Wifi -> state.network?.address ?: "no network"
+                        Route.Wifi -> state.wifiName?.let { localHost(it) } ?: state.network?.address ?: "no network"
                     }
                     Text(
                         "$host:${status.port} · ${status.toolCount} tools",
@@ -354,6 +364,10 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                 }
             }
 
+            if (state.canUseName) {
+                NameOrIpRow(state, onIntent)
+            }
+
             if (!state.isRunning) {
                 Spacer(Modifier.height(12.dp))
                 Banner(
@@ -401,20 +415,7 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                 }
                 if (state.connection?.tls == true) {
                     Spacer(Modifier.height(12.dp))
-                    if (state.client == ClientKind.ClaudeCode) {
-                        // The fingerprint exists only while a server is built; don't point at a missing row.
-                        val pin = if (state.tlsFingerprint != null) "the fingerprint below" else "the certificate's fingerprint (shown once the server is on)"
-                        Banner(
-                            text = "Claude Code can't pin a self-signed certificate yet, so this command won't connect while HTTPS is on. " +
-                                "Use a client that can pin $pin, or turn off HTTPS in Settings.",
-                            icon = Icons.Outlined.Lock,
-                            tone = BannerTone.Attention,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    state.tlsFingerprint?.let { fingerprint ->
-                        FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
-                    }
+                    CertificateSteps(state, onIntent)
                 }
             } else if (state.connectionKnown) {
                 Banner(
@@ -622,3 +623,88 @@ private fun ExamplesCard(examples: List<String>, onCopy: (String) -> Unit) {
     }
 }
 
+
+/** Under the Wi-Fi chip: the `.local` name or the IP address. */
+@Composable
+private fun NameOrIpRow(state: HomeState, onIntent: (HomeIntent) -> Unit) {
+    val name = (state.localName as? LocalNameState.Active)?.name ?: return
+    Column(Modifier.padding(top = 8.dp)) {
+        Text(
+            if (state.preferIp) {
+                "Using the IP address, which changes when the router gives the phone a new one."
+            } else {
+                "Using ${localHost(name)}, which keeps working when the phone's address changes."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { onIntent(HomeIntent.SetPreferIp(!state.preferIp)) }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Text(if (state.preferIp) "Use ${localHost(name)}" else "Use the IP address instead")
+        }
+    }
+}
+
+/** HTTPS: how a client comes to trust the phone's self-signed certificate. */
+@Composable
+private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
+    if (state.certificateMismatch) {
+        Banner(
+            text = "The certificate names the phone's .local name and localhost, not its IP address, so Claude Code and " +
+                "most clients will refuse this address. Turn on the phone's name in Settings, or use USB.",
+            icon = Icons.Outlined.Lock,
+            tone = BannerTone.Attention,
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+    if (state.tlsCertificate == null) {
+        Text(
+            "The certificate is ready once the server is on.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    if (state.client == ClientKind.ClaudeCode) {
+        Text(
+            "The phone's HTTPS certificate is its own, so tell Claude Code to trust it: save it in your home folder as " +
+                "${ConnectionInfo.CERTIFICATE_FILE}, then start Claude Code like this.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TrustShell.entries.forEach { shell ->
+            Spacer(Modifier.height(8.dp))
+            Text(shell.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CodeBlock(
+                    when (shell) {
+                        TrustShell.Posix -> ConnectionInfo.trustCommandPosix()
+                        TrustShell.PowerShell -> ConnectionInfo.trustCommandPowerShell()
+                    },
+                    Modifier.weight(1f),
+                    wrap = true,
+                )
+                IconButton(onClick = { onIntent(HomeIntent.CopyTrustCommand(shell)) }) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy the ${shell.label} command")
+                }
+            }
+        }
+    } else {
+        Text(
+            "The phone's HTTPS certificate is its own. Point your client at the certificate file, or pin the fingerprint below.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onIntent(HomeIntent.ShareCertificate) }) {
+            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Send certificate")
+        }
+        TextButton(onClick = { onIntent(HomeIntent.CopyCertificate) }) { Text("Copy it") }
+    }
+    state.tlsFingerprint?.let { fingerprint ->
+        Spacer(Modifier.height(8.dp))
+        FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
+    }
+}

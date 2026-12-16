@@ -6,6 +6,7 @@ import io.droidmcp.app.core.time.startOfDay
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionSource
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.ServerControl
 import io.droidmcp.app.data.server.ServerStatus
@@ -16,6 +17,7 @@ import io.droidmcp.core.ToolCallAudit
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 class HomeViewModel(
@@ -31,6 +33,7 @@ class HomeViewModel(
     /** This build's version, to tell whether GitHub's latest is newer. */
     private val currentVersion: String = "0",
     private val releasesUrl: String = "",
+    localName: Flow<LocalNameState> = flowOf(LocalNameState.Off),
 ) : MviViewModel<HomeState, HomeIntent, HomeEffect>(HomeState()) {
 
     init {
@@ -45,6 +48,12 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             server.tlsFingerprint.collect { setState { copy(tlsFingerprint = it) } }
+        }
+        viewModelScope.launch {
+            server.tlsCertificate.collect { setState { copy(tlsCertificate = it) } }
+        }
+        viewModelScope.launch {
+            localName.collect { setState { copy(localName = it) } }
         }
         viewModelScope.launch {
             server.pausedWhileClosed.collect { setState { copy(pausedWhileClosed = it) } }
@@ -113,6 +122,21 @@ class HomeViewModel(
             }
             HomeIntent.DismissPausedWhileClosed -> server.dismissPausedWhileClosed()
             HomeIntent.ServeOnThisNetwork -> server.serveOnThisNetwork()
+            is HomeIntent.SetPreferIp -> setState { copy(preferIp = intent.value) }
+            HomeIntent.CopyCertificate -> currentState.tlsCertificate?.let {
+                emit(HomeEffect.Copy(it, "Certificate", sensitive = false))
+            }
+            HomeIntent.ShareCertificate -> currentState.tlsCertificate?.let { emit(HomeEffect.ShareCertificate(it)) }
+            is HomeIntent.CopyTrustCommand -> emit(
+                HomeEffect.Copy(
+                    when (intent.shell) {
+                        TrustShell.Posix -> ConnectionInfo.trustCommandPosix()
+                        TrustShell.PowerShell -> ConnectionInfo.trustCommandPowerShell()
+                    },
+                    "Command",
+                    sensitive = false,
+                ),
+            )
             HomeIntent.DismissEssentialsHint -> {
                 setState { copy(essentialsHintDismissed = true) }
                 viewModelScope.launch { settings.update { it.copy(essentialsHintDismissed = true) } }

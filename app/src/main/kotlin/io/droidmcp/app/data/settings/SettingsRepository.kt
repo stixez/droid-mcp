@@ -101,13 +101,21 @@ data class AppSettings(
     val alwaysAllowedTools: Set<String> = emptySet(),
     /** Computers paired with their own tokens. */
     val pairedComputers: List<PairedComputer> = emptyList(),
+    /** Answer for `<localName>.local` on the Wi-Fi, so clients needn't know the phone's address. */
+    val localNameEnabled: Boolean = true,
+    val localName: String = DEFAULT_LOCAL_NAME,
 ) {
     /** The port the server binds: the fixed HTTPS port when HTTPS is on, else [port]. */
     val activePort: Int get() = if (tlsEnabled) TLS_PORT else port
 
+    /** Host names the HTTPS certificate must carry, so clients that check names accept it. */
+    val certificateHosts: List<String>
+        get() = listOfNotNull("localhost", if (localNameEnabled) "$localName.local" else null)
+
     companion object {
         const val DEFAULT_PORT = 8080
         const val TLS_PORT = 8443
+        const val DEFAULT_LOCAL_NAME = "droid-mcp"
     }
 }
 
@@ -181,6 +189,8 @@ class SettingsRepository(context: Context) : SettingsStore {
         trustedFingerprints = decodeFingerprints(this[Keys.TRUSTED_FINGERPRINTS] ?: emptySet()),
         alwaysAllowedTools = this[Keys.ALWAYS_ALLOWED] ?: emptySet(),
         pairedComputers = decodeComputers(this[Keys.PAIRED_COMPUTERS] ?: emptySet()),
+        localNameEnabled = this[Keys.LOCAL_NAME_ENABLED] ?: true,
+        localName = this[Keys.LOCAL_NAME] ?: AppSettings.DEFAULT_LOCAL_NAME,
     )
 
     private fun MutablePreferences.write(s: AppSettings) {
@@ -207,6 +217,8 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.TRUSTED_FINGERPRINTS] = encodeFingerprints(s.trustedFingerprints)
         this[Keys.ALWAYS_ALLOWED] = s.alwaysAllowedTools
         this[Keys.PAIRED_COMPUTERS] = encodeComputers(s.pairedComputers)
+        this[Keys.LOCAL_NAME_ENABLED] = s.localNameEnabled
+        this[Keys.LOCAL_NAME] = s.localName
     }
 
     private object Keys {
@@ -233,6 +245,8 @@ class SettingsRepository(context: Context) : SettingsStore {
         val TRUSTED_FINGERPRINTS = stringSetPreferencesKey("trusted_fingerprints")
         val ALWAYS_ALLOWED = stringSetPreferencesKey("always_allowed_tools")
         val PAIRED_COMPUTERS = stringSetPreferencesKey("paired_computers")
+        val LOCAL_NAME_ENABLED = booleanPreferencesKey("local_name_enabled")
+        val LOCAL_NAME = stringPreferencesKey("local_name")
     }
 
     companion object {

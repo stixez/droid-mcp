@@ -178,6 +178,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     currentVersion = BuildConfig.VERSION_NAME,
                                     releasesUrl = UpdateChecker.RELEASES_URL,
                                     essentials = EssentialCapabilityIds,
+                                    localName = graph.localName.state,
                                 )
                             },
                             onOpenSettings = { backStack.add(SettingsKey) },
@@ -211,6 +212,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     approvals = graph.approvals,
                                     network = graph.networkUpdates,
                                     checkForUpdate = graph.updates::checkNow,
+                                    localName = graph.localName.state,
                                 )
                             },
                             onBack = { backStack.removeLastOrNull() },
@@ -227,6 +229,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     network = graph.networkUpdates,
                                     lastUsed = graph.audit.observeLastUsed(),
                                     status = graph.server.status,
+                                    localName = graph.localName.state,
                                     toolChoices = {
                                         withContext(Dispatchers.Default) {
                                             graph.catalog.resolve(graph.settings.snapshot(), graph.permissions.granted.value)

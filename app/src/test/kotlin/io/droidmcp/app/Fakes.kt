@@ -32,6 +32,7 @@ class FakeServer : ServerControl {
     override val status = MutableStateFlow<ServerStatus>(ServerStatus.Stopped)
     override val restartNeeded = MutableStateFlow(false)
     override val tlsFingerprint: StateFlow<String?> = MutableStateFlow(null)
+    override val tlsCertificate = MutableStateFlow<String?>(null)
     override val pausedWhileClosed = MutableStateFlow(false)
     val calls = mutableListOf<String>()
     val toggled = mutableListOf<Pair<Set<String>, Boolean>>()

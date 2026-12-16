@@ -1,5 +1,7 @@
 package io.droidmcp.app.feature.settings
 
+import io.droidmcp.app.data.server.localHost
+import io.droidmcp.app.data.server.LocalNameState
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -288,7 +290,7 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                 RowDivider()
                 SwitchRow(
                     title = "HTTPS",
-                    subtitle = "Encrypts traffic with a self-signed certificate on port 8443. Only for clients that can pin a certificate; Claude Code can't yet.",
+                    subtitle = "Encrypts traffic with the phone's own certificate on port 8443. Each computer trusts it once; Home shows how.",
                     checked = state.tls,
                     onChange = { onIntent(SettingsIntent.SetTls(it)) },
                 )
@@ -312,6 +314,14 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
         item(key = "network-header") { SectionHeader("Network") }
         item(key = "network") {
             SettingsGroup {
+                SwitchRow(
+                    title = "Reach the phone by name",
+                    subtitle = "Computers on the same Wi-Fi can use ${localHost(state.localName)} instead of an address that changes.",
+                    checked = state.localNameEnabled,
+                    onChange = { onIntent(SettingsIntent.SetLocalNameEnabled(it)) },
+                )
+                if (state.localNameEnabled) LocalNameEditor(state, onIntent)
+                RowDivider()
                 SwitchRow(
                     title = "USB only",
                     subtitle = "Listens only for a computer connected by USB with adb forward. Nothing on Wi-Fi can reach the server.",
@@ -510,3 +520,46 @@ private fun RemovableRow(title: String, subtitle: String, removeLabel: String, o
     }
 }
 
+
+@Composable
+private fun LocalNameEditor(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            OutlinedTextField(
+                value = state.localNameInput,
+                onValueChange = { onIntent(SettingsIntent.EditLocalName(it)) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                textStyle = AppTheme.code.medium,
+                suffix = { Text(".local", style = AppTheme.code.medium) },
+                isError = state.localNameError != null,
+                supportingText = state.localNameError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onIntent(SettingsIntent.SaveLocalName) }),
+            )
+            Spacer(Modifier.width(8.dp))
+            TextButton(
+                onClick = { onIntent(SettingsIntent.SaveLocalName) },
+                enabled = state.localNameChanged,
+                modifier = Modifier.padding(top = 4.dp),
+            ) { Text("Save") }
+        }
+        localNameStatusText(state)?.let { (text, problem) ->
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
+/** Pure: a line about the responder for the saved name, and whether it's a problem; null to say nothing. */
+internal fun localNameStatusText(state: SettingsState): Pair<String, Boolean>? = when (val s = state.localNameStatus) {
+    is LocalNameState.Active -> "Answering as ${localHost(s.name)}" to false
+    is LocalNameState.Checking -> "Checking that ${localHost(s.name)} is free…" to false
+    is LocalNameState.InUse -> "Another device on this Wi-Fi is already ${localHost(s.name)}. Pick another name." to true
+    is LocalNameState.Failed -> "Couldn't answer as ${localHost(s.name)}: ${s.reason}" to true
+    LocalNameState.Off -> (if (state.usbOnly) "Not used while USB only is on" else "Starts with the server, on Wi-Fi") to false
+}

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="exports" path="exports/" />
+    <!-- Files the user sends on, such as the HTTPS certificate (ui/Share.kt). -->
+    <cache-path name="shared" path="shared/" />
 </paths>
