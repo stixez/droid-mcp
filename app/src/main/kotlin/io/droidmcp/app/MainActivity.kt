@@ -71,6 +71,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // ViewModels outlive the recreation a language change causes, and keep text they resolved
+        // in the old language (tool group titles, capability names). Start them again instead.
+        if (savedInstanceState != null && savedInstanceState.getString(KEY_LOCALES) != currentLocales()) {
+            viewModelStore.clear()
+        }
         setContent {
             // Null until DataStore has loaded: acting on the defaults would flip the night mode
             // (and recreate the activity) on every cold start.
@@ -124,6 +129,17 @@ class MainActivity : ComponentActivity() {
         // Rotation or a theme switch recreates the activity; that isn't the user leaving.
         if (!isChangingConfigurations) graph.foreground.onStop()
         super.onStop()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_LOCALES, currentLocales())
+    }
+
+    private fun currentLocales(): String = resources.configuration.locales.toLanguageTags()
+
+    private companion object {
+        const val KEY_LOCALES = "locales"
     }
 }
 
