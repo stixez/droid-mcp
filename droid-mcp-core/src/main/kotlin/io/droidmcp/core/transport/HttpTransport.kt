@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import io.droidmcp.core.AuditSink
+import io.droidmcp.core.ClientToolPolicy
 import io.droidmcp.core.DROID_MCP_VERSION
 import io.droidmcp.core.PromptRegistry
 import io.droidmcp.core.ResourceRegistry
@@ -79,6 +80,8 @@ import java.util.concurrent.ConcurrentHashMap
  * @param prompts Prompts served by the `prompts/...` methods.
  * @param host Interface to listen on. The default, `0.0.0.0`, is every interface; `127.0.0.1`
  *   accepts only connections from the phone itself, such as `adb forward` over USB, and skips mDNS.
+ * @param clientPolicy Which tools each client (by its token's label) may see and call; null
+ *   allows every client every tool.
  */
 class HttpTransport(
     private val registry: ToolRegistry,
@@ -94,12 +97,34 @@ class HttpTransport(
     private val resources: ResourceRegistry = ResourceRegistry(),
     private val prompts: PromptRegistry = PromptRegistry(),
     private val host: String = ALL_INTERFACES,
+    clientPolicy: ClientToolPolicy? = null,
 ) {
     init {
         require(bearerToken == null || bearerToken.length >= MIN_TOKEN_LENGTH) {
             "bearerToken must be at least $MIN_TOKEN_LENGTH characters"
         }
     }
+
+    /** The constructor before `clientPolicy` was added, kept for binary compatibility. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        registry: ToolRegistry,
+        port: Int = 8080,
+        bearerToken: String? = null,
+        requireAuth: Boolean = true,
+        readOnly: Boolean = false,
+        context: Context? = null,
+        serverVersion: String = DROID_MCP_VERSION,
+        auditSink: AuditSink? = null,
+        tls: TlsConfig? = null,
+        allowedOrigins: Set<String> = emptySet(),
+        resources: ResourceRegistry = ResourceRegistry(),
+        prompts: PromptRegistry = PromptRegistry(),
+        host: String = ALL_INTERFACES,
+    ) : this(
+        registry, port, bearerToken, requireAuth, readOnly, context, serverVersion, auditSink, tls,
+        allowedOrigins, resources, prompts, host, null,
+    )
 
     /** The constructor before [host] was added, kept for binary compatibility. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -118,7 +143,7 @@ class HttpTransport(
         prompts: PromptRegistry = PromptRegistry(),
     ) : this(
         registry, port, bearerToken, requireAuth, readOnly, context, serverVersion, auditSink, tls,
-        allowedOrigins, resources, prompts, ALL_INTERFACES,
+        allowedOrigins, resources, prompts, ALL_INTERFACES, null,
     )
 
     /**
@@ -158,6 +183,7 @@ class HttpTransport(
         resources = resources,
         prompts = prompts,
         notifiesListChanged = true,
+        clientPolicy = clientPolicy,
     )
 
     /** Open `GET /mcp` streams, by session id. */
@@ -205,6 +231,9 @@ class HttpTransport(
         server = embeddedServer(
             factory = Netty,
             configure = {
+                // HTTP/1.1 only. With HTTP/2 on, Netty negotiates ALPN over HTTPS and drops clients
+                // that offer none (Node's https module, openssl s_client) right after the handshake.
+                enableHttp2 = false
                 if (tlsConfig == null) {
                     connector {
                         host = this@HttpTransport.host

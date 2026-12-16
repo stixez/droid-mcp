@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Computers: list -->
+    <string name="computers_title">Ordenadores</string>
+    <string name="computers_add">Añadir un ordenador</string>
+    <string name="computers_intro">Dale a cada ordenador su propio token. Así puedes desconectar uno, por ejemplo un portátil perdido, sin volver a vincular los demás. El comando de Inicio sigue funcionando como token compartido.</string>
+    <string name="computers_empty">Aún no hay ordenadores</string>
+    <string name="computers_last_used">Último uso: %1$s</string>
+    <string name="computers_added_not_used">Añadido el %1$s · aún sin usar</string>
+    <string name="computers_disconnect_description">Desconectar %1$s</string>
+
+    <!-- Computers: disconnect and replace token dialogs -->
+    <string name="computers_disconnect_title">¿Desconectar %1$s?</string>
+    <string name="computers_disconnect_text">Su token deja de funcionar al instante. Los demás ordenadores siguen conectados.</string>
+    <string name="computers_disconnect">Desconectar</string>
+    <string name="computers_replace_title">¿Cambiar el token de %1$s?</string>
+    <string name="computers_replace_text">El token actual deja de funcionar al instante. Ejecuta el nuevo comando en %1$s para volver a conectarlo. Hazlo si el token puede haberse filtrado.</string>
+    <string name="computers_replace">Cambiar</string>
+
+    <!-- Computers: add dialog -->
+    <string name="computers_name_label">Nombre</string>
+    <string name="computers_name_placeholder">Portátil del trabajo</string>
+    <string name="computers_create_token">Crear token</string>
+    <string name="computers_name_error_empty">Ponle un nombre, como \"Portátil del trabajo\"</string>
+    <string name="computers_name_error_too_long">Usa menos de %1$d caracteres</string>
+    <string name="computers_name_error_reserved">Ese nombre está reservado</string>
+    <string name="computers_name_error_characters">Usa letras, números y espacios</string>
+    <string name="computers_name_error_taken">Ya tienes un ordenador con ese nombre</string>
+
+    <!-- Computers: command sheet -->
+    <string name="computers_connect_title">Conectar %1$s</string>
+    <string name="computers_connect_text">Ejecuta esto en %1$s. Usa un token que solo tiene este ordenador.</string>
+    <string name="computers_connect_tls">El servidor usa HTTPS. Configura el certificado en %1$s como se indica en Inicio.</string>
+    <string name="computers_connect_no_address">Cambia PHONE_IP por la dirección del móvil cuando esté en una red Wi-Fi.</string>
+    <string name="computers_copy_command">Copiar comando</string>
+    <string name="computers_copy_json">Copiar JSON</string>
+    <string name="computers_copied_command">Comando</string>
+    <string name="computers_copied_config">Configuración</string>
+    <string name="computers_view_activity">Ver actividad</string>
+    <string name="computers_new_token">Nuevo token</string>
+    <string name="computers_new_token_message">Nuevo token para %1$s. El anterior ya no funciona</string>
+    <string name="computers_revoked_message">%1$s ya no puede conectarse</string>
+
+    <!-- Computers: access -->
+    <string name="computers_access_title">Qué puede usar</string>
+    <string name="computers_access_everything">Todas las herramientas</string>
+    <string name="computers_access_everything_subtitle">Todo lo que has activado en Herramientas</string>
+    <string name="computers_access_read_only">Solo lectura</string>
+    <string name="computers_access_read_only_subtitle">Puede consultar cosas, pero no enviar, cambiar ni eliminar nada</string>
+    <string name="computers_access_chosen">Solo las herramientas que elija</string>
+    <string name="computers_access_chosen_subtitle">Elígelas de una lista</string>
+    <string name="computers_change_tools">Cambiar herramientas</string>
+    <string name="computers_access_note">Los cambios se aplican al momento, también a un ordenador que esté conectado ahora.</string>
+    <string name="computers_access_summary_everything">Puede usar todas las herramientas</string>
+    <string name="computers_access_summary_read_only">Solo puede leer</string>
+    <string name="computers_access_summary_none">No puede usar ninguna herramienta</string>
+    <plurals name="computers_access_summary_chosen">
+        <item quantity="one">Puede usar %1$d herramienta elegida</item>
+        <item quantity="other">Puede usar %1$d herramientas elegidas</item>
+        <item quantity="many">Puede usar %1$d herramientas elegidas</item>
+    </plurals>
+    <string name="computers_chosen_tools_none">%1$s ya no puede usar ninguna herramienta</string>
+    <plurals name="computers_chosen_tools">
+        <item quantity="one">%1$s puede usar %2$d herramienta</item>
+        <item quantity="other">%1$s puede usar %2$d herramientas</item>
+        <item quantity="many">%1$s puede usar %2$d herramientas</item>
+    </plurals>
+
+    <!-- Computers: tool chooser -->
+    <string name="computers_chooser_title">Herramientas para %1$s</string>
+    <string name="computers_chooser_search">Buscar herramientas</string>
+    <plurals name="computers_chooser_count">
+        <item quantity="one">%1$d elegida</item>
+        <item quantity="other">%1$d elegidas</item>
+        <item quantity="many">%1$d elegidas</item>
+    </plurals>
+    <string name="computers_chooser_empty">Aún no hay herramientas activadas. Permite algunas primero en Herramientas.</string>
+</resources>

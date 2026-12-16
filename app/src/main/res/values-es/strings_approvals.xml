@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The approval request: title, who asks, details -->
+    <string name="approval_title">¿Permitir %1$s?</string>
+    <string name="approval_requester_any">Un cliente conectado</string>
+    <string name="approval_no_details">Sin detalles</string>
+    <plurals name="approval_more_characters">
+        <item quantity="one">… (+%1$d carácter más)</item>
+        <item quantity="other">… (+%1$d caracteres más)</item>
+        <item quantity="many">… (+%1$d caracteres más)</item>
+    </plurals>
+    <string name="approval_screen_control_warning">Si lo permites durante 1 hora, podrá tocar y escribir en cualquier app durante la próxima hora, incluso enviar mensajes.</string>
+
+    <!-- Approval notification -->
+    <string name="approval_open_to_read_all">Ábrela para leerla entera antes de permitirla.</string>
+    <string name="approval_public_title">Un cliente está esperando tu aprobación</string>
+    <string name="approval_public_text">Desbloquea para ver qué quiere hacer</string>
+    <string name="approval_action_allow">Permitir</string>
+    <string name="approval_action_review">Revisar</string>
+    <string name="approval_action_allow_hour">Permitir 1 h</string>
+    <string name="approval_action_deny">Denegar</string>
+    <string name="approval_channel_name">Aprobaciones</string>
+    <string name="approval_channel_description">Te pregunta antes de que un cliente conectado envíe, elimine o cambie algo</string>
+</resources>

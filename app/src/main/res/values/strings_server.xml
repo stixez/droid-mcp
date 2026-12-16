@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why the server paused (Home, server notification). Every reason is server_paused_reason around a detail. -->
+    <string name="server_paused_reason">Paused: %1$s</string>
+    <string name="server_pause_not_on_wifi">not on Wi-Fi</string>
+    <string name="server_pause_wired_not_trusted">on a wired network, not a trusted Wi-Fi</string>
+    <string name="server_pause_untrusted_wifi">\"%1$s\" isn\'t a trusted network</string>
+    <string name="server_pause_new_unencrypted">\"%1$s\" is new and traffic isn\'t encrypted</string>
+    <string name="server_pause_wired_new">this wired network is new and traffic isn\'t encrypted</string>
+    <string name="server_pause_no_wifi_permission">can\'t read the Wi-Fi name. Allow Wi-Fi details in droid-mcp.</string>
+    <string name="server_pause_location_off">can\'t read the Wi-Fi name while Location is off.</string>
+    <string name="server_pause_hidden_in_background">Android hides the Wi-Fi name from apps in the background. Open droid-mcp to check this network.</string>
+
+    <!-- Why the server couldn't start (Home) -->
+    <string name="server_error_background_start">Android didn\'t let the server start in the background. Open the app and try again.</string>
+    <string name="server_error_https_port_busy">Port %1$d (HTTPS) is already in use by another app. Turn HTTPS off or close that app.</string>
+    <string name="server_error_port_busy">Port %1$d is already in use. Pick another port in Settings.</string>
+    <string name="server_error_could_not_start">The server couldn\'t start.</string>
+
+    <!-- Server notification -->
+    <string name="service_notification_title_on">droid-mcp is on</string>
+    <string name="service_notification_title_paused">droid-mcp is paused</string>
+    <string name="service_notification_starting">Starting the server</string>
+    <string name="service_notification_usb_only">Listening over USB only, on port %1$d</string>
+    <string name="service_notification_listening">Listening on %1$s:%2$d</string>
+    <string name="service_notification_no_network">Running, but the phone has no network</string>
+    <string name="service_notification_stop">Stop</string>
+    <string name="service_channel_server_name">MCP server</string>
+    <string name="service_channel_server_description">Ongoing notification while the MCP server is running</string>
+
+    <!-- "Tap to resume" notification after a pause only opening the app can end -->
+    <string name="service_channel_paused_name">Server paused</string>
+    <string name="service_channel_paused_description">When the server pauses until you open the app</string>
+    <string name="service_paused_alert_title">droid-mcp paused</string>
+    <string name="service_paused_alert_text">Tap to check this Wi-Fi and resume.</string>
+    <string name="service_paused_alert_details">Android hid the Wi-Fi name while droid-mcp was in the background, so it can\'t tell whether this network is trusted. Tap to check it; the server resumes on a trusted Wi-Fi.</string>
+
+    <!-- Screen capture notification -->
+    <string name="service_capture_title">Screenshots are on</string>
+    <string name="service_capture_text">Connected clients can capture the screen until you stop it</string>
+    <string name="service_channel_capture_name">Screen capture</string>
+    <string name="service_channel_capture_description">Shown while the app holds a screen-capture token</string>
+
+    <!-- Quick Settings tile subtitle -->
+    <string name="service_tile_on">On</string>
+    <string name="service_tile_starting">Starting</string>
+    <string name="service_tile_paused">Paused</string>
+    <string name="service_tile_error">Error</string>
+    <string name="service_tile_off">Off</string>
+
+    <!-- The phone's .local name (Settings) -->
+    <string name="localname_no_ipv4">No IPv4 address</string>
+    <string name="localname_error_empty">Enter a name</string>
+    <string name="localname_error_too_long">Keep it under 64 characters</string>
+    <string name="localname_error_characters">Use lowercase letters, numbers and dashes</string>
+    <string name="localname_error_dash">Don\'t start or end with a dash</string>
+</resources>

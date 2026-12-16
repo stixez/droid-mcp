@@ -5,6 +5,9 @@ import com.android.build.api.dsl.Lint
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import com.android.build.api.variant.ScopedArtifacts
 import javax.inject.Inject
+import org.jetbrains.kotlin.gradle.dsl.KotlinBaseExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask
 
 plugins {
     alias(libs.plugins.android.library) apply false
@@ -32,6 +35,19 @@ subprojects {
         dependencies {
             add("dokkaPlugin", rootProject.libs.dokka.android.plugin)
         }
+
+        // Published libraries stay readable for apps on older Kotlin. A compiler reads metadata at
+        // most one minor version ahead, so building with 2.5 would otherwise require apps on 2.4+.
+        // Keep in step with the README ("Kotlin 2.3+ to build").
+        tasks.withType<KotlinCompilationTask<*>>().configureEach {
+            compilerOptions {
+                languageVersion.set(KotlinVersion.KOTLIN_2_4)
+                apiVersion.set(KotlinVersion.KOTLIN_2_4)
+            }
+        }
+        val kotlinExtension = extensions.findByType<KotlinBaseExtension>()
+        if (kotlinExtension != null) kotlinExtension.coreLibrariesVersion = "2.4.21"
+        else logger.warn("droid-mcp: no Kotlin extension in ${project.path}; stdlib not pinned")
 
         extensions.configure<LibraryExtension> {
             publishing {

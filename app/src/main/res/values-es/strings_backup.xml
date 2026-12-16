@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings section -->
+    <string name="backup_section">Copia de seguridad</string>
+    <string name="backup_section_subtitle">Para pasarte a un móvil nuevo</string>
+    <string name="backup_save_row">Guardar los ajustes en un archivo</string>
+    <string name="backup_save_row_hint">Protegido con una contraseña que tú eliges</string>
+    <string name="backup_restore_row">Restaurar desde un archivo</string>
+    <string name="backup_restore_row_hint">Sustituye los ajustes de este móvil</string>
+    <string name="backup_no_file_picker">Ninguna app de este móvil puede elegir archivos</string>
+
+    <!-- Save dialog -->
+    <string name="backup_export_title">Guardar ajustes</string>
+    <string name="backup_export_text">Elige una contraseña para el archivo. La necesitarás para restaurar; nadie puede abrir el archivo sin ella.</string>
+    <string name="backup_password">Contraseña</string>
+    <string name="backup_password_again">Repite la contraseña</string>
+    <string name="backup_password_too_short">Usa al menos %1$d caracteres</string>
+    <string name="backup_password_mismatch">Las contraseñas no coinciden</string>
+    <string name="backup_include_secrets">Incluir los tokens y el certificado HTTPS</string>
+    <string name="backup_include_secrets_hint">Así tus ordenadores se conectan al móvil nuevo sin volver a vincularlos. Cualquiera con el archivo y la contraseña también podría conectarse.</string>
+    <string name="backup_choose_where">Elegir dónde guardar</string>
+    <string name="backup_saving">Guardando…</string>
+    <string name="backup_saved">Copia de seguridad guardada. Guarda la contraseña: sin ella no hay forma de abrirla.</string>
+    <string name="backup_save_failed">No se pudo guardar la copia de seguridad</string>
+
+    <!-- Open dialog -->
+    <string name="backup_unlock_title">Abrir copia de seguridad</string>
+    <string name="backup_unlock_text">Escribe la contraseña con la que se guardó la copia de seguridad.</string>
+    <string name="backup_opening">Abriendo…</string>
+    <string name="backup_read_failed">No se pudo leer ese archivo</string>
+    <string name="backup_wrong_password">Contraseña incorrecta</string>
+    <string name="backup_not_a_backup">No es una copia de seguridad de droid-mcp</string>
+    <string name="backup_too_new">Esta copia de seguridad es de un droid-mcp más reciente. Actualiza la app primero.</string>
+    <string name="backup_damaged">La copia de seguridad está dañada</string>
+
+    <!-- Restore dialog -->
+    <string name="backup_restore_title">¿Restaurar estos ajustes?</string>
+    <string name="backup_restore_replaces">Tus ajustes, aprobaciones y redes Wi-Fi de confianza se sustituirán por los de esta copia de seguridad.</string>
+    <plurals name="backup_restore_computers_with_tokens">
+        <item quantity="one">Su ordenador y su token vuelven, así que se conecta sin volver a vincularlo.</item>
+        <item quantity="other">Sus %1$d ordenadores y sus tokens vuelven, así que se conectan sin volver a vincularlos.</item>
+        <item quantity="many">Sus %1$d ordenadores y sus tokens vuelven, así que se conectan sin volver a vincularlos.</item>
+    </plurals>
+    <plurals name="backup_restore_computers_new_tokens">
+        <item quantity="one">Su ordenador vuelve con un token nuevo: copia su comando otra vez.</item>
+        <item quantity="other">Sus %1$d ordenadores vuelven con tokens nuevos: copia otra vez el comando de cada uno.</item>
+        <item quantity="many">Sus %1$d ordenadores vuelven con tokens nuevos: copia otra vez el comando de cada uno.</item>
+    </plurals>
+    <string name="backup_restore_certificate">El certificado HTTPS también se restaura.</string>
+    <string name="backup_restore">Restaurar</string>
+    <string name="backup_restoring">Restaurando…</string>
+    <string name="backup_restored">Ajustes restaurados</string>
+    <string name="backup_restore_failed">No se pudo restaurar la copia de seguridad</string>
+    <string name="backup_certificate_save_failed">No se pudo guardar el certificado HTTPS</string>
+</resources>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Capabilities: what the user can allow, listed on the Setup screen and used across the app. -->
+<resources>
+    <!-- Sections -->
+    <string name="cap_section_essentials_title">Essentials</string>
+    <string name="cap_section_essentials_subtitle">Needed for the app to work well</string>
+    <string name="cap_section_personal_data_title">Your data</string>
+    <string name="cap_section_personal_data_subtitle">Grant only what you want clients to see</string>
+    <string name="cap_section_phone_control_title">Phone control</string>
+    <string name="cap_section_phone_control_subtitle">Granted in system Settings</string>
+    <string name="cap_section_advanced_title">Advanced</string>
+    <string name="cap_section_advanced_subtitle">For power users</string>
+
+    <!-- Essentials -->
+    <string name="cap_notifications_title">Notifications</string>
+    <string name="cap_notifications_description">Shows when the server is on, and asks you before a client sends, deletes or changes something.</string>
+    <string name="cap_screen_control_title">Screen control</string>
+    <string name="cap_screen_control_description">Lets clients read what is on screen and tap, type and scroll for you.</string>
+    <string name="cap_background_title">Keep running in the background</string>
+    <string name="cap_background_description">Stops battery saving from closing the server while the screen is off. Some phones do this a lot.</string>
+
+    <!-- Your data -->
+    <string name="cap_calendar_title">Calendar</string>
+    <string name="cap_calendar_description">Read your events and add, move or delete them.</string>
+    <string name="cap_contacts_title">Contacts</string>
+    <string name="cap_contacts_description">Look up people and add or edit contacts.</string>
+    <string name="cap_sms_title">Messages</string>
+    <string name="cap_sms_description">Read and search texts, and send new ones.</string>
+    <string name="cap_call_log_title">Call history</string>
+    <string name="cap_call_log_description">See recent and missed calls.</string>
+    <string name="cap_photos_title">Photos and videos</string>
+    <string name="cap_photos_description">Find photos and videos and read their details.</string>
+    <string name="cap_files_title">Files and downloads</string>
+    <string name="cap_files_description">Browse and read documents and downloads in shared storage.</string>
+    <string name="cap_location_title">Location</string>
+    <string name="cap_location_description">Tell clients where the phone is.</string>
+    <string name="cap_wifi_title">Wi-Fi details</string>
+    <string name="cap_wifi_description">Read the Wi-Fi name and saved networks. Android asks for precise location for this.</string>
+    <string name="cap_camera_title">Camera</string>
+    <string name="cap_camera_description">Take photos and short videos on request.</string>
+    <string name="cap_phone_title">Phone and SIM</string>
+    <string name="cap_phone_description">Read the phone number, SIM and carrier details.</string>
+    <string name="cap_activity_title">Physical activity</string>
+    <string name="cap_activity_description">Read step counts and whether you are walking or still.</string>
+    <string name="cap_bluetooth_title">Nearby devices</string>
+    <string name="cap_bluetooth_description">List paired Bluetooth devices.</string>
+
+    <!-- Phone control -->
+    <string name="cap_notification_access_title">Notification access</string>
+    <string name="cap_notification_access_description">Read notifications from every app, reply to them, and control music.</string>
+    <string name="cap_open_apps_title">Open apps</string>
+    <string name="cap_open_apps_description">Display over other apps, so clients can open apps while droid-mcp is in the background.</string>
+    <string name="cap_usage_access_title">Usage access</string>
+    <string name="cap_usage_access_description">Screen time per app and mobile data usage.</string>
+    <string name="cap_dnd_title">Do Not Disturb</string>
+    <string name="cap_dnd_description">Turn Do Not Disturb on and off.</string>
+    <string name="cap_modify_settings_title">Modify system settings</string>
+    <string name="cap_modify_settings_description">Change brightness and the ringtone.</string>
+    <string name="cap_screen_capture_title">Screenshots</string>
+    <string name="cap_screen_capture_description">Capture the screen as an image. Android asks again each time the app restarts.</string>
+
+    <!-- Advanced -->
+    <string name="cap_keyboard_title">droid-mcp keyboard</string>
+    <string name="cap_keyboard_description">Type into any text field. Turn it on, then pick it as your keyboard when a client needs to type.</string>
+    <string name="cap_shizuku_title" translatable="false">Shizuku</string>
+    <string name="cap_shizuku_description">Install apps, grant permissions and run allowlisted shell commands, without root.</string>
+    <string name="cap_root_title">Root</string>
+    <string name="cap_root_description">The same shell tools as Shizuku, through Magisk or KernelSU.</string>
+
+    <!-- Offered only from the paused-server card on Home, never in Setup -->
+    <string name="cap_background_location_title">Location all the time</string>
+    <string name="cap_background_location_description">Lets trusted Wi-Fi check the network name while the app is closed.</string>
+</resources>

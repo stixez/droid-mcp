@@ -1,9 +1,17 @@
 package io.droidmcp.app.feature.home
 
+import androidx.compose.material.icons.outlined.Share
+import io.droidmcp.app.data.server.localNameSupported
+import io.droidmcp.app.data.server.localHost
+import io.droidmcp.app.data.server.LocalNameState
+import io.droidmcp.app.ui.shareTextFile
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import io.droidmcp.app.feature.activity.CallOutcome
 import io.droidmcp.app.feature.activity.outcome
 import androidx.compose.material.icons.outlined.Block
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,10 +68,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.booleanResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.droidmcp.app.R
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.ServerStatus
@@ -90,7 +103,9 @@ fun HomeRoute(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     // Coming back from the grant brings the app to the front, which checks the network again.
     val launchGrant = rememberGrantLauncher(onReturn = {})
 
@@ -99,13 +114,21 @@ fun HomeRoute(
             when (effect) {
                 is HomeEffect.Copy -> {
                     val confirmHere = context.copyText(effect.what, effect.text, effect.sensitive)
-                    if (confirmHere) snackbar.showSnackbar("${effect.what} copied")
+                    if (confirmHere) snackbar.showSnackbar(resources.getString(R.string.common_copied, effect.what))
                 }
                 HomeEffect.NavigatePermissions -> onOpenPermissions()
                 HomeEffect.NavigateActivity -> onOpenActivity()
                 HomeEffect.NavigateComputers -> onOpenComputers()
                 is HomeEffect.OpenUrl -> context.startSafely(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
                 is HomeEffect.LaunchGrant -> launchGrant(effect.capability)
+                is HomeEffect.ShareCertificate -> scope.launch {
+                    context.shareTextFile(
+                        effect.pem,
+                        ConnectionInfo.CERTIFICATE_FILE,
+                        "application/x-pem-file",
+                        resources.getString(R.string.home_send_certificate),
+                    )
+                }
             }
         }
     }
@@ -114,7 +137,7 @@ fun HomeRoute(
         title = "droid-mcp",
         snackbarHostState = snackbar,
         actions = {
-            IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = "Settings") }
+            IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.common_settings)) }
         },
     ) { padding ->
         HomeContent(state = state, onIntent = viewModel::onIntent, contentPadding = padding)
@@ -142,13 +165,12 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
         if (state.pausedWhileClosed) {
             item(key = "paused-while-closed") {
                 Banner(
-                    text = "Paused while the app was closed, because Android hid the Wi-Fi name. Allow location " +
-                        "“All the time” to let it check by itself. Only the network name is read.",
+                    text = stringResource(R.string.home_paused_while_closed),
                     icon = Icons.Outlined.Wifi,
                     tone = BannerTone.Info,
-                    actionLabel = "Allow",
+                    actionLabel = stringResource(R.string.common_allow),
                     onAction = { onIntent(HomeIntent.AllowBackgroundLocation) },
-                    dismissLabel = "Not now",
+                    dismissLabel = stringResource(R.string.common_not_now),
                     onDismiss = { onIntent(HomeIntent.DismissPausedWhileClosed) },
                     modifier = Modifier.animateItem(),
                 )
@@ -159,11 +181,9 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
         if (state.restartNeeded) {
             item(key = "restart") {
                 Banner(
-                    text = "Settings changed. Restart the server to apply them.",
+                    text = stringResource(R.string.components_applying),
                     icon = Icons.Outlined.Restore,
-                    tone = BannerTone.Attention,
-                    actionLabel = "Restart",
-                    onAction = { onIntent(HomeIntent.Restart) },
+                    tone = BannerTone.Info,
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -171,14 +191,19 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
 
         if (state.missingEssentials.isNotEmpty() && !state.essentialsHintDismissed) {
             item(key = "essentials") {
-                val names = state.missingEssentials.map { Capabilities.get(it).title.lowercase() }
+                // German keeps its nouns capitalised mid-sentence.
+                val lowercase = booleanResource(R.bool.home_essentials_lowercase)
+                val names = state.missingEssentials.map { id ->
+                    Capabilities.get(id).title.let { if (lowercase) it.lowercase() else it }
+                }
+                val joined = names.joinToString(stringResource(R.string.home_essentials_and))
                 Banner(
-                    text = "Allow ${names.joinToString(" and ")} to get the most out of droid-mcp.",
+                    text = stringResource(R.string.home_essentials_hint, joined),
                     icon = Icons.Outlined.Shield,
                     tone = BannerTone.Info,
-                    actionLabel = "Allow",
+                    actionLabel = stringResource(R.string.common_allow),
                     onAction = { onIntent(HomeIntent.OpenPermissions) },
-                    dismissLabel = "Not now",
+                    dismissLabel = stringResource(R.string.common_not_now),
                     onDismiss = { onIntent(HomeIntent.DismissEssentialsHint) },
                     modifier = Modifier.animateItem(),
                 )
@@ -188,12 +213,12 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
         state.updateAvailable?.let { version ->
             item(key = "update") {
                 Banner(
-                    text = "droid-mcp $version is available.",
+                    text = stringResource(R.string.home_update_available, version),
                     icon = Icons.Outlined.SystemUpdate,
                     tone = BannerTone.Info,
-                    actionLabel = "Download",
+                    actionLabel = stringResource(R.string.home_update_download),
                     onAction = { onIntent(HomeIntent.OpenUpdate) },
-                    dismissLabel = "Later",
+                    dismissLabel = stringResource(R.string.home_update_later),
                     onDismiss = { onIntent(HomeIntent.DismissUpdate) },
                     modifier = Modifier.animateItem(),
                 )
@@ -230,25 +255,28 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
         Column(Modifier.padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val (dot, label) = when (status) {
-                    is ServerStatus.Running -> MaterialTheme.colorScheme.primary to "On"
-                    ServerStatus.Starting -> MaterialTheme.colorScheme.tertiary to "Starting"
-                    is ServerStatus.Paused -> MaterialTheme.colorScheme.tertiary to "Paused"
-                    is ServerStatus.Failed -> MaterialTheme.colorScheme.error to "Error"
-                    ServerStatus.Stopped -> MaterialTheme.colorScheme.outline to "Off"
+                    is ServerStatus.Running -> MaterialTheme.colorScheme.primary to R.string.home_status_on
+                    ServerStatus.Starting -> MaterialTheme.colorScheme.tertiary to R.string.home_status_starting
+                    is ServerStatus.Paused -> MaterialTheme.colorScheme.tertiary to R.string.home_status_paused
+                    is ServerStatus.Failed -> MaterialTheme.colorScheme.error to R.string.home_status_error
+                    ServerStatus.Stopped -> MaterialTheme.colorScheme.outline to R.string.home_status_off
                 }
                 StatusDot(dot, pulsing = status is ServerStatus.Running)
                 Spacer(Modifier.width(8.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                when (status) {
-                    is ServerStatus.Running -> "Ready for your AI"
-                    ServerStatus.Starting -> "Starting the server"
-                    is ServerStatus.Paused -> if (status.canServeHere) "Serve on this Wi-Fi?" else "Waiting for a trusted Wi-Fi"
-                    is ServerStatus.Failed -> "The server couldn't start"
-                    ServerStatus.Stopped -> "Server is off"
-                },
+                stringResource(
+                    when (status) {
+                        is ServerStatus.Running -> R.string.home_title_running
+                        ServerStatus.Starting -> R.string.home_title_starting
+                        is ServerStatus.Paused ->
+                            if (status.canServeHere) R.string.home_title_serve_here else R.string.home_title_waiting_trusted
+                        is ServerStatus.Failed -> R.string.home_title_failed
+                        ServerStatus.Stopped -> R.string.home_title_stopped
+                    },
+                ),
                 style = MaterialTheme.typography.headlineSmall,
             )
             Spacer(Modifier.height(4.dp))
@@ -256,10 +284,16 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                 is ServerStatus.Running -> {
                     val host = when (state.route) {
                         Route.Usb -> "localhost"
-                        Route.Wifi -> state.network?.address ?: "no network"
+                        Route.Wifi -> state.wifiName?.let { localHost(it) } ?: state.network?.address
+                            ?: stringResource(R.string.home_no_network)
                     }
                     Text(
-                        "$host:${status.port} · ${status.toolCount} tools",
+                        pluralStringResource(
+                            R.plurals.home_address_tools,
+                            status.toolCount,
+                            "$host:${status.port}",
+                            status.toolCount,
+                        ),
                         style = AppTheme.code.medium,
                         color = content.copy(alpha = 0.8f),
                     )
@@ -267,23 +301,18 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                     ConnectionLine(state, content)
                 }
                 is ServerStatus.Paused -> Text(
-                    // Some reasons already end with a full stop ("... turn on Location.").
-                    status.reason.removePrefix("Paused: ").trimEnd('.').replaceFirstChar { it.uppercase() } +
-                        if (status.canServeHere) {
-                            ". Without HTTPS, anyone on this Wi-Fi could read your token. Serve here only if you " +
-                                "trust everyone on it, or turn on HTTPS or USB only in Settings."
-                        } else {
-                            ". It starts again by itself on a trusted network."
-                        },
+                    stringResource(
+                        if (status.canServeHere) R.string.home_paused_serve_here else R.string.home_paused_waiting,
+                        // Some reasons already end with a full stop ("... turn on Location.").
+                        status.detail.trimEnd('.', '。'),
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 is ServerStatus.Failed -> Text(status.reason, style = MaterialTheme.typography.bodyMedium)
                 else -> Text(
-                    if (status == ServerStatus.Starting) {
-                        "This takes a moment, longer the first time HTTPS is on."
-                    } else {
-                        "Turn it on, then connect from your computer. It keeps running when you leave the app."
-                    },
+                    stringResource(
+                        if (status == ServerStatus.Starting) R.string.home_starting_hint else R.string.home_stopped_hint,
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = content.copy(alpha = 0.8f),
                 )
@@ -295,7 +324,7 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                ) { Text("Serve on this network") }
+                ) { Text(stringResource(R.string.home_serve_on_network)) }
                 Spacer(Modifier.height(8.dp))
             }
             when (status) {
@@ -304,7 +333,7 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                ) { Text("Stop server", color = content) }
+                ) { Text(stringResource(R.string.home_stop_server), color = content) }
                 ServerStatus.Starting -> OutlinedButton(
                     onClick = onToggle,
                     modifier = Modifier
@@ -313,14 +342,14 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                 ) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = content)
                     Spacer(Modifier.width(12.dp))
-                    Text("Starting \u00b7 Cancel", color = content)
+                    Text(stringResource(R.string.home_starting_cancel), color = content)
                 }
                 else -> Button(
                     onClick = onToggle,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
-                ) { Text(if (status is ServerStatus.Failed) "Try again" else "Start server") }
+                ) { Text(stringResource(if (status is ServerStatus.Failed) R.string.common_retry else R.string.home_start_server)) }
             }
         }
     }
@@ -330,7 +359,7 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
 private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(20.dp)) {
-            Text("Connect a client", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.home_connect_title), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(16.dp))
 
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -355,23 +384,29 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                 }
             }
 
+            if (state.canUseName) {
+                NameOrIpRow(state, onIntent)
+            }
+
             if (!state.isRunning) {
                 Spacer(Modifier.height(12.dp))
                 Banner(
-                    text = if ((state.status as? ServerStatus.Paused)?.canServeHere == true) {
-                        "The server is paused until you choose to serve on this Wi-Fi."
-                    } else if (state.status is ServerStatus.Paused) {
-                        "The server is paused until the phone is on a trusted Wi-Fi."
-                    } else {
-                        "Start the server first. The command works once it's on."
-                    },
+                    text = stringResource(
+                        if ((state.status as? ServerStatus.Paused)?.canServeHere == true) {
+                            R.string.home_paused_until_serve_here
+                        } else if (state.status is ServerStatus.Paused) {
+                            R.string.home_paused_until_trusted
+                        } else {
+                            R.string.home_start_first
+                        },
+                    ),
                     icon = Icons.Outlined.PowerSettingsNew,
                     tone = BannerTone.Info,
                 )
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                instructionFor(state),
+                stringResource(instructionFor(state)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -390,36 +425,29 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                     ) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (state.client == ClientKind.ClaudeCode) "Copy command" else "Copy config")
+                        Text(
+                            stringResource(
+                                if (state.client == ClientKind.ClaudeCode) R.string.home_copy_command else R.string.home_copy_config,
+                            ),
+                        )
                     }
                     Spacer(Modifier.width(8.dp))
                     FilledTonalIconButton(onClick = { onIntent(HomeIntent.ToggleTokenVisible) }, modifier = Modifier.size(48.dp)) {
                         Icon(
                             if (state.tokenVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (state.tokenVisible) "Hide token" else "Show token",
+                            contentDescription = stringResource(
+                                if (state.tokenVisible) R.string.home_hide_token else R.string.home_show_token,
+                            ),
                         )
                     }
                 }
                 if (state.connection?.tls == true) {
                     Spacer(Modifier.height(12.dp))
-                    if (state.client == ClientKind.ClaudeCode) {
-                        // The fingerprint exists only while a server is built; don't point at a missing row.
-                        val pin = if (state.tlsFingerprint != null) "the fingerprint below" else "the certificate's fingerprint (shown once the server is on)"
-                        Banner(
-                            text = "Claude Code can't pin a self-signed certificate yet, so this command won't connect while HTTPS is on. " +
-                                "Use a client that can pin $pin, or turn off HTTPS in Settings.",
-                            icon = Icons.Outlined.Lock,
-                            tone = BannerTone.Attention,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                    }
-                    state.tlsFingerprint?.let { fingerprint ->
-                        FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
-                    }
+                    CertificateSteps(state, onIntent)
                 }
             } else if (state.connectionKnown) {
                 Banner(
-                    text = "Connect the phone to the same Wi-Fi as your computer, or switch to USB.",
+                    text = stringResource(R.string.home_no_wifi),
                     icon = Icons.Outlined.WifiOff,
                     tone = BannerTone.Attention,
                 )
@@ -428,7 +456,7 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
             if (state.offWifi) {
                 Spacer(Modifier.height(12.dp))
                 Banner(
-                    text = "The phone isn't on Wi-Fi, so your computer probably can't reach this address. Join the same Wi-Fi or use USB.",
+                    text = stringResource(R.string.home_off_wifi),
                     icon = Icons.Outlined.WifiOff,
                     tone = BannerTone.Attention,
                 )
@@ -439,13 +467,13 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Usb, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.width(8.dp))
-                    Text("First run on your computer:", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.home_usb_first_run), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CodeBlock(ConnectionInfo.adbForwardCommand(state.activePort), Modifier.weight(1f))
                     IconButton(onClick = { onIntent(HomeIntent.CopyAdbForward) }) {
-                        Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy adb command")
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.home_copy_adb_command))
                     }
                 }
             }
@@ -457,14 +485,14 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
             ) {
                 Icon(Icons.Outlined.Devices, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Give each computer its own token")
+                Text(stringResource(R.string.home_own_tokens))
             }
 
             state.connection?.let { connection ->
                 Spacer(Modifier.height(16.dp))
-                DetailRow(label = "Address", value = connection.url, onCopy = { onIntent(HomeIntent.CopyUrl) })
+                DetailRow(label = stringResource(R.string.home_address), value = connection.url, onCopy = { onIntent(HomeIntent.CopyUrl) })
                 DetailRow(
-                    label = "Token",
+                    label = stringResource(R.string.home_token),
                     value = if (state.tokenVisible) connection.token else HomeState.mask(connection.token),
                     onCopy = { onIntent(HomeIntent.CopyToken) },
                 )
@@ -473,10 +501,11 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
     }
 }
 
-private fun instructionFor(state: HomeState): String = when (state.client) {
-    ClientKind.ClaudeCode -> "Run this in a terminal on your computer. Claude Code can then use the phone in any session."
-    ClientKind.Codex -> "Add this to ~/.codex/config.toml on your computer."
-    ClientKind.Json -> "Paste this into your client's MCP config, for example ~/.cursor/mcp.json for Cursor."
+@StringRes
+private fun instructionFor(state: HomeState): Int = when (state.client) {
+    ClientKind.ClaudeCode -> R.string.home_instruction_claude_code
+    ClientKind.Codex -> R.string.home_instruction_codex
+    ClientKind.Json -> R.string.home_instruction_json
 }
 
 @Composable
@@ -486,7 +515,7 @@ private fun DetailRow(label: String, value: String, onCopy: () -> Unit) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = AppTheme.code.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy $label") }
+        IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.home_copy_detail, label)) }
     }
 }
 
@@ -499,18 +528,22 @@ private fun ActivityCard(state: HomeState, onOpen: () -> Unit) {
     ) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Activity", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.home_activity_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 val last = state.lastCall
                 if (last == null) {
                     Text(
-                        "No calls yet. Try asking your AI \"What's on my calendar today?\"",
+                        stringResource(R.string.home_activity_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     Text(
-                        "${state.callsToday}${if (state.callsTodayCapped) "+" else ""} ${if (state.callsToday == 1) "call" else "calls"} today",
+                        pluralStringResource(
+                            R.plurals.home_calls_today,
+                            state.callsToday,
+                            "${state.callsToday}${if (state.callsTodayCapped) "+" else ""}",
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -520,7 +553,7 @@ private fun ActivityCard(state: HomeState, onOpen: () -> Unit) {
                             CallOutcome.Failed -> {
                                 Icon(
                                     Icons.Outlined.ErrorOutline,
-                                    contentDescription = "Failed",
+                                    contentDescription = stringResource(R.string.home_call_failed),
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -529,7 +562,7 @@ private fun ActivityCard(state: HomeState, onOpen: () -> Unit) {
                             CallOutcome.Declined, CallOutcome.NotAnswered -> {
                                 Icon(
                                     Icons.Outlined.Block,
-                                    contentDescription = "Didn't run",
+                                    contentDescription = stringResource(R.string.home_call_did_not_run),
                                     tint = MaterialTheme.colorScheme.tertiary,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -566,7 +599,7 @@ private fun ConnectionLine(state: HomeState, content: Color) {
             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = content.copy(alpha = 0.7f))
             Spacer(Modifier.width(10.dp))
             Text(
-                "Waiting for the first call from your computer",
+                stringResource(R.string.home_waiting_first_call),
                 style = MaterialTheme.typography.bodyMedium,
                 color = content.copy(alpha = 0.85f),
             )
@@ -575,7 +608,7 @@ private fun ConnectionLine(state: HomeState, content: Color) {
             Spacer(Modifier.width(8.dp))
             Text(
                 // Minute steps: the clock above only ticks every 30 s, so seconds would be stale.
-                "Connected · last call ${relativeTime(last.timestamp, maxOf(now, last.timestamp))}",
+                stringResource(R.string.home_connected_last_call, relativeTime(last.timestamp, maxOf(now, last.timestamp))),
                 style = MaterialTheme.typography.bodyMedium,
                 color = content.copy(alpha = 0.85f),
             )
@@ -585,17 +618,18 @@ private fun ConnectionLine(state: HomeState, content: Color) {
 
 /** Example prompts for what's allowed; tap to copy one into the AI chat. */
 @Composable
-private fun ExamplesCard(examples: List<String>, onCopy: (String) -> Unit) {
+private fun ExamplesCard(examples: List<Int>, onCopy: (String) -> Unit) {
     Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column(Modifier.padding(vertical = 16.dp)) {
-            Text("Try asking", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
+            Text(stringResource(R.string.home_examples_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
             Text(
-                "Tap one to copy it, then paste it into your AI chat.",
+                stringResource(R.string.home_examples_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
             )
-            examples.forEach { prompt ->
+            examples.forEach { promptRes ->
+                val prompt = stringResource(promptRes)
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -610,10 +644,10 @@ private fun ExamplesCard(examples: List<String>, onCopy: (String) -> Unit) {
                         tint = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(Modifier.width(14.dp))
-                    Text("\u201c$prompt\u201d", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.home_example_quoted, prompt), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     Icon(
                         Icons.Outlined.ContentCopy,
-                        contentDescription = "Copy",
+                        contentDescription = stringResource(R.string.common_copy),
                         modifier = Modifier.size(16.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -623,3 +657,96 @@ private fun ExamplesCard(examples: List<String>, onCopy: (String) -> Unit) {
     }
 }
 
+
+/** Under the Wi-Fi chip: the `.local` name or the IP address. */
+@Composable
+private fun NameOrIpRow(state: HomeState, onIntent: (HomeIntent) -> Unit) {
+    val name = (state.localName as? LocalNameState.Active)?.name ?: return
+    Column(Modifier.padding(top = 8.dp)) {
+        Text(
+            if (state.preferIp) {
+                stringResource(R.string.home_using_ip)
+            } else {
+                stringResource(R.string.home_using_name, localHost(name))
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TextButton(onClick = { onIntent(HomeIntent.SetPreferIp(!state.preferIp)) }, contentPadding = PaddingValues(horizontal = 0.dp)) {
+            Text(if (state.preferIp) stringResource(R.string.home_use_name, localHost(name)) else stringResource(R.string.home_use_ip))
+        }
+    }
+}
+
+/** HTTPS: how a client comes to trust the phone's self-signed certificate. */
+@Composable
+private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
+    if (state.certificateChanged) {
+        Banner(
+            text = stringResource(R.string.home_certificate_changed),
+            icon = Icons.Outlined.Lock,
+            tone = BannerTone.Attention,
+            dismissLabel = stringResource(R.string.home_certificate_changed_dismiss),
+            onDismiss = { onIntent(HomeIntent.DismissCertificateChanged) },
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+    if (state.certificateMismatch) {
+        Banner(
+            text = stringResource(if (localNameSupported) R.string.home_certificate_mismatch else R.string.home_certificate_mismatch_no_name),
+            icon = Icons.Outlined.Lock,
+            tone = BannerTone.Attention,
+        )
+        Spacer(Modifier.height(12.dp))
+    }
+    if (state.tlsCertificate == null) {
+        Text(
+            stringResource(R.string.home_certificate_pending),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    if (state.client == ClientKind.ClaudeCode) {
+        Text(
+            stringResource(R.string.home_certificate_claude_code, ConnectionInfo.CERTIFICATE_FILE),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        TrustShell.entries.forEach { shell ->
+            Spacer(Modifier.height(8.dp))
+            Text(shell.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CodeBlock(
+                    when (shell) {
+                        TrustShell.Posix -> ConnectionInfo.trustCommandPosix()
+                        TrustShell.PowerShell -> ConnectionInfo.trustCommandPowerShell()
+                    },
+                    Modifier.weight(1f),
+                    wrap = true,
+                )
+                IconButton(onClick = { onIntent(HomeIntent.CopyTrustCommand(shell)) }) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.home_copy_shell_command, shell.label))
+                }
+            }
+        }
+    } else {
+        Text(
+            stringResource(R.string.home_certificate_other),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { onIntent(HomeIntent.ShareCertificate) }) {
+            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.home_send_certificate))
+        }
+        TextButton(onClick = { onIntent(HomeIntent.CopyCertificate) }) { Text(stringResource(R.string.home_copy_certificate)) }
+    }
+    state.tlsFingerprint?.let { fingerprint ->
+        Spacer(Modifier.height(8.dp))
+        FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
+    }
+}

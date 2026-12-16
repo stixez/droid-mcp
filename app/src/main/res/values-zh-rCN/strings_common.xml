@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_cancel">取消</string>
+    <string name="common_back">返回</string>
+    <string name="common_close">关闭</string>
+    <string name="common_copy">复制</string>
+    <string name="common_save">保存</string>
+    <string name="common_done">完成</string>
+    <string name="common_open">打开</string>
+    <string name="common_retry">重试</string>
+    <string name="common_settings">设置</string>
+    <string name="common_copied">已复制%1$s</string>
+    <string name="common_allow">允许</string>
+    <string name="common_deny">拒绝</string>
+    <string name="common_not_now">以后再说</string>
+    <string name="common_just_now">刚刚</string>
+</resources>

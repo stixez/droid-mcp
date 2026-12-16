@@ -1,14 +1,47 @@
 package io.droidmcp.app.feature.computers
 
+import io.droidmcp.app.R
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.server.localHost
+import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.PairedComputer
+import io.droidmcp.app.ui.text.Strings
 
 data class ComputerUi(
     val name: String,
     val createdAt: Long,
     /** Time of this computer's latest tool call, from the activity log; null if none yet. */
     val lastUsed: Long?,
+    val access: AccessLevel = AccessLevel.Everything,
+    /** How many tools it may use when [access] is [AccessLevel.Chosen]. */
+    val chosenCount: Int = 0,
 )
+
+/** A tool the user can tick for a computer. */
+data class ToolChoice(val name: String, val readOnly: Boolean)
+
+/** Tools offered on the phone right now, grouped as on the Tools screen. [id] is stable; [title] is translated. */
+data class ToolChoiceGroup(val id: String, val title: String, val tools: List<ToolChoice>)
+
+/** The "Choose tools" dialog for one computer. */
+data class ToolChooser(
+    val computer: String,
+    val groups: List<ToolChoiceGroup>,
+    val selected: Set<String>,
+    val query: String = "",
+) {
+    /** Groups and tools matching [query]; a group whose title matches keeps all its tools. */
+    val visibleGroups: List<ToolChoiceGroup>
+        get() {
+            val q = query.trim()
+            if (q.isEmpty()) return groups
+            return groups.mapNotNull { g ->
+                if (g.title.contains(q, ignoreCase = true)) return@mapNotNull g
+                val hits = g.tools.filter { it.name.contains(q, ignoreCase = true) }
+                if (hits.isEmpty()) null else g.copy(tools = hits)
+            }
+        }
+}
 
 data class ComputersState(
     val computers: List<ComputerUi> = emptyList(),
@@ -19,17 +52,25 @@ data class ComputersState(
     val showing: PairedComputer? = null,
     /** Where clients connect; null without an address (the sheet then shows only the token). */
     val host: String? = null,
+    /** The phone's `.local` name while it answers for it; preferred over [host], which can change. */
+    val localName: String? = null,
     val port: Int = 8080,
     val tls: Boolean = false,
     val confirmRevoke: String? = null,
     /** Computer waiting for "Replace its token?" to be confirmed. */
     val confirmReplace: String? = null,
+    val chooser: ToolChooser? = null,
 ) {
+    /** The list entry for the computer in [showing], for its access controls. */
+    val showingUi: ComputerUi? get() = showing?.let { open -> computers.firstOrNull { it.name == open.name } }
+
     /** Connection details for [showing], or null. */
     val showingConnection: ConnectionInfo?
         get() {
             val computer = showing ?: return null
-            return ConnectionInfo(host = host ?: "PHONE_IP", port = port, tls = tls, token = computer.token)
+            // The name only over HTTPS: see localNameTarget.
+            val address = localName?.takeIf { tls }?.let(::localHost) ?: host ?: "PHONE_IP"
+            return ConnectionInfo(host = address, port = port, tls = tls, token = computer.token)
         }
 }
 
@@ -49,6 +90,14 @@ sealed interface ComputersIntent {
     data object ConfirmReplaceToken : ComputersIntent
     data object CancelReplaceToken : ComputersIntent
     data class OpenActivity(val name: String) : ComputersIntent
+    data class SetAccess(val name: String, val access: AccessLevel) : ComputersIntent
+    data class OpenChooser(val name: String) : ComputersIntent
+    data class SearchChooser(val query: String) : ComputersIntent
+    data class ToggleChoice(val tool: String) : ComputersIntent
+    /** Tick or clear the tools of group [id] that the search shows; hidden ones stay as they are. */
+    data class SetChoiceGroup(val id: String, val selected: Boolean) : ComputersIntent
+    data object SaveChoices : ComputersIntent
+    data object CancelChoices : ComputersIntent
 }
 
 sealed interface ComputersEffect {
@@ -63,11 +112,18 @@ sealed interface ComputersEffect {
 fun validateComputerName(name: String, existing: List<String>): String? {
     val trimmed = name.trim()
     return when {
-        trimmed.isEmpty() -> "Give it a name, like \"Work laptop\""
-        trimmed.length > 40 -> "Keep it under 40 characters"
-        trimmed.equals("primary", ignoreCase = true) || trimmed.equals("anonymous", ignoreCase = true) -> "That name is reserved"
-        trimmed.any { it.isISOControl() } -> "Use letters, numbers and spaces"
-        existing.any { it.equals(trimmed, ignoreCase = true) } -> "You already have a computer with that name"
+        trimmed.isEmpty() -> Strings.get(R.string.computers_name_error_empty)
+        trimmed.length > 40 -> Strings.get(R.string.computers_name_error_too_long, 40)
+        trimmed.equals("primary", ignoreCase = true) || trimmed.equals("anonymous", ignoreCase = true) ->
+            Strings.get(R.string.computers_name_error_reserved)
+        trimmed.any { it.isISOControl() } -> Strings.get(R.string.computers_name_error_characters)
+        existing.any { it.equals(trimmed, ignoreCase = true) } -> Strings.get(R.string.computers_name_error_taken)
         else -> null
     }
+}
+
+/** Pure: the confirmation after saving a computer's chosen tools. */
+fun chosenToolsMessage(computer: String, count: Int): String = when (count) {
+    0 -> Strings.get(R.string.computers_chosen_tools_none, computer)
+    else -> Strings.plural(R.plurals.computers_chosen_tools, count, computer, count)
 }

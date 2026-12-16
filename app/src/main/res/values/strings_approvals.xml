@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The approval request: title, who asks, details -->
+    <string name="approval_title">Allow %1$s?</string>
+    <string name="approval_requester_any">A connected client</string>
+    <string name="approval_no_details">No details</string>
+    <plurals name="approval_more_characters">
+        <item quantity="one">… (+%1$d more character)</item>
+        <item quantity="other">… (+%1$d more characters)</item>
+    </plurals>
+    <string name="approval_screen_control_warning">Allowing for 1 hour lets it tap and type in any app, including sending messages, for the next hour.</string>
+
+    <!-- Approval notification -->
+    <string name="approval_open_to_read_all">Open to read it all before allowing.</string>
+    <string name="approval_public_title">A client is waiting for your approval</string>
+    <string name="approval_public_text">Unlock to see what it wants to do</string>
+    <string name="approval_action_allow">Allow</string>
+    <string name="approval_action_review">Review</string>
+    <string name="approval_action_allow_hour">Allow 1 h</string>
+    <string name="approval_action_deny">Deny</string>
+    <string name="approval_channel_name">Approvals</string>
+    <string name="approval_channel_description">Asks you before a connected client sends, deletes or changes something</string>
+</resources>

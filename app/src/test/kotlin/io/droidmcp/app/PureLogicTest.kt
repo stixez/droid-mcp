@@ -222,7 +222,8 @@ class SettingsLogicTest {
 
 class SetupSectionsTest {
     private fun cap(id: String, section: CapabilitySection) =
-        Capability(id, id, "", section, GrantMethod.Runtime(emptyList()), isGranted = { false })
+        // Titles are resource ids; sections never read them.
+        Capability(id, 0, 0, section, GrantMethod.Runtime(emptyList()), isGranted = { false })
 
     @Test fun `sections keep enum order and mark grants`() {
         val caps = listOf(
@@ -256,6 +257,18 @@ class ToolsLogicTest {
         assertThat(state.visibleGroups.map { it.id }).containsExactly("sms")
         assertThat(ToolsState(groups = groups, query = "calendar").visibleGroups.single().tools).hasSize(2)
         assertThat(ToolsState(groups = groups, query = "create").visibleGroups.single().tools.single().name).isEqualTo("create_event")
+    }
+
+    @Test fun `offered count skips switched-off tools, ungranted groups and, in read-only mode, writers`() {
+        val mixed = listOf(
+            ToolGroupUi(
+                "calendar", "Calendar", ToolSection.PersonalData, true, null,
+                listOf(tool("read_calendar").copy(readOnly = true), tool("create_event"), tool("delete_event", enabled = false)),
+            ),
+            ToolGroupUi("sms", "Messages", ToolSection.PersonalData, false, "sms", listOf(tool("read_sms").copy(readOnly = true))),
+        )
+        assertThat(ToolsState(groups = mixed).offeredCount).isEqualTo(2)
+        assertThat(ToolsState(groups = mixed, readOnly = true).offeredCount).isEqualTo(1)
     }
 
     @Test fun `search expands every hit`() {

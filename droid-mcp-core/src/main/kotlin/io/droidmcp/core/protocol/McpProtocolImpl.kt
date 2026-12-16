@@ -1,6 +1,7 @@
 package io.droidmcp.core.protocol
 
 import io.droidmcp.core.AuditSink
+import io.droidmcp.core.ClientToolPolicy
 import io.droidmcp.core.CompletionContext
 import io.droidmcp.core.DROID_MCP_VERSION
 import io.droidmcp.core.ElicitationResult
@@ -69,6 +70,8 @@ import kotlinx.serialization.json.*
  *   [McpPrompt.requiredTools] are all visible.
  * @property notifiesListChanged Whether the transport delivers `notifications/…/list_changed`
  *   (advertised as `listChanged` in the `initialize` capabilities).
+ * @property clientPolicy Which tools each client may see and call; null allows every client
+ *   everything. Not applied to requests without a client label (in-process).
  */
 class McpProtocolImpl(
     private val registry: ToolRegistry,
@@ -79,11 +82,32 @@ class McpProtocolImpl(
     private val resources: ResourceRegistry = ResourceRegistry(),
     private val prompts: PromptRegistry = PromptRegistry(),
     private val notifiesListChanged: Boolean = false,
+    private val clientPolicy: ClientToolPolicy? = null,
 ) : McpProtocol {
 
-    private fun visibleTools(): List<McpTool> =
-        if (readOnly) registry.listEnabledTools().filter { it.annotations.readOnlyHint }
-        else registry.listEnabledTools()
+    /** The constructor before [clientPolicy] was added, kept for binary compatibility. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        registry: ToolRegistry,
+        serverName: String = "droid-mcp",
+        serverVersion: String = DROID_MCP_VERSION,
+        readOnly: Boolean = false,
+        auditSink: AuditSink? = null,
+        resources: ResourceRegistry = ResourceRegistry(),
+        prompts: PromptRegistry = PromptRegistry(),
+        notifiesListChanged: Boolean = false,
+    ) : this(registry, serverName, serverVersion, readOnly, auditSink, resources, prompts, notifiesListChanged, null)
+
+    /** Tools [clientLabel] can see: enabled, read-only in read-only mode, and allowed by [clientPolicy]. */
+    private fun visibleTools(clientLabel: String?): List<McpTool> =
+        registry.listEnabledTools().filter { (!readOnly || it.annotations.readOnlyHint) && allowedFor(clientLabel, it) }
+
+    private fun allowedFor(clientLabel: String?, tool: McpTool): Boolean {
+        val policy = clientPolicy ?: return true
+        if (clientLabel == null) return true
+        // A policy that throws must not open anything up.
+        return runCatching { policy.allows(clientLabel, tool) }.getOrDefault(false)
+    }
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -186,13 +210,13 @@ class McpProtocolImpl(
         return try {
             when (method) {
                 "initialize" -> handleInitialize(id, params, sessionId)
-                "tools/list" -> handleToolsList(id)
+                "tools/list" -> handleToolsList(id, clientLabel)
                 "tools/call" -> handleToolsCall(id, params, clientLabel, sessionId, outbound)
-                "resources/list" -> handleResourcesList(id, params, sessionId ?: clientLabel)
-                "resources/templates/list" -> handleResourceTemplatesList(id)
+                "resources/list" -> handleResourcesList(id, params, clientLabel, sessionId ?: clientLabel)
+                "resources/templates/list" -> handleResourceTemplatesList(id, clientLabel)
                 "resources/read" -> handleResourcesRead(id, params, clientLabel)
-                "prompts/list" -> handlePromptsList(id)
-                "prompts/get" -> handlePromptsGet(id, params)
+                "prompts/list" -> handlePromptsList(id, clientLabel)
+                "prompts/get" -> handlePromptsGet(id, params, clientLabel)
                 "completion/complete" -> handleComplete(id, params, clientLabel, sessionId)
                 "ping" -> jsonRpcResponse(id, JsonObject(emptyMap()))
                 else -> jsonRpcError(id, -32601, "Method not found: $method")
@@ -241,8 +265,8 @@ class McpProtocolImpl(
         return jsonRpcResponse(id, result)
     }
 
-    private fun handleToolsList(id: JsonElement?): String {
-        val tools = visibleTools().map { tool ->
+    private fun handleToolsList(id: JsonElement?, clientLabel: String?): String {
+        val tools = visibleTools(clientLabel).map { tool ->
             buildJsonObject {
                 put("name", tool.name)
                 tool.annotations.title?.let { put("title", it) }
@@ -258,7 +282,7 @@ class McpProtocolImpl(
         return jsonRpcResponse(id, result)
     }
 
-    private fun visibleToolNames(): Set<String> = visibleTools().mapTo(HashSet()) { it.name }
+    private fun visibleToolNames(clientLabel: String?): Set<String> = visibleTools(clientLabel).mapTo(HashSet()) { it.name }
 
     /**
      * Listings that span several pages, keyed by `<owner>|<snapshot id>`, so later pages come from
@@ -274,9 +298,9 @@ class McpProtocolImpl(
         }
     )
 
-    private suspend fun handleResourcesList(id: JsonElement?, params: JsonObject, owner: String?): String {
+    private suspend fun handleResourcesList(id: JsonElement?, params: JsonObject, clientLabel: String?, owner: String?): String {
         val (snapshotId, offset) = parseCursor(params)
-        val visibleTools = visibleToolNames()
+        val visibleTools = visibleToolNames(clientLabel)
         val snapshot = snapshotId?.let { listSnapshots["$owner|$it"] }
         val listing = snapshot ?: resources.listVisible(visibleTools, registry.toolTimeoutMs)
         if (offset > listing.size) throw InvalidParamsException("cursor is out of range")
@@ -307,10 +331,10 @@ class McpProtocolImpl(
         })
     }
 
-    private fun handleResourceTemplatesList(id: JsonElement?): String =
+    private fun handleResourceTemplatesList(id: JsonElement?, clientLabel: String?): String =
         jsonRpcResponse(id, buildJsonObject {
             putJsonArray("resourceTemplates") {
-                resources.visibleProviders(visibleToolNames()).flatMap { it.templates }.forEach { t ->
+                resources.visibleProviders(visibleToolNames(clientLabel)).flatMap { it.templates }.forEach { t ->
                     addJsonObject {
                         put("uriTemplate", t.uriTemplate)
                         put("name", t.name)
@@ -330,7 +354,7 @@ class McpProtocolImpl(
         fun audit(result: ToolResult) =
             recordAudit(RESOURCES_READ, clientLabel, argumentsJson, result, (System.nanoTime() - startedAt) / 1_000_000)
 
-        val provider = resources.providerFor(uri, visibleToolNames())
+        val provider = resources.providerFor(uri, visibleToolNames(clientLabel))
         // The same data through a tool would go through the host's confirmer, so a read does too.
         provider?.let { registry.confirmAccess(it.requiredTools, mapOf("uri" to uri), clientLabel) }?.let { declined ->
             audit(declined)
@@ -364,12 +388,12 @@ class McpProtocolImpl(
         })
     }
 
-    private fun visiblePrompts(): List<McpPrompt> = prompts.visiblePrompts(visibleToolNames())
+    private fun visiblePrompts(clientLabel: String?): List<McpPrompt> = prompts.visiblePrompts(visibleToolNames(clientLabel))
 
-    private fun handlePromptsList(id: JsonElement?): String =
+    private fun handlePromptsList(id: JsonElement?, clientLabel: String?): String =
         jsonRpcResponse(id, buildJsonObject {
             putJsonArray("prompts") {
-                visiblePrompts().forEach { prompt ->
+                visiblePrompts(clientLabel).forEach { prompt ->
                     addJsonObject {
                         put("name", prompt.name)
                         prompt.title?.let { put("title", it) }
@@ -388,10 +412,10 @@ class McpProtocolImpl(
             }
         })
 
-    private suspend fun handlePromptsGet(id: JsonElement?, params: JsonObject): String {
+    private suspend fun handlePromptsGet(id: JsonElement?, params: JsonObject, clientLabel: String?): String {
         val name = (params["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?: throw InvalidParamsException("missing or non-string prompt name")
-        val prompt = visiblePrompts().firstOrNull { it.name == name }
+        val prompt = visiblePrompts(clientLabel).firstOrNull { it.name == name }
             ?: throw InvalidParamsException("unknown prompt '$name'")
         val arguments = when (val raw = params["arguments"]) {
             null, is JsonNull -> emptyMap()
@@ -447,7 +471,7 @@ class McpProtocolImpl(
             "ref/prompt" -> {
                 val name = (ref["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     ?: throw InvalidParamsException("missing or non-string prompt name")
-                val prompt = visiblePrompts().firstOrNull { it.name == name }
+                val prompt = visiblePrompts(clientLabel).firstOrNull { it.name == name }
                     ?: throw InvalidParamsException("unknown prompt '$name'")
                 val run: suspend () -> List<String> = { prompt.complete(argName, value, context) }
                 run
@@ -455,7 +479,7 @@ class McpProtocolImpl(
             "ref/resource" -> {
                 val template = (ref["uri"] as? JsonPrimitive)?.takeIf { it.isString }?.content
                     ?: throw InvalidParamsException("missing or non-string uri")
-                val provider = resources.visibleProviders(visibleToolNames())
+                val provider = resources.visibleProviders(visibleToolNames(clientLabel))
                     .firstOrNull { p -> p.templates.any { it.uriTemplate == template } }
                     ?: throw InvalidParamsException("unknown resource template '$template'")
                 val run: suspend () -> List<String> = { provider.complete(template, argName, value, context) }
@@ -491,7 +515,7 @@ class McpProtocolImpl(
 
     /** [CompletionContext.callTool]: only visible, read-only tools that need no confirmation. */
     private suspend fun completionToolCall(name: String, params: Map<String, Any>, clientLabel: String?): ToolResult? {
-        val tool = visibleTools().firstOrNull { it.name == name } ?: return null
+        val tool = visibleTools(clientLabel).firstOrNull { it.name == name } ?: return null
         if (!tool.annotations.readOnlyHint || registry.needsConfirmation(tool)) return null
         val startedAt = System.nanoTime()
         val argumentsJson = buildJsonObject {
@@ -558,6 +582,11 @@ class McpProtocolImpl(
                 recordAudit(toolName, clientLabel, argumentsJson, ToolResult.error(message), 0)
                 return jsonRpcResponse(id, errorContent(message))
             }
+        }
+        registry.getTool(toolName)?.takeUnless { allowedFor(clientLabel, it) }?.let {
+            val message = "Tool '$toolName' is not available to this client"
+            recordAudit(toolName, clientLabel, argumentsJson, ToolResult.error(TOOL_NOT_ALLOWED, message), 0)
+            return jsonRpcResponse(id, errorContent(message))
         }
         // A JSON null value is dropped rather than kept as a null entry — tools read params via
         // `params["x"] as? Type`, which already treats a missing key the same as an explicit
@@ -777,6 +806,9 @@ class McpProtocolImpl(
          */
         val SUPPORTED_PROTOCOL_VERSIONS: List<String> =
             listOf("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+
+        /** Error code recorded in the audit log for a `tools/call` the [ClientToolPolicy] refused. */
+        const val TOOL_NOT_ALLOWED = "tool_not_allowed"
 
         /** Audit tool name recorded for `resources/read`. */
         const val RESOURCES_READ = "resources/read"

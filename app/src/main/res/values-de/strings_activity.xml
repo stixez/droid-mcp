@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Activity: top bar -->
+    <string name="activity_title">Aktivität</string>
+    <string name="activity_search_open">Aktivität durchsuchen</string>
+    <string name="activity_search_close">Suche schließen</string>
+    <string name="activity_export_computer">Aufrufe dieses Computers als JSON exportieren</string>
+    <string name="activity_export_all">Als JSON exportieren</string>
+    <string name="activity_export_chooser">Aktivität exportieren</string>
+    <string name="activity_clear_description">Aktivität löschen</string>
+    <string name="activity_cleared">Aktivität gelöscht</string>
+    <string name="activity_nothing_to_export">Noch nichts zu exportieren</string>
+
+    <!-- Activity: clear dialog -->
+    <string name="activity_clear_title">Aktivität löschen?</string>
+    <string name="activity_clear_text">Damit wird der Verlauf aller Aufrufe auf diesem Handy gelöscht. Das lässt sich nicht rückgängig machen.</string>
+    <string name="activity_clear">Löschen</string>
+
+    <!-- Activity: search and filters -->
+    <string name="activity_search_placeholder">Tool, Argument oder Fehler</string>
+    <string name="activity_filter_all">Alle</string>
+    <string name="activity_filter_failed">Fehlgeschlagen</string>
+    <string name="activity_filter_not_run">Nicht ausgeführt</string>
+    <string name="activity_any_computer">Alle Computer</string>
+    <string name="activity_any_tool">Alle Tools</string>
+    <string name="activity_clear_filters">Filter zurücksetzen</string>
+
+    <!-- Activity: feed -->
+    <string name="activity_read_error">Das Aktivitätsprotokoll konnte nicht gelesen werden.</string>
+    <string name="activity_error_hint">%1$s Versuch es mit anderen Filtern oder einer kürzeren Suche.</string>
+    <string name="activity_no_match">Keine Aufrufe passen zu diesen Filtern.</string>
+    <string name="activity_no_calls_computer">Noch keine Aufrufe von diesem Computer.</string>
+    <string name="activity_capped_computer">Nur die neuesten %1$d passenden Aufrufe werden geprüft. Grenze die Filter ein, um ältere zu finden, oder exportiere das Protokoll dieses Computers.</string>
+    <string name="activity_capped_all">Nur die neuesten %1$d passenden Aufrufe werden geprüft. Grenze die Filter ein, um ältere zu finden, oder exportiere das ganze Protokoll.</string>
+    <string name="activity_today">Heute</string>
+    <string name="activity_yesterday">Gestern</string>
+    <string name="activity_you_declined">Von dir abgelehnt</string>
+    <string name="activity_empty_title">Noch nichts da</string>
+    <string name="activity_empty_text">Jedes Tool, das ein Client aufruft, erscheint hier, mit dem, was er angefragt hat, und wie es ausging. Wird 7 Tage aufbewahrt.</string>
+
+    <!-- Activity: how a call ended -->
+    <string name="activity_outcome_succeeded">Erfolgreich</string>
+    <string name="activity_outcome_failed">Fehlgeschlagen</string>
+    <string name="activity_outcome_declined">Abgelehnt</string>
+    <string name="activity_outcome_not_run">Nicht ausgeführt</string>
+
+    <!-- Activity: client names for the shared token and calls without one -->
+    <string name="activity_client_shared_token">Gemeinsames Token</string>
+    <string name="activity_client_unauthenticated">Nicht authentifizierter Client</string>
+
+    <!-- Activity: call details -->
+    <string name="activity_declined_on_phone">Auf dem Handy abgelehnt</string>
+    <string name="activity_detail_when">Wann</string>
+    <string name="activity_detail_client">Client</string>
+    <string name="activity_detail_took">Dauer</string>
+    <string name="activity_this_phone">Dieses Handy</string>
+    <string name="activity_detail_error">Fehler</string>
+    <string name="activity_detail_reason">Grund</string>
+    <string name="activity_detail_arguments">Argumente</string>
+    <string name="activity_copy_error">Fehler kopieren</string>
+    <string name="activity_copy_reason">Grund kopieren</string>
+    <string name="activity_copy_arguments">Argumente kopieren</string>
+    <string name="activity_no_arguments">Keine</string>
+</resources>

@@ -1,16 +1,23 @@
 package io.droidmcp.app.feature.activity
 
+import androidx.annotation.StringRes
+import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.audit.AuditQuery
 import io.droidmcp.core.ToolCallAudit
+import io.droidmcp.core.protocol.McpProtocolImpl
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import io.droidmcp.app.core.time.startOfDay
 
 /** Status chips. Calls that didn't run because of the approval prompt aren't failures. */
-enum class ActivityFilter(val label: String) {
-    All("All"),
-    Failed("Failed"),
-    NotRun("Didn't run"),
+enum class ActivityFilter(@StringRes val labelRes: Int) {
+    All(R.string.activity_filter_all),
+    Failed(R.string.activity_filter_failed),
+    NotRun(R.string.activity_filter_not_run),
+    ;
+
+    val label: String get() = Strings.get(labelRes)
 }
 
 /** How a call ended, as the log shows it. */
@@ -23,13 +30,17 @@ enum class CallOutcome {
     /** The person tapped Deny on the phone. */
     Declined,
 
-    /** Stopped at the approval step without a Deny: nobody answered, or the phone couldn't ask. */
+    /**
+     * Stopped before running without a Deny: nobody answered, the phone couldn't ask, or the
+     * computer isn't allowed that tool.
+     */
     NotAnswered,
 }
 
 /** Classifies a logged call from its success flag and error envelope. */
 fun callOutcome(success: Boolean, error: String?): CallOutcome = when {
     success -> CallOutcome.Succeeded
+    error != null && error.startsWith(McpProtocolImpl.TOOL_NOT_ALLOWED) -> CallOutcome.NotAnswered
     error == null || !error.startsWith(DECLINED_CODE) -> CallOutcome.Failed
     error.startsWith(USER_DECLINED) -> CallOutcome.Declined
     else -> CallOutcome.NotAnswered

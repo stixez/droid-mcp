@@ -69,14 +69,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.droidmcp.app.R
 import io.droidmcp.app.ui.components.CodeBlock
 import io.droidmcp.app.ui.copyText
 import io.droidmcp.app.ui.components.ScreenScaffold
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.app.ui.theme.AppTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -89,7 +92,7 @@ import java.util.Date
  * @param onBack Shows a back arrow when the screen sits on top of another one.
  */
 @Composable
-fun ActivityRoute(viewModel: ActivityViewModel, title: String = "Activity", onBack: (() -> Unit)? = null) {
+fun ActivityRoute(viewModel: ActivityViewModel, title: String = stringResource(R.string.activity_title), onBack: (() -> Unit)? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -110,7 +113,7 @@ fun ActivityRoute(viewModel: ActivityViewModel, title: String = "Activity", onBa
         navigationIcon = {
             if (onBack != null) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back))
                 }
             }
         },
@@ -122,19 +125,23 @@ fun ActivityRoute(viewModel: ActivityViewModel, title: String = "Activity", onBa
             ) {
                 Icon(
                     if (state.searchOpen) Icons.Outlined.SearchOff else Icons.Outlined.Search,
-                    contentDescription = if (state.searchOpen) "Close search" else "Search activity",
+                    contentDescription = stringResource(
+                        if (state.searchOpen) R.string.activity_search_close else R.string.activity_search_open,
+                    ),
                 )
             }
             IconButton(onClick = { viewModel.onIntent(ActivityIntent.Export) }, enabled = hasCalls) {
                 Icon(
                     Icons.Outlined.IosShare,
-                    contentDescription = if (state.clientLocked) "Export this computer's calls as JSON" else "Export as JSON",
+                    contentDescription = stringResource(
+                        if (state.clientLocked) R.string.activity_export_computer else R.string.activity_export_all,
+                    ),
                 )
             }
             // Clearing deletes every computer's calls, so only offer it on the full log, not one computer's view.
             if (!state.clientLocked) {
                 IconButton(onClick = { viewModel.onIntent(ActivityIntent.AskClear) }, enabled = hasCalls) {
-                    Icon(Icons.Outlined.DeleteSweep, contentDescription = "Clear activity")
+                    Icon(Icons.Outlined.DeleteSweep, contentDescription = stringResource(R.string.activity_clear_description))
                 }
             }
         },
@@ -148,13 +155,13 @@ fun ActivityRoute(viewModel: ActivityViewModel, title: String = "Activity", onBa
     if (state.confirmClear) {
         AlertDialog(
             onDismissRequest = { viewModel.onIntent(ActivityIntent.CancelClear) },
-            title = { Text("Clear activity?") },
-            text = { Text("This deletes the record of every call on this phone. It can't be undone.") },
+            title = { Text(stringResource(R.string.activity_clear_title)) },
+            text = { Text(stringResource(R.string.activity_clear_text)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.onIntent(ActivityIntent.ConfirmClear) }) { Text("Clear") }
+                TextButton(onClick = { viewModel.onIntent(ActivityIntent.ConfirmClear) }) { Text(stringResource(R.string.activity_clear)) }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.onIntent(ActivityIntent.CancelClear) }) { Text("Cancel") }
+                TextButton(onClick = { viewModel.onIntent(ActivityIntent.CancelClear) }) { Text(stringResource(R.string.common_cancel)) }
             },
         )
     }
@@ -179,7 +186,7 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
             OutlinedTextField(
                 value = state.search,
                 onValueChange = { onIntent(ActivityIntent.SetSearch(it)) },
-                placeholder = { Text("Tool, argument or error") },
+                placeholder = { Text(stringResource(R.string.activity_search_placeholder)) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier
@@ -201,22 +208,24 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
                         FilterChip(
                             selected = state.filter == filter,
                             onClick = { onIntent(ActivityIntent.SetFilter(filter)) },
-                            label = { Text(filter.label) },
+                            label = { Text(stringResource(filter.labelRes)) },
                         )
                     }
                     if (!state.clientLocked && (state.clients.size > 1 || state.client != null)) {
+                        val anyComputer = stringResource(R.string.activity_any_computer)
                         MenuChip(
-                            label = state.client?.let { clientName(it) } ?: "Any computer",
+                            label = state.client?.let { clientName(it) } ?: anyComputer,
                             selected = state.client != null,
-                            options = listOf(null to "Any computer") + state.clients.map { it to (clientName(it) ?: it) },
+                            options = listOf(null to anyComputer) + state.clients.map { it to (clientName(it) ?: it) },
                             onSelect = { onIntent(ActivityIntent.SetClient(it)) },
                         )
                     }
                     if (state.tools.size > 1 || state.tool != null) {
+                        val anyTool = stringResource(R.string.activity_any_tool)
                         MenuChip(
-                            label = state.tool ?: "Any tool",
+                            label = state.tool ?: anyTool,
                             selected = state.tool != null,
-                            options = listOf(null to "Any tool") + state.tools.map { it to it },
+                            options = listOf(null to anyTool) + state.tools.map { it to it },
                             onSelect = { onIntent(ActivityIntent.SetTool(it)) },
                         )
                     }
@@ -229,7 +238,7 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
                         Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            state.error + " Try other filters or a shorter search.",
+                            stringResource(R.string.activity_error_hint, state.error),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.error,
                         )
@@ -257,13 +266,13 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
                 item(key = "no-match") {
                     Column(Modifier.padding(20.dp)) {
                         Text(
-                            if (state.filtered) "No calls match these filters." else "No calls from this computer yet.",
+                            stringResource(if (state.filtered) R.string.activity_no_match else R.string.activity_no_calls_computer),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (state.filtered) {
                             TextButton(onClick = { onIntent(ActivityIntent.ClearFilters) }, contentPadding = PaddingValues(0.dp)) {
-                                Text("Clear filters")
+                                Text(stringResource(R.string.activity_clear_filters))
                             }
                         }
                     }
@@ -274,8 +283,10 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
             if (state.capped) {
                 item(key = "capped") {
                     Text(
-                        "Only the newest ${state.feedLimit} matching calls are checked. Narrow the filters to find older ones, " +
-                            if (state.clientLocked) "or export this computer's log." else "or export the full log.",
+                        stringResource(
+                            if (state.clientLocked) R.string.activity_capped_computer else R.string.activity_capped_all,
+                            state.feedLimit,
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp),
@@ -346,10 +357,13 @@ private fun ActivityRow(item: ActivityItem, onClick: () -> Unit) {
             Text(item.toolName, style = AppTheme.code.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 when (outcome) {
-                    CallOutcome.Declined -> "You declined this"
+                    CallOutcome.Declined -> stringResource(R.string.activity_you_declined)
                     CallOutcome.NotAnswered -> item.reason ?: outcome.label
                     CallOutcome.Failed -> item.error ?: outcome.label
-                    CallOutcome.Succeeded -> listOfNotNull(clientName(item.client), "${item.durationMs} ms").joinToString(" · ")
+                    CallOutcome.Succeeded -> listOfNotNull(
+                        clientName(item.client),
+                        stringResource(R.string.activity_duration_ms, item.durationMs),
+                    ).joinToString(" · ")
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = outcome.color(),
@@ -383,31 +397,43 @@ private fun DetailSheet(item: ActivityItem, onDismiss: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(
                 when (item.outcome) {
-                    CallOutcome.Declined -> "Declined on the phone"
+                    CallOutcome.Declined -> stringResource(R.string.activity_declined_on_phone)
                     else -> item.outcome.label
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = if (item.outcome == CallOutcome.Succeeded) MaterialTheme.colorScheme.primary else item.outcome.color(),
             )
             Spacer(Modifier.height(16.dp))
-            DetailLine("When", DateUtils.formatDateTime(context, item.timestamp, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME))
-            DetailLine("Client", clientName(item.client) ?: "This phone")
-            DetailLine("Took", "${item.durationMs} ms")
+            DetailLine(
+                stringResource(R.string.activity_detail_when),
+                DateUtils.formatDateTime(context, item.timestamp, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME),
+            )
+            DetailLine(stringResource(R.string.activity_detail_client), clientName(item.client) ?: stringResource(R.string.activity_this_phone))
+            DetailLine(stringResource(R.string.activity_detail_took), stringResource(R.string.activity_duration_ms, item.durationMs))
             if (item.error != null) {
                 Spacer(Modifier.height(16.dp))
-                SheetLabel(if (item.outcome == CallOutcome.Failed) "Error" else "Reason", copyText = item.error)
+                val failed = item.outcome == CallOutcome.Failed
+                SheetLabel(
+                    stringResource(if (failed) R.string.activity_detail_error else R.string.activity_detail_reason),
+                    copyDescription = stringResource(if (failed) R.string.activity_copy_error else R.string.activity_copy_reason),
+                    copyText = item.error,
+                )
                 Text(item.error, style = AppTheme.code.medium, color = MaterialTheme.colorScheme.error)
             }
             Spacer(Modifier.height(16.dp))
-            SheetLabel("Arguments", copyText = item.arguments)
-            CodeBlock(item.arguments ?: "None", wrap = true)
+            SheetLabel(
+                stringResource(R.string.activity_detail_arguments),
+                copyDescription = stringResource(R.string.activity_copy_arguments),
+                copyText = item.arguments,
+            )
+            CodeBlock(item.arguments ?: stringResource(R.string.activity_no_arguments), wrap = true)
         }
     }
 }
 
 /** Section label in the detail sheet, with a copy button when there's something to copy. */
 @Composable
-private fun SheetLabel(label: String, copyText: String?) {
+private fun SheetLabel(label: String, copyDescription: String, copyText: String?) {
     val context = LocalContext.current
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -418,7 +444,7 @@ private fun SheetLabel(label: String, copyText: String?) {
         )
         if (copyText != null) {
             IconButton(onClick = { context.copyText(label, copyText, sensitive = false) }) {
-                Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy ${label.lowercase()}", modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.ContentCopy, contentDescription = copyDescription, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -436,8 +462,8 @@ private fun DetailLine(label: String, value: String) {
 private fun EmptyActivity(modifier: Modifier = Modifier) {
     MessageState(
         Icons.Outlined.History,
-        "Nothing yet",
-        "Every tool a client calls shows up here, with what it asked for and how it went. Kept for 7 days.",
+        stringResource(R.string.activity_empty_title),
+        stringResource(R.string.activity_empty_text),
         modifier,
     )
 }
@@ -473,12 +499,14 @@ private fun MessageState(icon: ImageVector, title: String, text: String, modifie
 }
 
 private val CallOutcome.label: String
-    get() = when (this) {
-        CallOutcome.Succeeded -> "Succeeded"
-        CallOutcome.Failed -> "Failed"
-        CallOutcome.Declined -> "Declined"
-        CallOutcome.NotAnswered -> "Didn't run"
-    }
+    @Composable get() = stringResource(
+        when (this) {
+            CallOutcome.Succeeded -> R.string.activity_outcome_succeeded
+            CallOutcome.Failed -> R.string.activity_outcome_failed
+            CallOutcome.Declined -> R.string.activity_outcome_declined
+            CallOutcome.NotAnswered -> R.string.activity_outcome_not_run
+        },
+    )
 
 @Composable
 private fun CallOutcome.color(): Color = when (this) {
@@ -489,8 +517,8 @@ private fun CallOutcome.color(): Color = when (this) {
 
 internal fun clientName(label: String?): String? = when (label) {
     null -> null
-    "primary" -> "Shared token"
-    "anonymous" -> "Unauthenticated client"
+    "primary" -> Strings.get(R.string.activity_client_shared_token)
+    "anonymous" -> Strings.get(R.string.activity_client_unauthenticated)
     else -> label
 }
 
@@ -498,8 +526,8 @@ internal fun clientName(label: String?): String? = when (label) {
 private fun dayLabel(dayStart: Long): String {
     val context = LocalContext.current
     return when {
-        DateUtils.isToday(dayStart) -> "Today"
-        DateUtils.isToday(Calendar.getInstance().apply { timeInMillis = dayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis) -> "Yesterday"
+        DateUtils.isToday(dayStart) -> stringResource(R.string.activity_today)
+        DateUtils.isToday(Calendar.getInstance().apply { timeInMillis = dayStart; add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis) -> stringResource(R.string.activity_yesterday)
         else -> DateUtils.formatDateTime(context, dayStart, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_WEEKDAY)
     }
 }
@@ -520,7 +548,7 @@ private suspend fun Context.shareJson(json: String) {
         .setType("application/json")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    startActivity(Intent.createChooser(send, "Export activity"))
+    startActivity(Intent.createChooser(send, getString(R.string.activity_export_chooser)))
 }
 
 private const val EXPORT_DIR = "exports"

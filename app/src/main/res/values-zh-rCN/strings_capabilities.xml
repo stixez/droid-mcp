@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sections -->
+    <string name="cap_section_essentials_title">基本权限</string>
+    <string name="cap_section_essentials_subtitle">应用正常运行所需</string>
+    <string name="cap_section_personal_data_title">你的数据</string>
+    <string name="cap_section_personal_data_subtitle">只授予你希望客户端看到的内容</string>
+    <string name="cap_section_phone_control_title">手机控制</string>
+    <string name="cap_section_phone_control_subtitle">在系统设置中授予</string>
+    <string name="cap_section_advanced_title">高级</string>
+    <string name="cap_section_advanced_subtitle">适合高级用户</string>
+
+    <!-- Essentials -->
+    <string name="cap_notifications_title">通知</string>
+    <string name="cap_notifications_description">显示服务器何时开启，并在客户端发送、删除或更改内容前先询问你。</string>
+    <string name="cap_screen_control_title">屏幕控制</string>
+    <string name="cap_screen_control_description">让客户端读取屏幕内容，并替你点按、输入和滚动。</string>
+    <string name="cap_background_title">在后台保持运行</string>
+    <string name="cap_background_description">防止省电功能在屏幕关闭时关掉服务器。有些手机经常这样做。</string>
+
+    <!-- Your data -->
+    <string name="cap_calendar_title">日历</string>
+    <string name="cap_calendar_description">读取你的日程，并添加、移动或删除日程。</string>
+    <string name="cap_contacts_title">联系人</string>
+    <string name="cap_contacts_description">查找联系人，并添加或编辑联系人。</string>
+    <string name="cap_sms_title">短信</string>
+    <string name="cap_sms_description">读取和搜索短信，并发送新短信。</string>
+    <string name="cap_call_log_title">通话记录</string>
+    <string name="cap_call_log_description">查看最近通话和未接来电。</string>
+    <string name="cap_photos_title">照片和视频</string>
+    <string name="cap_photos_description">查找照片和视频并读取其详细信息。</string>
+    <string name="cap_files_title">文件和下载内容</string>
+    <string name="cap_files_description">浏览和读取共享存储中的文档和下载内容。</string>
+    <string name="cap_location_title">位置信息</string>
+    <string name="cap_location_description">告诉客户端手机在哪里。</string>
+    <string name="cap_wifi_title">Wi-Fi 详情</string>
+    <string name="cap_wifi_description">读取 Wi-Fi 名称和已保存的网络。为此 Android 会要求精确位置权限。</string>
+    <string name="cap_camera_title">相机</string>
+    <string name="cap_camera_description">按需拍摄照片和短视频。</string>
+    <string name="cap_phone_title">电话和 SIM 卡</string>
+    <string name="cap_phone_description">读取电话号码、SIM 卡和运营商信息。</string>
+    <string name="cap_activity_title">身体活动</string>
+    <string name="cap_activity_description">读取步数，以及你是在走路还是静止。</string>
+    <string name="cap_bluetooth_title">附近的设备</string>
+    <string name="cap_bluetooth_description">列出已配对的蓝牙设备。</string>
+
+    <!-- Phone control -->
+    <string name="cap_notification_access_title">通知使用权</string>
+    <string name="cap_notification_access_description">读取所有应用的通知、回复通知并控制音乐。</string>
+    <string name="cap_open_apps_title">打开应用</string>
+    <string name="cap_open_apps_description">显示在其他应用上层，这样 droid-mcp 在后台时客户端也能打开应用。</string>
+    <string name="cap_usage_access_title">使用情况访问权限</string>
+    <string name="cap_usage_access_description">各应用的屏幕使用时间和移动数据用量。</string>
+    <string name="cap_dnd_title">勿扰模式</string>
+    <string name="cap_dnd_description">开启和关闭勿扰模式。</string>
+    <string name="cap_modify_settings_title">修改系统设置</string>
+    <string name="cap_modify_settings_description">更改亮度和铃声。</string>
+    <string name="cap_screen_capture_title">屏幕截图</string>
+    <string name="cap_screen_capture_description">将屏幕截取为图片。应用每次重启后 Android 都会再次询问。</string>
+
+    <!-- Advanced -->
+    <string name="cap_keyboard_title">droid-mcp 键盘</string>
+    <string name="cap_keyboard_description">在任意文本框中输入。先开启它，在客户端需要输入时再把它选为你的键盘。</string>
+    <string name="cap_shizuku_description">安装应用、授予权限并运行许可名单中的 shell 命令，无需 root。</string>
+    <string name="cap_root_title">Root</string>
+    <string name="cap_root_description">与 Shizuku 相同的 shell 工具，通过 Magisk 或 KernelSU 运行。</string>
+
+    <!-- Offered only from the paused-server card on Home, never in Setup -->
+    <string name="cap_background_location_title">始终允许位置信息</string>
+    <string name="cap_background_location_description">让受信任的 Wi-Fi 在应用关闭时也能检查网络名称。</string>
+</resources>

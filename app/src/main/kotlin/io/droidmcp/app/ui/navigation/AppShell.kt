@@ -1,5 +1,6 @@
 package io.droidmcp.app.ui.navigation
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -45,10 +47,13 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.droidmcp.app.AppGraph
 import io.droidmcp.app.BuildConfig
+import io.droidmcp.app.R
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.feature.activity.ActivityLog
 import io.droidmcp.app.feature.computers.ComputersRoute
 import io.droidmcp.app.feature.computers.ComputersViewModel
+import io.droidmcp.app.feature.computers.ToolChoice
+import io.droidmcp.app.feature.computers.ToolChoiceGroup
 import io.droidmcp.app.feature.activity.ActivityRoute
 import io.droidmcp.app.feature.activity.ActivityViewModel
 import io.droidmcp.app.feature.home.HomeRoute
@@ -60,6 +65,8 @@ import io.droidmcp.app.feature.setup.SetupRoute
 import io.droidmcp.app.feature.setup.SetupViewModel
 import io.droidmcp.app.feature.tools.ToolsRoute
 import io.droidmcp.app.feature.tools.ToolsViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import io.droidmcp.audit.AuditQuery
 import io.droidmcp.audit.RoomAuditSink
 import io.droidmcp.core.ToolCallAudit
@@ -92,12 +99,12 @@ data class ComputerActivityKey(val name: String) : NavKey
 /** Rows Home reads to count today's calls; the card shows "500+" beyond it. */
 private const val RECENT_CALLS = 500
 
-private data class Tab(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+private data class Tab(val key: NavKey, @StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val tabs = listOf(
-    Tab(HomeKey, "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab(ToolsKey, "Tools", Icons.Outlined.Build, Icons.Filled.Build),
-    Tab(ActivityKey, "Activity", Icons.Outlined.History, Icons.Filled.History),
+    Tab(HomeKey, R.string.shell_tab_home, Icons.Outlined.Home, Icons.Filled.Home),
+    Tab(ToolsKey, R.string.shell_tab_tools, Icons.Outlined.Build, Icons.Filled.Build),
+    Tab(ActivityKey, R.string.shell_tab_activity, Icons.Outlined.History, Icons.Filled.History),
 )
 
 /** Bottom navigation + the screen stack. Home is always the root, so Back from a tab goes Home. */
@@ -123,7 +130,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                             selected = selected,
                             onClick = { backStack.selectTab(tab.key) },
                             icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.label)) },
                         )
                     }
                 }
@@ -140,7 +147,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                             selected = selected,
                             onClick = { backStack.selectTab(tab.key) },
                             icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.label)) },
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -174,6 +181,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     currentVersion = BuildConfig.VERSION_NAME,
                                     releasesUrl = UpdateChecker.RELEASES_URL,
                                     essentials = EssentialCapabilityIds,
+                                    localName = graph.localName.state,
                                 )
                             },
                             onOpenSettings = { backStack.add(SettingsKey) },
@@ -207,6 +215,9 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     approvals = graph.approvals,
                                     network = graph.networkUpdates,
                                     checkForUpdate = graph.updates::checkNow,
+                                    localName = graph.localName.state,
+                                    backups = graph.backups,
+                                    documents = graph.documents,
                                 )
                             },
                             onBack = { backStack.removeLastOrNull() },
@@ -223,6 +234,14 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     network = graph.networkUpdates,
                                     lastUsed = graph.audit.observeLastUsed(),
                                     status = graph.server.status,
+                                    localName = graph.localName.state,
+                                    toolChoices = {
+                                        withContext(Dispatchers.Default) {
+                                            graph.catalog.resolve(graph.settings.snapshot(), graph.permissions.granted.value)
+                                                .filter { it.available && it.tools.isNotEmpty() }
+                                                .map { r -> ToolChoiceGroup(r.group.id, r.group.title, r.tools.map { ToolChoice(it.name, it.annotations.readOnlyHint) }) }
+                                        }
+                                    },
                                 )
                             },
                             onBack = { backStack.removeLastOrNull() },

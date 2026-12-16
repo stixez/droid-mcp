@@ -83,6 +83,49 @@ class SelfSignedCertTest {
     }
 
     @Test
+    fun `names the requested hosts as subject alternative names`(@TempDir dir: Path) {
+        val config = SelfSignedCert.loadOrCreate(
+            File(dir.toFile(), "tls.p12"),
+            dnsNames = listOf("localhost", "phone.local"),
+            ipAddresses = listOf("127.0.0.1"),
+        )
+        val cert = config.keyStore.getCertificate(config.keyAlias) as X509Certificate
+        val names = cert.subjectAlternativeNames.map { it[0] to it[1] }
+        assertThat(names).containsExactly(2 to "localhost", 2 to "phone.local", 7 to "127.0.0.1")
+    }
+
+    @Test
+    fun `keeps a certificate that already names every host, even when asked for fewer`(@TempDir dir: Path) {
+        val file = File(dir.toFile(), "tls.p12")
+        val first = SelfSignedCert.loadOrCreate(file, dnsNames = listOf("localhost", "phone.local"))
+        assertThat(SelfSignedCert.loadOrCreate(file, dnsNames = listOf("PHONE.local")).certFingerprintSha256)
+            .isEqualTo(first.certFingerprintSha256)
+        assertThat(SelfSignedCert.loadOrCreate(file).certFingerprintSha256).isEqualTo(first.certFingerprintSha256)
+    }
+
+    @Test
+    fun `regenerates when a requested host is missing`(@TempDir dir: Path) {
+        val file = File(dir.toFile(), "tls.p12")
+        val old = SelfSignedCert.loadOrCreate(file)
+        val renamed = SelfSignedCert.loadOrCreate(file, dnsNames = listOf("phone.local"), ipAddresses = listOf("127.0.0.1"))
+        assertThat(renamed.certFingerprintSha256).isNotEqualTo(old.certFingerprintSha256)
+        // And it sticks.
+        assertThat(SelfSignedCert.loadOrCreate(file, dnsNames = listOf("phone.local"), ipAddresses = listOf("127.0.0.1")).certFingerprintSha256)
+            .isEqualTo(renamed.certFingerprintSha256)
+    }
+
+    @Test
+    fun `PEM export round-trips to the same certificate`(@TempDir dir: Path) {
+        val config = SelfSignedCert.loadOrCreate(File(dir.toFile(), "tls.p12"))
+        val pem = config.certificatePem
+        assertThat(pem).startsWith("-----BEGIN CERTIFICATE-----\n")
+        assertThat(pem).endsWith("-----END CERTIFICATE-----\n")
+        val parsed = java.security.cert.CertificateFactory.getInstance("X.509")
+            .generateCertificate(pem.byteInputStream()) as X509Certificate
+        assertThat(parsed).isEqualTo(config.keyStore.getCertificate(config.keyAlias))
+    }
+
+    @Test
     fun `Android's ambiguous mac error counts as corruption, not a wrong password`() {
         assertThat(SelfSignedCert.isDefinitelyWrongPassword(IOException("mac invalid - wrong password or corrupted file"))).isFalse()
         assertThat(SelfSignedCert.isDefinitelyWrongPassword(IOException("x", UnrecoverableKeyException("bad")))).isTrue()

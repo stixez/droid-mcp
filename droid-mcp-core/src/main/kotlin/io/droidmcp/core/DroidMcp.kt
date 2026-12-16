@@ -102,6 +102,13 @@ class DroidMcp private constructor(
     fun disabledTools(): Set<String> = registry.disabledTools()
 
     /**
+     * Call after the [ClientToolPolicy] given to [Builder.restrictClientTools] starts answering
+     * differently, so connected clients get `notifications/tools/list_changed` (and the resource
+     * and prompt lists that depend on tools) and list again. The policy itself applies at once.
+     */
+    fun clientAccessChanged() = registry.notifyVisibilityChanged()
+
+    /**
      * Rotate the primary bearer token, invalidating the old one (paired clients
      * keep theirs). Returns the new token, or `null` if the HTTP server is
      * disabled or running without auth. Re-issue the pairing QR after calling.
@@ -156,6 +163,7 @@ class DroidMcp private constructor(
         private var toolTimeoutMs: Long = ToolRegistry.DEFAULT_TOOL_TIMEOUT_MS
         private var confirmer: ToolCallConfirmer? = null
         private var requiresConfirmation: (McpTool) -> Boolean = ToolRegistry.CONFIRM_BY_DEFAULT
+        private var clientPolicy: ClientToolPolicy? = null
 
         /** Add a single tool to the registry. */
         fun addTool(tool: McpTool) = apply { tools.add(tool) }
@@ -205,6 +213,14 @@ class DroidMcp private constructor(
             this.requiresConfirmation = requiresConfirmation
             this.confirmer = confirmer
         }
+
+        /**
+         * Limit which tools each HTTP client may see and call, by the label of the token it
+         * presented (see [pairClient]). Applies on top of [setDisabledTools] and read-only mode;
+         * in-process calls are never restricted. When the policy's answers change, call
+         * [DroidMcp.clientAccessChanged]. No effect unless the HTTP server is enabled.
+         */
+        fun restrictClientTools(policy: ClientToolPolicy) = apply { this.clientPolicy = policy }
 
         /**
          * Cap every tool call (both transports) at [millis]; an overrunning tool is cancelled
@@ -289,6 +305,7 @@ class DroidMcp private constructor(
                     resources = resources,
                     prompts = prompts,
                     host = httpHost,
+                    clientPolicy = clientPolicy,
                 )
             }
             return DroidMcp(registry, resources, prompts, http, inProcess)

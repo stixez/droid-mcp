@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home: banners -->
+    <string name="home_paused_while_closed">Paused while the app was closed, because Android hid the Wi-Fi name. Allow location “All the time” to let it check by itself. Only the network name is read.</string>
+    <string name="home_essentials_hint">Allow %1$s to get the most out of droid-mcp.</string>
+    <!-- Joins the missing permission names in the hint above: "notifications and screen control". -->
+    <string name="home_essentials_and">" and "</string>
+    <!-- Whether the permission names in the hint above are lowercased mid-sentence (not for German nouns). -->
+    <bool name="home_essentials_lowercase">true</bool>
+    <string name="home_update_available">droid-mcp %1$s is available.</string>
+    <string name="home_update_download">Download</string>
+    <string name="home_update_later">Later</string>
+
+    <!-- Home: status card -->
+    <string name="home_status_on">On</string>
+    <string name="home_status_starting">Starting</string>
+    <string name="home_status_paused">Paused</string>
+    <string name="home_status_error">Error</string>
+    <string name="home_status_off">Off</string>
+    <string name="home_title_running">Ready for your AI</string>
+    <string name="home_title_starting">Starting the server</string>
+    <string name="home_title_serve_here">Serve on this Wi-Fi?</string>
+    <string name="home_title_waiting_trusted">Waiting for a trusted Wi-Fi</string>
+    <string name="home_title_failed">The server couldn\'t start</string>
+    <string name="home_title_stopped">Server is off</string>
+    <string name="home_no_network">no network</string>
+    <!-- %1$s is the address and port, for example 192.168.1.5:8080. -->
+    <plurals name="home_address_tools">
+        <item quantity="one">%1$s · %2$d tool</item>
+        <item quantity="other">%1$s · %2$d tools</item>
+    </plurals>
+    <!-- %1$s is why the server paused, for example "Not on Wi-Fi". -->
+    <string name="home_paused_serve_here">%1$s. Without HTTPS, anyone on this Wi-Fi could read your token. Serve here only if you trust everyone on it, or turn on HTTPS or USB only in Settings.</string>
+    <string name="home_paused_waiting">%1$s. It starts again by itself on a trusted network.</string>
+    <string name="home_starting_hint">This takes a moment, longer the first time HTTPS is on.</string>
+    <string name="home_stopped_hint">Turn it on, then connect from your computer. It keeps running when you leave the app.</string>
+    <string name="home_serve_on_network">Serve on this network</string>
+    <string name="home_stop_server">Stop server</string>
+    <string name="home_starting_cancel">Starting · Cancel</string>
+    <string name="home_start_server">Start server</string>
+    <string name="home_waiting_first_call">Waiting for the first call from your computer</string>
+    <!-- %1$s is a relative time, for example "2 min ago". -->
+    <string name="home_connected_last_call">Connected · last call %1$s</string>
+
+    <!-- Home: connect card -->
+    <string name="home_connect_title">Connect a client</string>
+    <string name="home_paused_until_serve_here">The server is paused until you choose to serve on this Wi-Fi.</string>
+    <string name="home_paused_until_trusted">The server is paused until the phone is on a trusted Wi-Fi.</string>
+    <string name="home_start_first">Start the server first. The command works once it\'s on.</string>
+    <string name="home_instruction_claude_code">Run this in a terminal on your computer. Claude Code can then use the phone in any session.</string>
+    <string name="home_instruction_codex">Add this to ~/.codex/config.toml on your computer.</string>
+    <string name="home_instruction_json">Paste this into your client\'s MCP config, for example ~/.cursor/mcp.json for Cursor.</string>
+    <string name="home_copy_command">Copy command</string>
+    <string name="home_copy_config">Copy config</string>
+    <string name="home_hide_token">Hide token</string>
+    <string name="home_show_token">Show token</string>
+    <string name="home_no_wifi">Connect the phone to the same Wi-Fi as your computer, or switch to USB.</string>
+    <string name="home_off_wifi">The phone isn\'t on Wi-Fi, so your computer probably can\'t reach this address. Join the same Wi-Fi or use USB.</string>
+    <string name="home_usb_first_run">First run on your computer:</string>
+    <string name="home_copy_adb_command">Copy adb command</string>
+    <string name="home_own_tokens">Give each computer its own token</string>
+    <string name="home_address">Address</string>
+    <string name="home_token">Token</string>
+    <!-- Content description of a copy button; %1$s is "Address" or "Token". -->
+    <string name="home_copy_detail">Copy %1$s</string>
+    <string name="home_using_ip">Using the IP address, which changes when the router gives the phone a new one.</string>
+    <!-- %1$s is the phone's name, for example pixel-8.local. -->
+    <string name="home_using_name">Using %1$s, which keeps working when the phone\'s address changes.</string>
+    <string name="home_use_name">Use %1$s</string>
+    <string name="home_use_ip">Use the IP address instead</string>
+
+    <!-- Home: HTTPS certificate -->
+    <string name="home_certificate_mismatch">The certificate names the phone\'s .local name and localhost, not its IP address, so Claude Code and most clients will refuse this address. Turn on the phone\'s name in Settings, or use USB.</string>
+    <string name="home_certificate_pending">The certificate is ready once the server is on.</string>
+    <!-- %1$s is the certificate's file name. -->
+    <string name="home_certificate_claude_code">The phone\'s HTTPS certificate is its own, so tell Claude Code to trust it: save it in your home folder as %1$s, then start Claude Code like this.</string>
+    <!-- %1$s is "macOS / Linux" or "Windows". -->
+    <string name="home_copy_shell_command">Copy the %1$s command</string>
+    <string name="home_certificate_other">The phone\'s HTTPS certificate is its own. Point your client at the certificate file, or pin the fingerprint below.</string>
+    <string name="home_send_certificate">Send certificate</string>
+    <string name="home_copy_certificate">Copy it</string>
+
+    <!-- Home: what was copied, shown as "<label> copied" -->
+    <string name="home_copied_command">Command</string>
+    <string name="home_copied_config">Config</string>
+    <string name="home_copied_address">Address</string>
+    <string name="home_copied_token">Token</string>
+    <string name="home_copied_fingerprint">Fingerprint</string>
+    <string name="home_copied_adb">adb command</string>
+    <string name="home_copied_prompt">Prompt</string>
+    <string name="home_copied_certificate">Certificate</string>
+
+    <!-- Home: activity card -->
+    <string name="home_activity_title">Activity</string>
+    <string name="home_activity_empty">No calls yet. Try asking your AI \"What\'s on my calendar today?\"</string>
+    <!-- %1$s is the number of calls, with a "+" when there are more. -->
+    <plurals name="home_calls_today">
+        <item quantity="one">%1$s call today</item>
+        <item quantity="other">%1$s calls today</item>
+    </plurals>
+    <string name="home_call_failed">Failed</string>
+    <string name="home_call_did_not_run">Didn\'t run</string>
+
+    <!-- Home: example prompts the user copies into their AI chat -->
+    <string name="home_examples_title">Try asking</string>
+    <string name="home_examples_hint">Tap one to copy it, then paste it into your AI chat.</string>
+    <string name="home_example_quoted">“%1$s”</string>
+    <string name="home_example_calendar">What\'s on my calendar today?</string>
+    <string name="home_example_notifications">Which notifications did I miss this morning?</string>
+    <string name="home_example_sms">Summarise my unread texts.</string>
+    <string name="home_example_usage">Which apps did I use most this week?</string>
+    <string name="home_example_open_apps">Open the Clock app on my phone and point me to where I add an alarm.</string>
+    <string name="home_example_screen_control">Open Settings on my phone and turn on dark mode.</string>
+    <string name="home_example_contacts">What\'s Alex\'s phone number?</string>
+    <string name="home_example_photos">Find the photos I took last weekend.</string>
+    <string name="home_example_location">Where is my phone right now?</string>
+    <string name="home_example_battery">How much battery and storage does my phone have?</string>
+    <string name="home_example_timer">Set a 10 minute timer on my phone.</string>
+
+    <!-- Bottom navigation -->
+    <string name="shell_tab_home">Home</string>
+    <string name="shell_tab_tools">Tools</string>
+    <string name="shell_tab_activity">Activity</string>
+
+    <!-- Shared components -->
+    <string name="components_fingerprint_label">Certificate fingerprint (SHA-256)</string>
+    <string name="components_copy_fingerprint">Copy fingerprint</string>
+    <string name="components_applying">Applying your changes. The server restarts, so connected computers may need to reconnect.</string>
+
+    <!-- Approval dialog shown while the app is open -->
+    <!-- %1$s is who is asking: a computer's name or a client. -->
+    <string name="main_requester_asking">%1$s is asking.</string>
+    <string name="main_show_less">Show less</string>
+    <string name="main_show_all">Show all</string>
+    <string name="main_allow_one_hour">Allow 1 hour</string>
+    <string name="main_always_allow">Always allow</string>
+    <!-- %1$d is seconds left. -->
+    <string name="main_declined_in">Declined automatically in %1$d s</string>
+    <!-- %1$d is seconds left, %2$d how many more requests wait. -->
+    <plurals name="main_declined_in_more">
+        <item quantity="one">Declined automatically in %1$d s · %2$d more waiting</item>
+        <item quantity="other">Declined automatically in %1$d s · %2$d more waiting</item>
+    </plurals>
+    <string name="home_certificate_changed">The HTTPS certificate changed. Computers that trust the old one, or pinned its fingerprint, can\'t connect until you send them the new one.</string>
+    <string name="home_certificate_changed_dismiss">Got it</string>
+    <string name="home_certificate_mismatch_no_name">The certificate names localhost, not the phone\'s IP address, so Claude Code and most clients will refuse this address. Connect over USB instead.</string>
+</resources>

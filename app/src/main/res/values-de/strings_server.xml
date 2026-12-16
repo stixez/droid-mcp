@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why the server paused (Home, server notification). Every reason is server_paused_reason around a detail. -->
+    <string name="server_paused_reason">Pausiert: %1$s</string>
+    <string name="server_pause_not_on_wifi">nicht im WLAN</string>
+    <string name="server_pause_wired_not_trusted">in einem kabelgebundenen Netzwerk, nicht in einem vertrauenswürdigen WLAN</string>
+    <string name="server_pause_untrusted_wifi">„%1$s“ ist kein vertrauenswürdiges Netzwerk</string>
+    <string name="server_pause_new_unencrypted">„%1$s“ ist neu und der Datenverkehr ist nicht verschlüsselt</string>
+    <string name="server_pause_wired_new">dieses kabelgebundene Netzwerk ist neu und der Datenverkehr ist nicht verschlüsselt</string>
+    <string name="server_pause_no_wifi_permission">WLAN-Name kann nicht gelesen werden. Erlaube WLAN-Details in droid-mcp.</string>
+    <string name="server_pause_location_off">WLAN-Name kann nicht gelesen werden, solange der Standort aus ist.</string>
+    <string name="server_pause_hidden_in_background">Android verbirgt den WLAN-Namen vor Apps im Hintergrund. Öffne droid-mcp, um dieses Netzwerk zu prüfen.</string>
+
+    <!-- Why the server couldn't start (Home) -->
+    <string name="server_error_background_start">Android hat den Start des Servers im Hintergrund nicht erlaubt. Öffne die App und versuch es noch einmal.</string>
+    <string name="server_error_https_port_busy">Port %1$d (HTTPS) wird bereits von einer anderen App verwendet. Schalte HTTPS aus oder schließe diese App.</string>
+    <string name="server_error_port_busy">Port %1$d wird bereits verwendet. Wähle in den Einstellungen einen anderen Port.</string>
+    <string name="server_error_could_not_start">Der Server konnte nicht starten.</string>
+
+    <!-- Server notification -->
+    <string name="service_notification_title_on">droid-mcp ist an</string>
+    <string name="service_notification_title_paused">droid-mcp ist pausiert</string>
+    <string name="service_notification_starting">Server wird gestartet</string>
+    <string name="service_notification_usb_only">Nur über USB erreichbar, auf Port %1$d</string>
+    <string name="service_notification_listening">Erreichbar unter %1$s:%2$d</string>
+    <string name="service_notification_no_network">Läuft, aber das Handy hat kein Netzwerk</string>
+    <string name="service_notification_stop">Stoppen</string>
+    <string name="service_channel_server_name">MCP-Server</string>
+    <string name="service_channel_server_description">Dauerhafte Benachrichtigung, solange der MCP-Server läuft</string>
+
+    <!-- "Tap to resume" notification after a pause only opening the app can end -->
+    <string name="service_channel_paused_name">Server pausiert</string>
+    <string name="service_channel_paused_description">Wenn der Server pausiert, bis du die App öffnest</string>
+    <string name="service_paused_alert_title">droid-mcp pausiert</string>
+    <string name="service_paused_alert_text">Tippe, um dieses WLAN zu prüfen und fortzufahren.</string>
+    <string name="service_paused_alert_details">Android hat den WLAN-Namen verborgen, während droid-mcp im Hintergrund war. Daher kann die App nicht erkennen, ob dieses Netzwerk vertrauenswürdig ist. Tippe, um es zu prüfen; in einem vertrauenswürdigen WLAN läuft der Server von selbst weiter.</string>
+
+    <!-- Screen capture notification -->
+    <string name="service_capture_title">Screenshots sind an</string>
+    <string name="service_capture_text">Verbundene Clients können den Bildschirm aufnehmen, bis du es beendest</string>
+    <string name="service_channel_capture_name">Bildschirmaufnahme</string>
+    <string name="service_channel_capture_description">Wird angezeigt, solange die App ein Token für die Bildschirmaufnahme hat</string>
+
+    <!-- Quick Settings tile subtitle -->
+    <string name="service_tile_on">An</string>
+    <string name="service_tile_starting">Startet</string>
+    <string name="service_tile_paused">Pausiert</string>
+    <string name="service_tile_error">Fehler</string>
+    <string name="service_tile_off">Aus</string>
+
+    <!-- The phone's .local name (Settings) -->
+    <string name="localname_no_ipv4">Keine IPv4-Adresse</string>
+    <string name="localname_error_empty">Gib einen Namen ein</string>
+    <string name="localname_error_too_long">Bleib unter 64 Zeichen</string>
+    <string name="localname_error_characters">Verwende Kleinbuchstaben, Ziffern und Bindestriche</string>
+    <string name="localname_error_dash">Nicht mit einem Bindestrich beginnen oder enden</string>
+</resources>

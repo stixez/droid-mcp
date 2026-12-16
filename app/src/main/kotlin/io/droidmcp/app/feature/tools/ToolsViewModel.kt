@@ -75,7 +75,6 @@ class ToolsViewModel(
             is ToolsIntent.SetAllowFileWrites -> update { it.copy(allowFileWrites = intent.value) }
             is ToolsIntent.Grant -> emit(ToolsEffect.LaunchGrant(Capabilities.get(intent.capabilityId)))
             ToolsIntent.RefreshPermissions -> permissions.refresh()
-            ToolsIntent.Restart -> server.restart()
         }
     }
 

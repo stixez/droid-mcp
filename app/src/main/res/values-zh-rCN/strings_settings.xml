@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance -->
+    <string name="settings_appearance">外观</string>
+    <string name="settings_theme">主题</string>
+    <string name="settings_theme_hint">“跟随系统”会使用手机的深色主题设置。</string>
+    <string name="settings_theme_system">跟随系统</string>
+    <string name="settings_theme_light">浅色</string>
+    <string name="settings_theme_dark">深色</string>
+
+    <!-- Access -->
+    <string name="settings_access">访问</string>
+    <string name="settings_permissions">权限</string>
+    <string name="settings_permissions_hint">客户端可以在这台手机上使用什么</string>
+    <string name="settings_computers">电脑</string>
+    <string name="settings_computers_none">给每台电脑分配专属令牌</string>
+    <plurals name="settings_computers_count">
+        <item quantity="other">%1$d 台电脑，各有专属令牌</item>
+    </plurals>
+    <string name="settings_new_token">创建新令牌</string>
+    <string name="settings_new_token_hint">断开所有使用共享令牌的客户端</string>
+    <string name="settings_rotate_title">创建新令牌？</string>
+    <string name="settings_rotate_text">在你把新命令复制到每个已连接的客户端之前，它们都会停止工作。如果令牌已泄露，请使用此功能。</string>
+    <string name="settings_rotate_confirm">创建</string>
+    <string name="settings_rotate_done">新令牌已创建。请把新命令复制到你的客户端。</string>
+
+    <!-- Approvals -->
+    <string name="settings_approvals">确认</string>
+    <string name="settings_approvals_subtitle">无需先询问你就会运行的工具</string>
+    <string name="settings_approvals_empty">暂无内容。在确认请求上点按“始终允许”后，该工具会显示在这里。</string>
+    <string name="settings_always_allowed">始终允许</string>
+    <plurals name="settings_allowed_minutes">
+        <item quantity="other">还允许 %1$d 分钟</item>
+    </plurals>
+    <string name="settings_ask_again_for">对 %1$s 重新询问</string>
+    <string name="settings_ask_again_all">对全部 %1$d 个重新询问</string>
+
+    <!-- Server -->
+    <string name="settings_server">服务器</string>
+    <string name="settings_port">端口</string>
+    <string name="settings_port_hint">客户端通过 Wi-Fi 连接到此端口。</string>
+    <string name="settings_port_set">端口已设为 %1$d</string>
+    <string name="settings_port_enter_number">请输入数字</string>
+    <string name="settings_port_too_low">请使用 1024 或更高；更低的端口需要 root</string>
+    <string name="settings_port_too_high">最高端口为 65535</string>
+    <string name="settings_port_https">8443 已用于 HTTPS</string>
+    <string name="settings_https_hint">在 8443 端口上用手机自己的证书加密流量。每台电脑只需信任一次；主页会说明方法。</string>
+    <string name="settings_fingerprint">指纹</string>
+    <string name="settings_start_on_boot">手机开机时启动</string>
+    <string name="settings_start_on_boot_hint">重启后自动打开服务器，你无需打开应用。</string>
+
+    <!-- Network -->
+    <string name="settings_network">网络</string>
+    <string name="settings_local_name">通过名称访问手机</string>
+    <string name="settings_local_name_hint">使用 HTTPS 时，同一 Wi-Fi 下的电脑可以使用 %1$s，而不是会变化的地址。</string>
+    <string name="settings_local_name_saved">已保存</string>
+    <string name="settings_local_name_saved_tls">已保存。HTTPS 证书也会改变，请重新发送给你的电脑</string>
+    <string name="settings_local_name_active">正以 %1$s 应答</string>
+    <string name="settings_local_name_checking">正在检查 %1$s 是否可用…</string>
+    <string name="settings_local_name_in_use">此 Wi-Fi 上已有其他设备叫 %1$s。请换一个名称。</string>
+    <string name="settings_local_name_failed">无法以 %1$s 应答：%2$s</string>
+    <string name="settings_local_name_usb_only">开启“仅 USB”时不使用</string>
+    <string name="settings_local_name_off">随服务器启动，在 Wi-Fi 上</string>
+    <string name="settings_usb_only">仅 USB</string>
+    <string name="settings_usb_only_hint">只监听通过 USB 和 adb forward 连接的电脑。Wi-Fi 上的任何设备都无法访问服务器。</string>
+    <string name="settings_trusted_wifi_only">仅限受信任的 Wi-Fi</string>
+    <string name="settings_trusted_wifi_only_hint">在其他网络（如咖啡馆或酒店的 Wi-Fi）上暂停服务器，回到家后恢复。</string>
+    <string name="settings_networks_unencrypted">HTTPS 关闭时流量不加密，因此在未列在这里的 Wi-Fi 上提供服务前，服务器会先询问。</string>
+    <string name="settings_network_trusted">受信任</string>
+    <string name="settings_network_trusted_connected">受信任 · 当前已连接</string>
+    <string name="settings_network_unnamed">受信任 · 无名称（有线，或当时被隐藏）</string>
+    <string name="settings_network_stop_trusting">不再信任 %1$s</string>
+    <string name="settings_network_stop_trusting_unnamed">不再信任此网络</string>
+    <string name="settings_network_connected_untrusted">当前已连接 · 不受信任</string>
+    <string name="settings_network_trust">信任</string>
+    <string name="settings_network_name_hidden">在 droid-mcp 获得 Wi-Fi 详情访问权限且位置信息开启之前，Android 会隐藏 Wi-Fi 名称。</string>
+    <string name="settings_network_allow">允许</string>
+    <string name="settings_network_via">经由 %1$s</string>
+
+    <!-- Shell tools -->
+    <string name="settings_shell">Shell 工具</string>
+    <string name="settings_safe_shell">安全 Shell 策略</string>
+    <string name="settings_safe_shell_hint">Shizuku 和 root 工具会拒绝敏感设置和高权限的授予。除非你清楚原因，否则不要关闭。</string>
+
+    <!-- About -->
+    <string name="settings_about">关于</string>
+    <string name="settings_version">版本 %1$s · Apache 2.0</string>
+    <string name="update_check">检查更新</string>
+    <string name="update_check_hint">每天一次向 GitHub 查询是否有新版本。不会发送其他任何内容。</string>
+    <string name="update_check_now">立即检查</string>
+    <string name="update_checking">正在检查…</string>
+    <string name="update_available">版本 %1$s 已推出。请查看主页。</string>
+    <string name="update_latest">你使用的是最新版本</string>
+    <string name="settings_source_code">源代码</string>
+    <string name="settings_licences">开源许可</string>
+    <string name="settings_licences_text">droid-mcp 采用 Apache 2.0 许可。它基于 Kotlin、Jetpack Compose 和 AndroidX、Ktor 和 Netty（Apache 2.0）、BouncyCastle（MIT）、Shizuku（Apache 2.0）、libsu（Apache 2.0）、ZXing（Apache 2.0）以及 Google ML Kit（ML Kit 条款）构建。</string>
+    <string name="settings_licences_font">%1$s 使用 JetBrains Mono：</string>
+    <string name="settings_language">语言</string>
+    <string name="settings_local_name_needs_https">仅在使用 HTTPS 时启用，这样电脑可以确认确实是这台手机</string>
+</resources>

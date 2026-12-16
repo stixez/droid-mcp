@@ -20,6 +20,7 @@ By default the server listens on every interface, so anyone on the same Wi-Fi ca
 | Use another client's session | Sessions are tied to the token that created them. |
 | Sniff traffic | Optional TLS with a pinned self-signed certificate. Without it the token travels in plain text, so treat the network as trusted, or listen on loopback only. |
 | Reuse a leaked token | `rotateToken()`, or revoke one client's token (`revokeClient`). |
+| One client reaches more than it should | `restrictClientTools` limits each paired client to the tools you choose; others are hidden and refused. |
 | Reach files outside shared storage | Paths are resolved, symlinks included, and refused outside external storage. Write tools are opt-in. See [Files](TOOLS.md#files). |
 | Change things on an observe-only setup | `readOnly = true` lists and runs only read-only tools. |
 | Call a tool you didn't mean to expose | `setDisabledTools` hides it from listing and calling; its resources and prompts disappear too. |
@@ -31,6 +32,9 @@ In the droid-mcp app:
 - **USB only** (Settings) binds `127.0.0.1`.
 - **Without HTTPS**, joining a Wi-Fi or wired network the server hasn't served on pauses it until the user taps "Serve on this network" on Home. The network's name joins the trusted list, together with its fingerprint (router address, subnet, DNS domain). Android hides Wi-Fi names from background apps, for example after a reboot, so while the name is hidden a matching fingerprint counts as trusted. That's weaker than the name, since another network can use the same router address and subnet. Wired networks have no name and go by fingerprint only. Mobile data and the phone's own hotspot aren't paused.
 - **Trusted Wi-Fi only** serves on the trusted list and nowhere else, HTTPS or not.
+- **Per computer**, each paired computer can be limited to read-only tools or a chosen list. The main token always has every enabled tool.
+- **The `.local` name** is answered over multicast DNS while the server serves HTTPS on Wi-Fi (Android 14+). It announces only the name and the phone's IPv4 address, and no token. Another device can claim the same name (mDNS has no authentication), so the app uses the name only with HTTPS, where a client that trusts the certificate refuses an impostor. Over plain HTTP, commands use the IP address.
+- **Backups** (Settings > Backup) are encrypted with the user's password: PBKDF2-HMAC-SHA256 with 600,000 rounds and AES-256-GCM, with the header authenticated. Without the tick box they hold settings, trusted networks and approvals but no tokens and no private key. With it they hold the tokens and the HTTPS private key, so anyone with the file and the password can act as this phone's server. The app never uploads them anywhere.
 
 > [!NOTE]
 > Read-only means "changes nothing", not "harmless". Reading messages and taking silent screenshots are reads. Turn those tools off if a client shouldn't have them.

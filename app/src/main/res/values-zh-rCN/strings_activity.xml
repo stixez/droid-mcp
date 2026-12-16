@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Activity: top bar -->
+    <string name="activity_title">活动</string>
+    <string name="activity_search_open">搜索活动</string>
+    <string name="activity_search_close">关闭搜索</string>
+    <string name="activity_export_computer">将这台电脑的调用导出为 JSON</string>
+    <string name="activity_export_all">导出为 JSON</string>
+    <string name="activity_export_chooser">导出活动</string>
+    <string name="activity_clear_description">清除活动</string>
+    <string name="activity_cleared">活动已清除</string>
+    <string name="activity_nothing_to_export">暂无可导出的内容</string>
+
+    <!-- Activity: clear dialog -->
+    <string name="activity_clear_title">清除活动？</string>
+    <string name="activity_clear_text">这会删除此手机上所有调用的记录，且无法撤消。</string>
+    <string name="activity_clear">清除</string>
+
+    <!-- Activity: search and filters -->
+    <string name="activity_search_placeholder">工具、参数或错误</string>
+    <string name="activity_filter_all">全部</string>
+    <string name="activity_filter_failed">失败</string>
+    <string name="activity_filter_not_run">未运行</string>
+    <string name="activity_any_computer">任意电脑</string>
+    <string name="activity_any_tool">任意工具</string>
+    <string name="activity_clear_filters">清除筛选条件</string>
+
+    <!-- Activity: feed -->
+    <string name="activity_read_error">无法读取活动日志。</string>
+    <string name="activity_error_hint">%1$s 请尝试其他筛选条件或更短的搜索词。</string>
+    <string name="activity_no_match">没有符合这些筛选条件的调用。</string>
+    <string name="activity_no_calls_computer">这台电脑还没有任何调用。</string>
+    <string name="activity_capped_computer">只检查最新的 %1$d 条匹配调用。缩小筛选范围以查找更早的调用，或导出这台电脑的日志。</string>
+    <string name="activity_capped_all">只检查最新的 %1$d 条匹配调用。缩小筛选范围以查找更早的调用，或导出完整日志。</string>
+    <string name="activity_today">今天</string>
+    <string name="activity_yesterday">昨天</string>
+    <string name="activity_you_declined">你拒绝了此调用</string>
+    <string name="activity_empty_title">暂无内容</string>
+    <string name="activity_empty_text">客户端调用的每个工具都会显示在这里，包括它请求了什么以及结果如何。保留 7 天。</string>
+
+    <!-- Activity: how a call ended -->
+    <string name="activity_outcome_succeeded">成功</string>
+    <string name="activity_outcome_failed">失败</string>
+    <string name="activity_outcome_declined">已拒绝</string>
+    <string name="activity_outcome_not_run">未运行</string>
+
+    <!-- Activity: client names for the shared token and calls without one -->
+    <string name="activity_client_shared_token">共享令牌</string>
+    <string name="activity_client_unauthenticated">未经身份验证的客户端</string>
+
+    <!-- Activity: call details -->
+    <string name="activity_declined_on_phone">已在手机上拒绝</string>
+    <string name="activity_detail_when">时间</string>
+    <string name="activity_detail_client">客户端</string>
+    <string name="activity_detail_took">耗时</string>
+    <string name="activity_this_phone">本机</string>
+    <string name="activity_detail_error">错误</string>
+    <string name="activity_detail_reason">原因</string>
+    <string name="activity_detail_arguments">参数</string>
+    <string name="activity_copy_error">复制错误</string>
+    <string name="activity_copy_reason">复制原因</string>
+    <string name="activity_copy_arguments">复制参数</string>
+    <string name="activity_no_arguments">无</string>
+</resources>

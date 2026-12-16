@@ -56,6 +56,10 @@ public final class io/droidmcp/core/BuiltInPrompts$TriageNotifications : io/droi
 	public fun render (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public abstract interface class io/droidmcp/core/ClientToolPolicy {
+	public abstract fun allows (Ljava/lang/String;Lio/droidmcp/core/McpTool;)Z
+}
+
 public final class io/droidmcp/core/CompletionContext {
 	public fun <init> (Ljava/util/Map;)V
 	public synthetic fun <init> (Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -68,6 +72,7 @@ public final class io/droidmcp/core/DroidMcp {
 	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Lio/droidmcp/core/transport/HttpTransport;Lio/droidmcp/core/transport/InProcessTransport;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun callTool (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun callTool (Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/functions/Function2;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun clientAccessChanged ()V
 	public final fun disabledTools ()Ljava/util/Set;
 	public final fun getPrompt (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun getPrompt$default (Lio/droidmcp/core/DroidMcp;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -111,6 +116,7 @@ public final class io/droidmcp/core/DroidMcp$Builder {
 	public static synthetic fun enableHttpServer$default (Lio/droidmcp/core/DroidMcp$Builder;ILjava/lang/String;ZZLandroid/content/Context;Ljava/util/Set;ILjava/lang/Object;)Lio/droidmcp/core/DroidMcp$Builder;
 	public static synthetic fun enableHttpServer$default (Lio/droidmcp/core/DroidMcp$Builder;ILjava/lang/String;ZZLandroid/content/Context;Ljava/util/Set;Ljava/lang/String;ILjava/lang/Object;)Lio/droidmcp/core/DroidMcp$Builder;
 	public final fun enableTls (Lio/droidmcp/core/transport/TlsConfig;)Lio/droidmcp/core/DroidMcp$Builder;
+	public final fun restrictClientTools (Lio/droidmcp/core/ClientToolPolicy;)Lio/droidmcp/core/DroidMcp$Builder;
 	public final fun toolTimeout (J)Lio/droidmcp/core/DroidMcp$Builder;
 	public final fun withAuditSink (Lio/droidmcp/core/AuditSink;)Lio/droidmcp/core/DroidMcp$Builder;
 }
@@ -677,8 +683,11 @@ public final class io/droidmcp/core/protocol/McpProtocolImpl : io/droidmcp/core/
 	public static final field COMPLETION_TIMEOUT_MS J
 	public static final field Companion Lio/droidmcp/core/protocol/McpProtocolImpl$Companion;
 	public static final field RESOURCES_READ Ljava/lang/String;
-	public fun <init> (Lio/droidmcp/core/ToolRegistry;Ljava/lang/String;Ljava/lang/String;ZLio/droidmcp/core/AuditSink;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Z)V
+	public static final field TOOL_NOT_ALLOWED Ljava/lang/String;
+	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;Ljava/lang/String;Ljava/lang/String;ZLio/droidmcp/core/AuditSink;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Z)V
 	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;Ljava/lang/String;Ljava/lang/String;ZLio/droidmcp/core/AuditSink;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/droidmcp/core/ToolRegistry;Ljava/lang/String;Ljava/lang/String;ZLio/droidmcp/core/AuditSink;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;ZLio/droidmcp/core/ClientToolPolicy;)V
+	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;Ljava/lang/String;Ljava/lang/String;ZLio/droidmcp/core/AuditSink;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;ZLio/droidmcp/core/ClientToolPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun handleMessage (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun handleMessage (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -735,8 +744,10 @@ public final class io/droidmcp/core/transport/HttpTransport {
 	public static final field MIN_TOKEN_LENGTH I
 	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;ILjava/lang/String;ZZLandroid/content/Context;Ljava/lang/String;Lio/droidmcp/core/AuditSink;Lio/droidmcp/core/transport/TlsConfig;Ljava/util/Set;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;)V
 	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;ILjava/lang/String;ZZLandroid/content/Context;Ljava/lang/String;Lio/droidmcp/core/AuditSink;Lio/droidmcp/core/transport/TlsConfig;Ljava/util/Set;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Lio/droidmcp/core/ToolRegistry;ILjava/lang/String;ZZLandroid/content/Context;Ljava/lang/String;Lio/droidmcp/core/AuditSink;Lio/droidmcp/core/transport/TlsConfig;Ljava/util/Set;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Ljava/lang/String;)V
+	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;ILjava/lang/String;ZZLandroid/content/Context;Ljava/lang/String;Lio/droidmcp/core/AuditSink;Lio/droidmcp/core/transport/TlsConfig;Ljava/util/Set;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Ljava/lang/String;)V
 	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;ILjava/lang/String;ZZLandroid/content/Context;Ljava/lang/String;Lio/droidmcp/core/AuditSink;Lio/droidmcp/core/transport/TlsConfig;Ljava/util/Set;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lio/droidmcp/core/ToolRegistry;ILjava/lang/String;ZZLandroid/content/Context;Ljava/lang/String;Lio/droidmcp/core/AuditSink;Lio/droidmcp/core/transport/TlsConfig;Ljava/util/Set;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Ljava/lang/String;Lio/droidmcp/core/ClientToolPolicy;)V
+	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;ILjava/lang/String;ZZLandroid/content/Context;Ljava/lang/String;Lio/droidmcp/core/AuditSink;Lio/droidmcp/core/transport/TlsConfig;Ljava/util/Set;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Ljava/lang/String;Lio/droidmcp/core/ClientToolPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getEffectiveToken ()Ljava/lang/String;
 	public final fun getMdnsServiceName ()Ljava/lang/String;
 	public final fun getTlsFingerprint ()Ljava/lang/String;
@@ -770,9 +781,11 @@ public final class io/droidmcp/core/transport/InProcessTransport {
 }
 
 public final class io/droidmcp/core/transport/TlsConfig {
+	public static final field PEM_LINE_LENGTH I
 	public fun <init> (Ljava/security/KeyStore;Ljava/lang/String;[C[CI)V
 	public synthetic fun <init> (Ljava/security/KeyStore;Ljava/lang/String;[C[CIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCertFingerprintSha256 ()Ljava/lang/String;
+	public final fun getCertificatePem ()Ljava/lang/String;
 	public final fun getHttpsPort ()I
 	public final fun getKeyAlias ()Ljava/lang/String;
 	public final fun getKeyStore ()Ljava/security/KeyStore;

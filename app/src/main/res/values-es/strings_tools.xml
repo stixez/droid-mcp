@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_title">Herramientas</string>
+
+    <!-- Search -->
+    <plurals name="tools_search_placeholder">
+        <item quantity="one">Buscar en %1$d herramienta</item>
+        <item quantity="other">Buscar en %1$d herramientas</item>
+        <item quantity="many">Buscar en %1$d herramientas</item>
+    </plurals>
+    <string name="tools_clear_search">Borrar búsqueda</string>
+    <string name="tools_no_match">Ninguna herramienta coincide con «%1$s».</string>
+
+    <!-- Behaviour -->
+    <string name="tools_behaviour">Comportamiento</string>
+    <plurals name="tools_offered_count">
+        <item quantity="one">%1$d herramienta ofrecida a los clientes</item>
+        <item quantity="other">%1$d herramientas ofrecidas a los clientes</item>
+        <item quantity="many">%1$d herramientas ofrecidas a los clientes</item>
+    </plurals>
+    <string name="tools_confirm_risky_title">Preguntar antes de acciones arriesgadas</string>
+    <string name="tools_confirm_risky_subtitle">Enviar, borrar, cambiar cosas y las peticiones web esperan a que des el OK en el móvil.</string>
+    <string name="tools_read_only_title">Modo solo lectura</string>
+    <string name="tools_read_only_subtitle">Los clientes pueden mirar, pero no pueden enviar, cambiar ni borrar nada.</string>
+    <string name="tools_file_writes_title">Permitir cambios en archivos</string>
+    <string name="tools_file_writes_subtitle">Añade herramientas que escriben, mueven y borran archivos del almacenamiento compartido.</string>
+
+    <!-- Group cards -->
+    <plurals name="tools_group_needs_permission">
+        <item quantity="one">Necesita permiso · %1$d herramienta</item>
+        <item quantity="other">Necesita permiso · %1$d herramientas</item>
+        <item quantity="many">Necesita permiso · %1$d herramientas</item>
+    </plurals>
+    <plurals name="tools_group_count">
+        <item quantity="one">%1$d herramienta</item>
+        <item quantity="other">%1$d herramientas</item>
+        <item quantity="many">%1$d herramientas</item>
+    </plurals>
+    <string name="tools_group_enabled_of">%1$d de %2$d activadas</string>
+    <string name="tools_collapse">Contraer</string>
+    <string name="tools_expand">Desplegar</string>
+
+    <!-- Tool tags -->
+    <string name="tools_tag_read_only">Solo lectura</string>
+    <string name="tools_tag_asks_first">Te pregunta antes</string>
+    <string name="tools_tag_changes_things">Cambia cosas</string>
+    <string name="tools_tag_uses_internet">Usa internet</string>
+
+    <!-- Sections -->
+    <string name="tools_section_personal_data">Tus datos</string>
+    <string name="tools_section_phone">Móvil y sistema</string>
+    <string name="tools_section_control">Apps y pantalla</string>
+    <string name="tools_section_notifications">Notificaciones y multimedia</string>
+    <string name="tools_section_vision">Cámara, visión y web</string>
+    <string name="tools_section_advanced">Avanzado</string>
+
+    <!-- Tool groups: your data -->
+    <string name="group_calendar">Calendario</string>
+    <string name="group_contacts">Contactos</string>
+    <string name="group_sms">Mensajes</string>
+    <string name="group_calllog">Historial de llamadas</string>
+    <string name="group_media">Fotos y vídeos</string>
+    <string name="group_files">Archivos</string>
+    <string name="group_downloads">Descargas</string>
+    <string name="group_location">Ubicación</string>
+    <string name="group_health">Actividad física</string>
+
+    <!-- Tool groups: phone and system -->
+    <string name="group_device">Dispositivo</string>
+    <string name="group_screen">Pantalla</string>
+    <string name="group_settings">Ajustes</string>
+    <string name="group_network">Red</string>
+    <string name="group_wifi">Wi-Fi</string>
+    <string name="group_bluetooth">Bluetooth</string>
+    <string name="group_telephony">Teléfono y SIM</string>
+    <string name="group_audio">Dispositivos de audio</string>
+    <string name="group_sensors">Sensores</string>
+    <string name="group_biometric">Biometría</string>
+    <string name="group_keyguard">Pantalla de bloqueo</string>
+    <string name="group_flashlight">Linterna</string>
+    <string name="group_vibration">Vibración</string>
+    <string name="group_dnd">No molestar</string>
+    <string name="group_wallpaper">Fondo de pantalla</string>
+    <string name="group_ringtone">Tonos</string>
+
+    <!-- Tool groups: apps and screen -->
+    <string name="group_apps">Apps</string>
+    <string name="group_intent">Enlaces y compartir</string>
+    <string name="group_alarms">Alarmas y temporizadores</string>
+    <string name="group_clipboard">Portapapeles</string>
+    <string name="group_accessibility">Control de pantalla</string>
+    <string name="group_ime">Teclado</string>
+    <string name="group_screenshot">Capturas de pantalla</string>
+    <string name="group_print">Impresión</string>
+    <string name="group_guide">Señalar y esperar</string>
+
+    <!-- Tool groups: notifications and media -->
+    <string name="group_notifications">Notificaciones propias</string>
+    <string name="group_notifications_reply">Todas las notificaciones</string>
+    <string name="group_notification_watch">Vigilar notificaciones</string>
+    <string name="group_playback">Reproducción multimedia</string>
+
+    <!-- Tool groups: camera, vision and web -->
+    <string name="group_camera">Cámara</string>
+    <string name="group_qr">QR y códigos de barras</string>
+    <string name="group_mlkit">Reconocimiento de texto e imágenes</string>
+    <string name="group_web">Web</string>
+    <string name="group_tts">Voz</string>
+
+    <!-- Tool groups: advanced -->
+    <string name="group_shell">Shell (Shizuku o root)</string>
+</resources>

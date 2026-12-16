@@ -1,6 +1,11 @@
 package io.droidmcp.app.feature.settings
 
 import io.droidmcp.app.data.permissions.Capability
+import io.droidmcp.app.R
+import io.droidmcp.app.data.backup.BackupContents
+import io.droidmcp.app.ui.text.Strings
+import io.droidmcp.app.data.backup.BackupCrypto
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.settings.ThemeMode
 
 data class SettingsState(
@@ -30,7 +35,16 @@ data class SettingsState(
     /** Tools allowed "for 1 hour" right now. */
     val temporarilyAllowed: Map<String, Long> = emptyMap(),
     val computerCount: Int = 0,
+    val localNameEnabled: Boolean = true,
+    val localName: String = "droid-mcp",
+    val localNameInput: String = "droid-mcp",
+    val localNameError: String? = null,
+    /** What the responder is doing with the saved name right now. */
+    val localNameStatus: LocalNameState = LocalNameState.Off,
+    val backup: BackupDialog? = null,
 ) {
+    val localNameChanged: Boolean get() = localNameInput != localName
+
     val currentNetworkTrusted: Boolean get() = currentSsid != null && currentSsid in trustedNetworks
 
     /** The trusted list matters: it's the only place served, or, without HTTPS, where it serves without asking. */
@@ -49,7 +63,6 @@ sealed interface SettingsIntent {
     data object AskRotateToken : SettingsIntent
     data object CancelRotateToken : SettingsIntent
     data object ConfirmRotateToken : SettingsIntent
-    data object Restart : SettingsIntent
     data object OpenPermissions : SettingsIntent
     data object AllowWifiDetails : SettingsIntent
     data object OpenSource : SettingsIntent
@@ -68,7 +81,63 @@ sealed interface SettingsIntent {
     data class ForgetTemporaryApproval(val tool: String) : SettingsIntent
     data object CopyFingerprint : SettingsIntent
     data object OpenComputers : SettingsIntent
+    data class SetLocalNameEnabled(val value: Boolean) : SettingsIntent
+    data class EditLocalName(val text: String) : SettingsIntent
+    data object SaveLocalName : SettingsIntent
+
+    data object StartExport : SettingsIntent
+    data class EditBackupPassword(val text: String) : SettingsIntent
+    data class EditBackupConfirm(val text: String) : SettingsIntent
+    data class SetBackupSecrets(val value: Boolean) : SettingsIntent
+    data object ConfirmExport : SettingsIntent
+    /** The file picked for a new backup; null when the user backed out. */
+    data class BackupDestinationChosen(val uri: String?) : SettingsIntent
+    data object StartImport : SettingsIntent
+    /** The backup file picked to restore; null when the user backed out. */
+    data class BackupSourceChosen(val uri: String?) : SettingsIntent
+    data object ConfirmUnlock : SettingsIntent
+    data object ConfirmRestore : SettingsIntent
+    data object CancelBackup : SettingsIntent
 }
+
+/** The backup dialogs, one at a time. */
+sealed interface BackupDialog {
+    val working: Boolean get() = false
+
+    data class Export(
+        val password: String = "",
+        val confirm: String = "",
+        val withSecrets: Boolean = false,
+        val error: String? = null,
+        override val working: Boolean = false,
+    ) : BackupDialog
+
+    data class Unlock(
+        val password: String = "",
+        val error: String? = null,
+        override val working: Boolean = false,
+    ) : BackupDialog
+
+    data class ConfirmRestore(val contents: BackupContents, override val working: Boolean = false) : BackupDialog
+}
+
+/** Pure: null when [password] and [confirm] can protect a backup, else what's wrong. */
+fun validateBackupPassword(password: String, confirm: String): String? = when {
+    password.length < BackupCrypto.MIN_PASSWORD -> Strings.get(R.string.backup_password_too_short, BackupCrypto.MIN_PASSWORD)
+    password != confirm -> Strings.get(R.string.backup_password_mismatch)
+    else -> null
+}
+
+/** Pure: what restoring [contents] will do, for the confirmation dialog. */
+fun describeRestore(contents: BackupContents): String = buildList {
+    add(Strings.get(R.string.backup_restore_replaces))
+    val count = contents.computerCount
+    if (count > 0) {
+        val id = if (contents.hasSecrets) R.plurals.backup_restore_computers_with_tokens else R.plurals.backup_restore_computers_new_tokens
+        add(Strings.plural(id, count, count))
+    }
+    if (contents.hasSecrets && contents.tlsKeystore != null) add(Strings.get(R.string.backup_restore_certificate))
+}.joinToString(" ")
 
 sealed interface SettingsEffect {
     data object NavigatePermissions : SettingsEffect
@@ -77,15 +146,21 @@ sealed interface SettingsEffect {
     data class OpenUrl(val url: String) : SettingsEffect
     data class Message(val text: String) : SettingsEffect
     data class Copy(val text: String, val what: String) : SettingsEffect
+
+    /** Ask the user where to save a backup, suggesting [fileName]. */
+    data class PickBackupDestination(val fileName: String) : SettingsEffect
+
+    /** Ask the user for a backup file to restore. */
+    data object PickBackupSource : SettingsEffect
 }
 
 /** Pure: null when [text] is a usable port, else what's wrong with it. */
 fun validatePort(text: String): String? {
-    val port = text.toIntOrNull() ?: return "Enter a number"
+    val port = text.toIntOrNull() ?: return Strings.get(R.string.settings_port_enter_number)
     return when {
-        port < 1024 -> "Use 1024 or higher; lower ports need root"
-        port > 65535 -> "The highest port is 65535"
-        port == 8443 -> "8443 is used for HTTPS"
+        port < 1024 -> Strings.get(R.string.settings_port_too_low)
+        port > 65535 -> Strings.get(R.string.settings_port_too_high)
+        port == 8443 -> Strings.get(R.string.settings_port_https)
         else -> null
     }
 }
@@ -94,5 +169,5 @@ fun validatePort(text: String): String? {
 fun describeFingerprint(fingerprint: String): String {
     val parts = fingerprint.split(';').associate { it.substringBefore('=') to it.substringAfter('=', "") }
     val net = parts["net"] ?: return fingerprint
-    return listOfNotNull(net, parts["gw"]?.let { "via $it" }, parts["dns"]).joinToString(" ")
+    return listOfNotNull(net, parts["gw"]?.let { Strings.get(R.string.settings_network_via, it) }, parts["dns"]).joinToString(" ")
 }

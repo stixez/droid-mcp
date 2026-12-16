@@ -2,10 +2,18 @@ package io.droidmcp.app.feature.settings
 
 import androidx.lifecycle.viewModelScope
 import io.droidmcp.app.core.mvi.MviViewModel
+import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.app.confirm.ApprovalMemory
 import io.droidmcp.app.confirm.ApprovalPolicy
+import io.droidmcp.app.data.backup.BackupControl
+import io.droidmcp.app.data.backup.DocumentIo
+import io.droidmcp.app.data.backup.NotABackupException
+import io.droidmcp.app.data.backup.SettingsBackup
 import io.droidmcp.app.data.permissions.Capabilities
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
+import io.droidmcp.app.data.server.validateLocalName
 import io.droidmcp.app.data.server.ServerControl
 import io.droidmcp.app.data.settings.AppSettings
 import kotlinx.coroutines.flow.Flow
@@ -21,10 +29,16 @@ class SettingsViewModel(
     network: Flow<LocalNetwork> = emptyFlow(),
     /** Asks GitHub; returns the newer version or null. */
     private val checkForUpdate: suspend () -> String? = { null },
+    localName: Flow<LocalNameState> = emptyFlow(),
+    private val backups: BackupControl? = null,
+    private val documents: DocumentIo? = null,
 ) : MviViewModel<SettingsState, SettingsIntent, SettingsEffect>(SettingsState(versionName = versionName)) {
 
     /** Trusted Wi-Fi was turned on while the Wi-Fi name was hidden; trust it once it shows. */
     private var trustFirstNetwork = false
+
+    /** The picked backup file, waiting for its password. */
+    private var pendingBackup: ByteArray? = null
 
     init {
         viewModelScope.launch {
@@ -45,12 +59,16 @@ class SettingsViewModel(
                         unnamedNetworks = s.trustedFingerprints.filterValues { it.isEmpty() }.keys.sorted(),
                         alwaysAllowed = s.alwaysAllowedTools.filter(ApprovalPolicy::canAlwaysAllow).sorted(),
                         computerCount = s.pairedComputers.size,
+                        localNameEnabled = s.localNameEnabled,
+                        localNameInput = if (localNameChanged) localNameInput else s.localName,
+                        localName = s.localName,
                     )
                 }
             }
         }
         viewModelScope.launch { server.restartNeeded.collect { setState { copy(restartNeeded = it) } } }
         viewModelScope.launch { server.tlsFingerprint.collect { setState { copy(tlsFingerprint = it) } } }
+        viewModelScope.launch { localName.collect { setState { copy(localNameStatus = it) } } }
         viewModelScope.launch {
             network.collect { n ->
                 setState { copy(currentSsid = n.ssid, onWifi = n.onWifi) }
@@ -83,7 +101,7 @@ class SettingsViewModel(
                 val port = currentState.portInput.toInt()
                 viewModelScope.launch {
                     settings.update { it.copy(port = port) }
-                    emit(SettingsEffect.Message("Port set to $port"))
+                    emit(SettingsEffect.Message(Strings.get(R.string.settings_port_set, port)))
                 }
             }
             is SettingsIntent.SetTls -> viewModelScope.launch { settings.update { it.copy(tlsEnabled = intent.value) } }
@@ -101,10 +119,9 @@ class SettingsViewModel(
                     settings.rotateToken()
                     // The old token must stop working now, not at the next manual restart.
                     server.restartIfRunning()
-                    emit(SettingsEffect.Message("New token created. Copy the new command to your clients."))
+                    emit(SettingsEffect.Message(Strings.get(R.string.settings_rotate_done)))
                 }
             }
-            SettingsIntent.Restart -> server.restart()
             SettingsIntent.OpenPermissions -> emit(SettingsEffect.NavigatePermissions)
             SettingsIntent.AllowWifiDetails -> emit(SettingsEffect.LaunchGrant(Capabilities.get(Capabilities.WIFI)))
             SettingsIntent.OpenSource -> emit(SettingsEffect.OpenUrl(SOURCE_URL))
@@ -118,10 +135,123 @@ class SettingsViewModel(
                 viewModelScope.launch {
                     val newer = checkForUpdate()
                     setState { copy(checkingForUpdates = false) }
-                    emit(SettingsEffect.Message(newer?.let { "Version $it is available. See Home." } ?: "You have the latest version"))
+                    emit(SettingsEffect.Message(newer?.let { Strings.get(R.string.update_available, it) } ?: Strings.get(R.string.update_latest)))
                 }
             }
             is SettingsIntent.SetUsbOnly -> update { it.copy(usbOnly = intent.value) }
+            SettingsIntent.StartExport -> setState { copy(backup = BackupDialog.Export()) }
+            is SettingsIntent.EditBackupPassword -> setState {
+                copy(
+                    backup = when (val b = backup) {
+                        is BackupDialog.Export -> b.copy(password = intent.text, error = null)
+                        is BackupDialog.Unlock -> b.copy(password = intent.text, error = null)
+                        else -> b
+                    },
+                )
+            }
+            is SettingsIntent.EditBackupConfirm -> setState {
+                copy(backup = (backup as? BackupDialog.Export)?.copy(confirm = intent.text, error = null) ?: backup)
+            }
+            is SettingsIntent.SetBackupSecrets -> setState {
+                copy(backup = (backup as? BackupDialog.Export)?.copy(withSecrets = intent.value) ?: backup)
+            }
+            SettingsIntent.ConfirmExport -> {
+                val dialog = currentState.backup as? BackupDialog.Export ?: return
+                val error = validateBackupPassword(dialog.password, dialog.confirm)
+                if (error != null) {
+                    setState { copy(backup = dialog.copy(error = error)) }
+                    return
+                }
+                emit(SettingsEffect.PickBackupDestination(SettingsBackup.FILE_NAME))
+            }
+            is SettingsIntent.BackupDestinationChosen -> {
+                val dialog = currentState.backup as? BackupDialog.Export ?: return
+                val uri = intent.uri ?: return
+                val backups = backups ?: return
+                val documents = documents ?: return
+                setState { copy(backup = dialog.copy(working = true)) }
+                viewModelScope.launch {
+                    val result = runCatching {
+                        documents.write(uri, backups.export(dialog.withSecrets, dialog.password.toCharArray()))
+                    }
+                    setState { copy(backup = null) }
+                    emit(
+                        SettingsEffect.Message(
+                            Strings.get(if (result.isSuccess) R.string.backup_saved else R.string.backup_save_failed),
+                        ),
+                    )
+                }
+            }
+            SettingsIntent.StartImport -> emit(SettingsEffect.PickBackupSource)
+            is SettingsIntent.BackupSourceChosen -> {
+                val uri = intent.uri ?: return
+                val documents = documents ?: return
+                viewModelScope.launch {
+                    val bytes = runCatching { documents.read(uri) }.getOrNull()
+                    if (bytes == null) {
+                        emit(SettingsEffect.Message(Strings.get(R.string.backup_read_failed)))
+                        return@launch
+                    }
+                    pendingBackup = bytes
+                    setState { copy(backup = BackupDialog.Unlock()) }
+                }
+            }
+            SettingsIntent.ConfirmUnlock -> {
+                val dialog = currentState.backup as? BackupDialog.Unlock ?: return
+                val bytes = pendingBackup ?: return
+                val backups = backups ?: return
+                setState { copy(backup = dialog.copy(working = true)) }
+                viewModelScope.launch {
+                    try {
+                        val contents = backups.open(bytes, dialog.password.toCharArray())
+                        setState {
+                            copy(
+                                backup = if (contents == null) {
+                                    dialog.copy(working = false, error = Strings.get(R.string.backup_wrong_password))
+                                } else {
+                                    BackupDialog.ConfirmRestore(contents)
+                                },
+                            )
+                        }
+                    } catch (e: NotABackupException) {
+                        pendingBackup = null
+                        setState { copy(backup = null) }
+                        emit(SettingsEffect.Message(e.message ?: Strings.get(R.string.backup_not_a_backup)))
+                    }
+                }
+            }
+            SettingsIntent.ConfirmRestore -> {
+                val dialog = currentState.backup as? BackupDialog.ConfirmRestore ?: return
+                val backups = backups ?: return
+                setState { copy(backup = dialog.copy(working = true)) }
+                viewModelScope.launch {
+                    val result = runCatching { backups.restore(dialog.contents) }
+                    pendingBackup = null
+                    setState { copy(backup = null) }
+                    emit(SettingsEffect.Message(Strings.get(if (result.isSuccess) R.string.backup_restored else R.string.backup_restore_failed)))
+                }
+            }
+            SettingsIntent.CancelBackup -> {
+                pendingBackup = null
+                setState { copy(backup = null) }
+            }
+            is SettingsIntent.SetLocalNameEnabled -> update { it.copy(localNameEnabled = intent.value) }
+            is SettingsIntent.EditLocalName ->
+                setState { copy(localNameInput = intent.text.lowercase().filterNot(Char::isWhitespace).take(63), localNameError = null) }
+            SettingsIntent.SaveLocalName -> {
+                val name = currentState.localNameInput
+                val error = validateLocalName(name)
+                if (error != null) {
+                    setState { copy(localNameError = error) }
+                    return
+                }
+                update { it.copy(localName = name) }
+                emit(
+                    SettingsEffect.Message(
+                        Strings.get(if (currentState.tls) R.string.settings_local_name_saved_tls else R.string.settings_local_name_saved),
+                    ),
+                )
+            }
             is SettingsIntent.SetTrustedWifiOnly -> {
                 val ssid = currentState.currentSsid
                 update { s ->
@@ -152,7 +282,7 @@ class SettingsViewModel(
             is SettingsIntent.ForgetAlwaysAllowed -> approvals?.forgetAlways(intent.tool)
             SettingsIntent.ForgetTemporaryApprovals -> approvals?.forgetTemporary()
             is SettingsIntent.ForgetTemporaryApproval -> approvals?.forgetTemporary(intent.tool)
-            SettingsIntent.CopyFingerprint -> currentState.tlsFingerprint?.let { emit(SettingsEffect.Copy(it, "Fingerprint")) }
+            SettingsIntent.CopyFingerprint -> currentState.tlsFingerprint?.let { emit(SettingsEffect.Copy(it, Strings.get(R.string.settings_fingerprint))) }
             SettingsIntent.OpenComputers -> emit(SettingsEffect.NavigateComputers)
         }
     }

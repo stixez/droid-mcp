@@ -23,8 +23,34 @@ import java.util.Base64
 /** Light, dark, or whatever the phone uses. */
 enum class ThemeMode { System, Light, Dark }
 
-/** A computer with its own token, revocable on its own. */
-data class PairedComputer(val name: String, val token: String, val createdAt: Long)
+/** How much of the server a paired computer may use. */
+enum class AccessLevel {
+    /** Every tool switched on for the phone. */
+    Everything,
+
+    /** Only tools that read, never ones that send, change or delete. */
+    ReadOnly,
+
+    /** Only the tools in [PairedComputer.allowedTools]. */
+    Chosen,
+}
+
+/** A computer with its own token, revocable on its own, and its own limit on tools. */
+data class PairedComputer(
+    val name: String,
+    val token: String,
+    val createdAt: Long,
+    val access: AccessLevel = AccessLevel.Everything,
+    /** The tools it may use when [access] is [AccessLevel.Chosen]; ignored otherwise. */
+    val allowedTools: Set<String> = emptySet(),
+) {
+    /** Pure: whether this computer may see and call the tool [toolName]. */
+    fun allows(toolName: String, readOnly: Boolean): Boolean = when (access) {
+        AccessLevel.Everything -> true
+        AccessLevel.ReadOnly -> readOnly
+        AccessLevel.Chosen -> toolName in allowedTools
+    }
+}
 
 /** Everything the user can configure, as one immutable snapshot. */
 data class AppSettings(
@@ -75,13 +101,23 @@ data class AppSettings(
     val alwaysAllowedTools: Set<String> = emptySet(),
     /** Computers paired with their own tokens. */
     val pairedComputers: List<PairedComputer> = emptyList(),
+    /** Answer for `<localName>.local` on the Wi-Fi, so clients needn't know the phone's address. */
+    val localNameEnabled: Boolean = true,
+    val localName: String = DEFAULT_LOCAL_NAME,
+    /** The HTTPS certificate was made again (new names, or an upgrade); Home says so until dismissed. */
+    val certificateChanged: Boolean = false,
 ) {
     /** The port the server binds: the fixed HTTPS port when HTTPS is on, else [port]. */
     val activePort: Int get() = if (tlsEnabled) TLS_PORT else port
 
+    /** Host names the HTTPS certificate must carry, so clients that check names accept it. */
+    fun certificateHosts(localNameSupported: Boolean): List<String> =
+        listOfNotNull("localhost", if (localNameSupported && localNameEnabled) "$localName.local" else null)
+
     companion object {
         const val DEFAULT_PORT = 8080
         const val TLS_PORT = 8443
+        const val DEFAULT_LOCAL_NAME = "droid-mcp"
     }
 }
 
@@ -155,6 +191,9 @@ class SettingsRepository(context: Context) : SettingsStore {
         trustedFingerprints = decodeFingerprints(this[Keys.TRUSTED_FINGERPRINTS] ?: emptySet()),
         alwaysAllowedTools = this[Keys.ALWAYS_ALLOWED] ?: emptySet(),
         pairedComputers = decodeComputers(this[Keys.PAIRED_COMPUTERS] ?: emptySet()),
+        localNameEnabled = this[Keys.LOCAL_NAME_ENABLED] ?: true,
+        localName = this[Keys.LOCAL_NAME] ?: AppSettings.DEFAULT_LOCAL_NAME,
+        certificateChanged = this[Keys.CERTIFICATE_CHANGED] ?: false,
     )
 
     private fun MutablePreferences.write(s: AppSettings) {
@@ -181,6 +220,9 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.TRUSTED_FINGERPRINTS] = encodeFingerprints(s.trustedFingerprints)
         this[Keys.ALWAYS_ALLOWED] = s.alwaysAllowedTools
         this[Keys.PAIRED_COMPUTERS] = encodeComputers(s.pairedComputers)
+        this[Keys.LOCAL_NAME_ENABLED] = s.localNameEnabled
+        this[Keys.LOCAL_NAME] = s.localName
+        this[Keys.CERTIFICATE_CHANGED] = s.certificateChanged
     }
 
     private object Keys {
@@ -207,21 +249,35 @@ class SettingsRepository(context: Context) : SettingsStore {
         val TRUSTED_FINGERPRINTS = stringSetPreferencesKey("trusted_fingerprints")
         val ALWAYS_ALLOWED = stringSetPreferencesKey("always_allowed_tools")
         val PAIRED_COMPUTERS = stringSetPreferencesKey("paired_computers")
+        val LOCAL_NAME_ENABLED = booleanPreferencesKey("local_name_enabled")
+        val LOCAL_NAME = stringPreferencesKey("local_name")
+        val CERTIFICATE_CHANGED = booleanPreferencesKey("certificate_changed")
     }
 
     companion object {
         private val random = SecureRandom()
         private const val FIELD_SEPARATOR = '\u001f'
 
-        /** One entry per computer: name, token and time joined by a unit separator nobody types. */
+        /**
+         * One entry per computer: name, token, time, access level and allowed tools (comma
+         * separated), joined by a unit separator nobody types. Entries from before access levels
+         * have only the first three fields and read as [AccessLevel.Everything].
+         */
         internal fun encodeComputers(list: List<PairedComputer>): Set<String> =
-            list.map { listOf(it.name, it.token, it.createdAt.toString()).joinToString(FIELD_SEPARATOR.toString()) }.toSet()
+            list.map {
+                listOf(it.name, it.token, it.createdAt.toString(), it.access.name, it.allowedTools.sorted().joinToString(","))
+                    .joinToString(FIELD_SEPARATOR.toString())
+            }.toSet()
 
         internal fun decodeComputers(raw: Set<String>): List<PairedComputer> =
             raw.mapNotNull { entry ->
                 val parts = entry.split(FIELD_SEPARATOR)
-                if (parts.size != 3) return@mapNotNull null
-                PairedComputer(parts[0], parts[1], parts[2].toLongOrNull() ?: 0L)
+                if (parts.size != 3 && parts.size != 5) return@mapNotNull null
+                val computer = PairedComputer(parts[0], parts[1], parts[2].toLongOrNull() ?: 0L)
+                if (parts.size == 3) return@mapNotNull computer
+                // An unknown level (from a newer version) falls back to the narrowest one.
+                val access = AccessLevel.entries.firstOrNull { it.name == parts[3] } ?: AccessLevel.Chosen
+                computer.copy(access = access, allowedTools = parts[4].split(',').filter { it.isNotBlank() }.toSet())
             }.sortedBy { it.createdAt }
 
         internal fun encodeFingerprints(map: Map<String, String>): Set<String> =

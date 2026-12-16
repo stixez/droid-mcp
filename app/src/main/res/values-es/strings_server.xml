@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why the server paused (Home, server notification). Every reason is server_paused_reason around a detail. -->
+    <string name="server_paused_reason">En pausa: %1$s</string>
+    <string name="server_pause_not_on_wifi">sin conexión Wi-Fi</string>
+    <string name="server_pause_wired_not_trusted">en una red por cable, no en una Wi-Fi de confianza</string>
+    <string name="server_pause_untrusted_wifi">«%1$s» no es una red de confianza</string>
+    <string name="server_pause_new_unencrypted">«%1$s» es nueva y el tráfico no está cifrado</string>
+    <string name="server_pause_wired_new">esta red por cable es nueva y el tráfico no está cifrado</string>
+    <string name="server_pause_no_wifi_permission">no se puede leer el nombre de la Wi-Fi. Permite los detalles de Wi-Fi en droid-mcp.</string>
+    <string name="server_pause_location_off">no se puede leer el nombre de la Wi-Fi con la ubicación desactivada.</string>
+    <string name="server_pause_hidden_in_background">Android oculta el nombre de la Wi-Fi a las apps en segundo plano. Abre droid-mcp para comprobar esta red.</string>
+
+    <!-- Why the server couldn't start (Home) -->
+    <string name="server_error_background_start">Android no ha dejado que el servidor se inicie en segundo plano. Abre la app y vuelve a intentarlo.</string>
+    <string name="server_error_https_port_busy">Otra app ya usa el puerto %1$d (HTTPS). Desactiva HTTPS o cierra esa app.</string>
+    <string name="server_error_port_busy">El puerto %1$d ya está en uso. Elige otro puerto en Ajustes.</string>
+    <string name="server_error_could_not_start">No se ha podido iniciar el servidor.</string>
+
+    <!-- Server notification -->
+    <string name="service_notification_title_on">droid-mcp está activo</string>
+    <string name="service_notification_title_paused">droid-mcp está en pausa</string>
+    <string name="service_notification_starting">Iniciando el servidor</string>
+    <string name="service_notification_usb_only">Escuchando solo por USB, en el puerto %1$d</string>
+    <string name="service_notification_listening">Escuchando en %1$s:%2$d</string>
+    <string name="service_notification_no_network">En marcha, pero el móvil no tiene red</string>
+    <string name="service_notification_stop">Detener</string>
+    <string name="service_channel_server_name">Servidor MCP</string>
+    <string name="service_channel_server_description">Notificación fija mientras el servidor MCP está en marcha</string>
+
+    <!-- "Tap to resume" notification after a pause only opening the app can end -->
+    <string name="service_channel_paused_name">Servidor en pausa</string>
+    <string name="service_channel_paused_description">Cuando el servidor se pausa hasta que abras la app</string>
+    <string name="service_paused_alert_title">droid-mcp en pausa</string>
+    <string name="service_paused_alert_text">Toca para comprobar esta Wi-Fi y reanudar.</string>
+    <string name="service_paused_alert_details">Android ocultó el nombre de la Wi-Fi mientras droid-mcp estaba en segundo plano, así que no puede saber si esta red es de confianza. Toca para comprobarla; el servidor se reanuda en una Wi-Fi de confianza.</string>
+
+    <!-- Screen capture notification -->
+    <string name="service_capture_title">Las capturas de pantalla están activadas</string>
+    <string name="service_capture_text">Los clientes conectados pueden capturar la pantalla hasta que lo detengas</string>
+    <string name="service_channel_capture_name">Captura de pantalla</string>
+    <string name="service_channel_capture_description">Se muestra mientras la app tiene un token de captura de pantalla</string>
+
+    <!-- Quick Settings tile subtitle -->
+    <string name="service_tile_on">Activado</string>
+    <string name="service_tile_starting">Iniciando</string>
+    <string name="service_tile_paused">En pausa</string>
+    <string name="service_tile_error">Error</string>
+    <string name="service_tile_off">Desactivado</string>
+
+    <!-- The phone's .local name (Settings) -->
+    <string name="localname_no_ipv4">Sin dirección IPv4</string>
+    <string name="localname_error_empty">Escribe un nombre</string>
+    <string name="localname_error_too_long">Usa menos de 64 caracteres</string>
+    <string name="localname_error_characters">Usa letras minúsculas, números y guiones</string>
+    <string name="localname_error_dash">No empieces ni termines con un guion</string>
+</resources>

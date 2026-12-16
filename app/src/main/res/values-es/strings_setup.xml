@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header -->
+    <string name="setup_title_first_run">Deja que tu IA use este móvil</string>
+    <string name="setup_title_permissions">Permisos</string>
+    <string name="setup_intro">Activa solo aquello con lo que te sientas cómodo. Los clientes solo ven una herramienta cuando permites lo que necesita.</string>
+    <string name="setup_allowed_progress">%1$d de %2$d permitidos</string>
+    <plurals name="setup_tools_ready">
+        <item quantity="one">%1$d herramienta lista</item>
+        <item quantity="other">%1$d herramientas listas</item>
+        <item quantity="many">%1$d herramientas listas</item>
+    </plurals>
+
+    <!-- Capability rows -->
+    <plurals name="setup_unlocks_tools">
+        <item quantity="one">Desbloquea %1$d herramienta</item>
+        <item quantity="other">Desbloquea %1$d herramientas</item>
+        <item quantity="many">Desbloquea %1$d herramientas</item>
+    </plurals>
+    <string name="setup_capability_allowed">%1$s permitido</string>
+
+    <!-- Restricted settings hint -->
+    <string name="setup_restricted_hint">Si Android muestra \"Ajuste restringido\" para el control de pantalla o el acceso a notificaciones, abre Información de la app, toca el menú (arriba a la derecha) y elige \"Permitir ajustes restringidos\". Android lo hace con las apps instaladas fuera de Play Store.</string>
+    <string name="setup_open_app_info">Abrir Información de la app</string>
+
+    <!-- Bottom bar -->
+    <string name="setup_continue">Continuar</string>
+    <string name="setup_change_later">Puedes cambiar todo esto más tarde.</string>
+</resources>

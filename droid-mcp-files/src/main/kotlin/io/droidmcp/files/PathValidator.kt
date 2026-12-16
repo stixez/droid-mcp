@@ -20,7 +20,7 @@ internal object PathValidator {
         get() {
             val dir = Environment.getExternalStorageDirectory().absolutePath
             val cached = cachedRoot
-            val canonical = if (cached?.first == dir) cached.second else File(dir).canonicalPath.also { cachedRoot = dir to it }
+            val canonical = if (cached != null && cached.first == dir) cached.second else File(dir).canonicalPath.also { cachedRoot = dir to it }
             return listOf(canonical)
         }
 

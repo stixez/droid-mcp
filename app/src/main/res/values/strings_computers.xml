@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Computers: list -->
+    <string name="computers_title">Computers</string>
+    <string name="computers_add">Add a computer</string>
+    <string name="computers_intro">Give each computer its own token. You can then disconnect one, say a lost laptop, without re-pairing the others. The command on Home keeps working as the shared token.</string>
+    <string name="computers_empty">No computers yet</string>
+    <!-- %1$s: relative time, like "5 minutes ago" -->
+    <string name="computers_last_used">Last used %1$s</string>
+    <!-- %1$s: date -->
+    <string name="computers_added_not_used">Added %1$s · not used yet</string>
+    <string name="computers_disconnect_description">Disconnect %1$s</string>
+
+    <!-- Computers: disconnect and replace token dialogs -->
+    <string name="computers_disconnect_title">Disconnect %1$s?</string>
+    <string name="computers_disconnect_text">Its token stops working right away. Other computers stay connected.</string>
+    <string name="computers_disconnect">Disconnect</string>
+    <string name="computers_replace_title">Replace %1$s\'s token?</string>
+    <string name="computers_replace_text">The current token stops working right away. Run the new command on %1$s to connect it again. Do this if the token may have leaked.</string>
+    <string name="computers_replace">Replace</string>
+
+    <!-- Computers: add dialog -->
+    <string name="computers_name_label">Name</string>
+    <string name="computers_name_placeholder">Work laptop</string>
+    <string name="computers_create_token">Create token</string>
+    <string name="computers_name_error_empty">Give it a name, like \"Work laptop\"</string>
+    <string name="computers_name_error_too_long">Keep it under %1$d characters</string>
+    <string name="computers_name_error_reserved">That name is reserved</string>
+    <string name="computers_name_error_characters">Use letters, numbers and spaces</string>
+    <string name="computers_name_error_taken">You already have a computer with that name</string>
+
+    <!-- Computers: command sheet. PHONE_IP is a placeholder in the command: keep it as is. -->
+    <string name="computers_connect_title">Connect %1$s</string>
+    <string name="computers_connect_text">Run this on %1$s. It uses a token only this computer has.</string>
+    <string name="computers_connect_tls">The server uses HTTPS. Set up the certificate on %1$s as shown on Home.</string>
+    <string name="computers_connect_no_address">Replace PHONE_IP with the phone\'s address once it\'s on Wi-Fi.</string>
+    <string name="computers_copy_command">Copy command</string>
+    <string name="computers_copy_json">Copy JSON</string>
+    <!-- What was copied, shown as "%1$s copied" -->
+    <string name="computers_copied_command">Command</string>
+    <string name="computers_copied_config">Config</string>
+    <string name="computers_view_activity">View activity</string>
+    <string name="computers_new_token">New token</string>
+    <string name="computers_new_token_message">New token for %1$s. The old one no longer works</string>
+    <string name="computers_revoked_message">%1$s can no longer connect</string>
+
+    <!-- Computers: access -->
+    <string name="computers_access_title">What it can use</string>
+    <string name="computers_access_everything">Every tool</string>
+    <string name="computers_access_everything_subtitle">Everything you\'ve switched on in Tools</string>
+    <string name="computers_access_read_only">Read only</string>
+    <string name="computers_access_read_only_subtitle">It can look things up, but not send, change or delete anything</string>
+    <string name="computers_access_chosen">Only tools I choose</string>
+    <string name="computers_access_chosen_subtitle">Pick them from a list</string>
+    <string name="computers_change_tools">Change tools</string>
+    <string name="computers_access_note">Changes apply at once, also to a computer that\'s connected now.</string>
+    <string name="computers_access_summary_everything">Can use every tool</string>
+    <string name="computers_access_summary_read_only">Can only read</string>
+    <string name="computers_access_summary_none">Can\'t use any tools</string>
+    <plurals name="computers_access_summary_chosen">
+        <item quantity="one">Can use %1$d chosen tool</item>
+        <item quantity="other">Can use %1$d chosen tools</item>
+    </plurals>
+    <string name="computers_chosen_tools_none">%1$s can\'t use any tools now</string>
+    <!-- %1$s: computer name, %2$d: number of tools -->
+    <plurals name="computers_chosen_tools">
+        <item quantity="one">%1$s can use %2$d tool</item>
+        <item quantity="other">%1$s can use %2$d tools</item>
+    </plurals>
+
+    <!-- Computers: tool chooser -->
+    <string name="computers_chooser_title">Tools for %1$s</string>
+    <string name="computers_chooser_search">Search tools</string>
+    <plurals name="computers_chooser_count">
+        <item quantity="one">%1$d chosen</item>
+        <item quantity="other">%1$d chosen</item>
+    </plurals>
+    <string name="computers_chooser_empty">No tools are switched on yet. Allow some in Tools first.</string>
+</resources>

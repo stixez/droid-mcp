@@ -1,10 +1,14 @@
 package io.droidmcp.app.feature.home
 
+import io.droidmcp.app.R
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.Capability
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
+import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.ServerStatus
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.core.ToolCallAudit
 
 /** Which client the connect card shows instructions for. */
@@ -29,6 +33,12 @@ data class HomeState(
     val tls: Boolean = false,
     /** SHA-256 of the HTTPS certificate clients pin; null while HTTPS is off or not started. */
     val tlsFingerprint: String? = null,
+    /** The HTTPS certificate (PEM) for clients that trust it as a file; null like [tlsFingerprint]. */
+    val tlsCertificate: String? = null,
+    /** Whether computers can reach the phone as `<name>.local`. */
+    val localName: LocalNameState = LocalNameState.Off,
+    /** The user chose the IP address over the `.local` name. */
+    val preferIp: Boolean = false,
     val client: ClientKind = ClientKind.ClaudeCode,
     val route: Route = Route.Wifi,
     /** USB was picked for the user because there was no Wi-Fi address; undone when one appears. */
@@ -48,8 +58,10 @@ data class HomeState(
     val callsTodayCapped: Boolean = false,
     /** A newer release the user hasn't dismissed, or null. */
     val updateAvailable: String? = null,
-    /** "Try asking" suggestions for what's allowed right now. */
-    val examples: List<String> = emptyList(),
+    /** "Try asking" suggestions for what's allowed right now, as string resources read when shown. */
+    val examples: List<Int> = emptyList(),
+    /** The HTTPS certificate was made again; computers need the new one. */
+    val certificateChanged: Boolean = false,
 ) {
     /** Running and no call has come in since the server started. */
     val waitingForFirstCall: Boolean
@@ -69,7 +81,7 @@ data class HomeState(
             val secure = live?.tls ?: tls
             val host = when (route) {
                 Route.Usb -> "localhost"
-                Route.Wifi -> network?.address ?: return null
+                Route.Wifi -> wifiName?.let(::localHost) ?: network?.address ?: return null
             }
             return ConnectionInfo(host = host, port = p, tls = secure, token = t)
         }
@@ -93,6 +105,22 @@ data class HomeState(
         }
 
     val isRunning: Boolean get() = status is ServerStatus.Running
+
+    /** The `.local` name the Wi-Fi command uses, or null when it uses the IP address. */
+    val wifiName: String? get() = (localName as? LocalNameState.Active)?.name
+        // Only over HTTPS: see localNameTarget.
+        ?.takeIf { (status as? ServerStatus.Running)?.tls == true }
+        ?.takeUnless { preferIp }
+
+    /** The phone answers for its name, so the user can choose between the name and the IP. */
+    val canUseName: Boolean get() = localName is LocalNameState.Active && route == Route.Wifi
+
+    /**
+     * HTTPS over Wi-Fi by IP address: the certificate names `localhost` and the `.local` name, not
+     * addresses, so clients that check names (Claude Code) will refuse it.
+     */
+    val certificateMismatch: Boolean
+        get() = connection?.let { it.tls && route == Route.Wifi && wifiName == null } ?: false
 
     /** The port clients reach: the running server's, else the saved one. */
     val activePort: Int get() = connection?.port ?: (status as? ServerStatus.Running)?.port ?: port
@@ -118,7 +146,6 @@ fun HomeState.withNetwork(n: LocalNetwork): HomeState = when {
 
 sealed interface HomeIntent {
     data object ToggleServer : HomeIntent
-    data object Restart : HomeIntent
     data class SelectClient(val client: ClientKind) : HomeIntent
     data class SelectRoute(val route: Route) : HomeIntent
     data object ToggleTokenVisible : HomeIntent
@@ -137,6 +164,17 @@ sealed interface HomeIntent {
     data object AllowBackgroundLocation : HomeIntent
     data object DismissPausedWhileClosed : HomeIntent
     data object ServeOnThisNetwork : HomeIntent
+    data class SetPreferIp(val value: Boolean) : HomeIntent
+    data object CopyCertificate : HomeIntent
+    data object ShareCertificate : HomeIntent
+    data class CopyTrustCommand(val shell: TrustShell) : HomeIntent
+    data object DismissCertificateChanged : HomeIntent
+}
+
+/** Where the user starts Claude Code, for the line that makes it trust the phone's certificate. */
+enum class TrustShell(val label: String) {
+    Posix("macOS / Linux"),
+    PowerShell("Windows"),
 }
 
 sealed interface HomeEffect {
@@ -147,28 +185,35 @@ sealed interface HomeEffect {
     data object NavigateComputers : HomeEffect
     data class OpenUrl(val url: String) : HomeEffect
     data class LaunchGrant(val capability: Capability) : HomeEffect
+
+    /** Offer [pem] as a `.pem` file through the share sheet (email, Quick Share, a chat…). */
+    data class ShareCertificate(val pem: String) : HomeEffect
 }
 
 /**
  * Pure: up to three example prompts for what the user has allowed, most telling first. Each one
  * shows a capability the user just turned on, so the value is obvious.
  */
-fun examplePrompts(granted: Set<String>, limit: Int = 3): List<String> {
+fun examplePrompts(granted: Set<String>, limit: Int = 3): List<String> =
+    examplePromptIds(granted, limit).map { Strings.get(it) }
+
+/** [examplePrompts] as string resources, so the screen reads them in the current language. */
+fun examplePromptIds(granted: Set<String>, limit: Int = 3): List<Int> {
     val byCapability = listOf(
-        Capabilities.CALENDAR to "What's on my calendar today?",
-        Capabilities.NOTIFICATION_ACCESS to "Which notifications did I miss this morning?",
-        Capabilities.SMS to "Summarise my unread texts.",
-        Capabilities.USAGE_ACCESS to "Which apps did I use most this week?",
+        Capabilities.CALENDAR to R.string.home_example_calendar,
+        Capabilities.NOTIFICATION_ACCESS to R.string.home_example_notifications,
+        Capabilities.SMS to R.string.home_example_sms,
+        Capabilities.USAGE_ACCESS to R.string.home_example_usage,
         // Not a system Settings screen: Android hides overlays there, so guide_user would show nothing.
-        Capabilities.OPEN_APPS to "Open the Clock app on my phone and point me to where I add an alarm.",
-        Capabilities.SCREEN_CONTROL to "Open Settings on my phone and turn on dark mode.",
-        Capabilities.CONTACTS to "What's Alex's phone number?",
-        Capabilities.PHOTOS to "Find the photos I took last weekend.",
-        Capabilities.LOCATION to "Where is my phone right now?",
+        Capabilities.OPEN_APPS to R.string.home_example_open_apps,
+        Capabilities.SCREEN_CONTROL to R.string.home_example_screen_control,
+        Capabilities.CONTACTS to R.string.home_example_contacts,
+        Capabilities.PHOTOS to R.string.home_example_photos,
+        Capabilities.LOCATION to R.string.home_example_location,
     )
     val always = listOf(
-        "How much battery and storage does my phone have?",
-        "Set a 10 minute timer on my phone.",
+        R.string.home_example_battery,
+        R.string.home_example_timer,
     )
     return (byCapability.filter { (id, _) -> id in granted }.map { it.second } + always).take(limit)
 }

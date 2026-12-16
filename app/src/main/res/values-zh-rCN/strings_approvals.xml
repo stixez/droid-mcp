@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The approval request: title, who asks, details -->
+    <string name="approval_title">允许 %1$s？</string>
+    <string name="approval_requester_any">一个已连接的客户端</string>
+    <string name="approval_no_details">无详细信息</string>
+    <plurals name="approval_more_characters">
+        <item quantity="other">…（还有 %1$d 个字符）</item>
+    </plurals>
+    <string name="approval_screen_control_warning">允许 1 小时后，它可以在接下来的一小时内在任何应用中点按和输入，包括发送消息。</string>
+
+    <!-- Approval notification -->
+    <string name="approval_open_to_read_all">请先打开查看完整内容，再决定是否允许。</string>
+    <string name="approval_public_title">有客户端正在等待你的确认</string>
+    <string name="approval_public_text">解锁后查看它想做什么</string>
+    <string name="approval_action_allow">允许</string>
+    <string name="approval_action_review">查看</string>
+    <string name="approval_action_allow_hour">允许 1 小时</string>
+    <string name="approval_action_deny">拒绝</string>
+    <string name="approval_channel_name">确认</string>
+    <string name="approval_channel_description">在已连接的客户端发送、删除或更改内容前先询问你</string>
+</resources>

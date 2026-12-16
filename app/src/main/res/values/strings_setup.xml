@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Setup screen: first launch, and Permissions when reopened. Capability text is in strings_capabilities.xml. -->
+<resources>
+    <!-- Header -->
+    <string name="setup_title_first_run">Let your AI use this phone</string>
+    <string name="setup_title_permissions">Permissions</string>
+    <string name="setup_intro">Turn on only what you\'re comfortable with. Clients see a tool only after you allow what it needs.</string>
+    <string name="setup_allowed_progress">%1$d of %2$d allowed</string>
+    <plurals name="setup_tools_ready">
+        <item quantity="one">%1$d tool ready</item>
+        <item quantity="other">%1$d tools ready</item>
+    </plurals>
+
+    <!-- Capability rows -->
+    <plurals name="setup_unlocks_tools">
+        <item quantity="one">Unlocks %1$d tool</item>
+        <item quantity="other">Unlocks %1$d tools</item>
+    </plurals>
+    <string name="setup_capability_allowed">%1$s allowed</string>
+
+    <!-- Restricted settings hint -->
+    <string name="setup_restricted_hint">If Android shows \"Restricted setting\" for screen control or notification access, open App info, tap the menu (top right) and choose \"Allow restricted settings\". Android does this for apps installed outside the Play Store.</string>
+    <string name="setup_open_app_info">Open App info</string>
+
+    <!-- Bottom bar -->
+    <string name="setup_continue">Continue</string>
+    <string name="setup_change_later">You can change all of this later.</string>
+</resources>

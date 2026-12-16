@@ -4,15 +4,18 @@ import android.content.Context
 import android.location.LocationManager
 import android.util.Log
 import com.topjohnwu.superuser.Shell
+import io.droidmcp.app.R
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionSource
+import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.settings.SettingsStore
 import io.droidmcp.app.data.tools.ToolCatalog
 import io.droidmcp.app.service.McpServerService
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.calendar.CalendarTools
 import io.droidmcp.contacts.ContactsTools
 import io.droidmcp.core.AuditSink
@@ -35,7 +38,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
@@ -67,12 +72,21 @@ sealed interface ServerStatus {
      * The service is up but not listening, because of the network the phone is on. With
      * [canServeHere] the user can serve on it anyway ([ServerControl.serveOnThisNetwork]).
      */
-    data class Paused(val reason: String, val canServeHere: Boolean = false) : ServerStatus
+    data class Paused(
+        val reason: String,
+        val canServeHere: Boolean = false,
+        /** Only opening the app can end it: Android hides the Wi-Fi name from background apps. */
+        val needsAppOpen: Boolean = false,
+    ) : ServerStatus {
+        /** [reason] without its "Paused: " prefix, capitalised, for places that already say it's paused. */
+        val detail: String
+            get() = reason.removePrefix(Strings.get(R.string.server_paused_reason, "")).replaceFirstChar { it.uppercase() }
+    }
 
     data class Failed(val reason: String) : ServerStatus
 }
 
-/** The settings that are baked into a server when it's built; changing them needs a restart. */
+/** The settings that are baked into a server when it's built; changing them restarts it ([ServerController]). */
 private data class BakedSettings(
     val port: Int,
     val readOnly: Boolean,
@@ -82,11 +96,14 @@ private data class BakedSettings(
     val confirmRiskyCalls: Boolean,
     val token: String?,
     val usbOnly: Boolean,
+    /** The names in the HTTPS certificate; only matter while HTTPS is on. */
+    val certificateHosts: List<String>?,
 ) {
     // With HTTPS the server always binds the HTTPS port, so the HTTP port doesn't matter then.
     constructor(s: AppSettings) : this(
         s.activePort,
         s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.confirmRiskyCalls, s.token, s.usbOnly,
+        s.certificateHosts(localNameSupported).takeIf { s.tlsEnabled },
     )
 }
 
@@ -94,11 +111,17 @@ private data class BakedSettings(
 interface ServerControl {
     val status: StateFlow<ServerStatus>
 
-    /** True while running with settings that only take effect after a restart. */
+    /**
+     * True while running with saved settings the server wasn't built with. The controller
+     * restarts the server on its own a moment later, so screens show this as "applying".
+     */
     val restartNeeded: StateFlow<Boolean>
 
     /** SHA-256 of the TLS certificate while TLS is on, for clients that pin it. */
     val tlsFingerprint: StateFlow<String?>
+
+    /** The TLS certificate (PEM) while TLS is on, for clients that trust it as a file. */
+    val tlsCertificate: StateFlow<String?>
 
     /**
      * Trusted Wi-Fi paused the server while the app was closed, only because Android hid the
@@ -140,6 +163,23 @@ interface PairingControl {
      * Null if there's no such computer.
      */
     suspend fun replaceToken(name: String): PairedComputer?
+
+    /**
+     * Limit what [name] may use. Applies to its open connections at once: they're told to list
+     * their tools again. [tools] matters only for [AccessLevel.Chosen].
+     */
+    suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>)
+}
+
+/**
+ * Pure: whether the client with [label] may see and call [toolName]. The shared token ("primary")
+ * and an open server ("anonymous") get everything the phone offers; a paired computer gets what
+ * its access allows; any other label (a computer removed a moment ago) gets nothing.
+ */
+fun clientAllows(computers: Map<String, PairedComputer>, label: String, toolName: String, readOnly: Boolean): Boolean {
+    // A paired computer's limits come first, whatever its name (a restored backup isn't checked by the UI).
+    computers[label]?.let { return it.allows(toolName, readOnly) }
+    return label == TokenStore.PRIMARY_LABEL || label == HttpTransport.ANONYMOUS_LABEL
 }
 
 /**
@@ -178,6 +218,9 @@ class ServerController(
     private val _tlsFingerprint = MutableStateFlow<String?>(null)
     override val tlsFingerprint: StateFlow<String?> = _tlsFingerprint.asStateFlow()
 
+    private val _tlsCertificate = MutableStateFlow<String?>(null)
+    override val tlsCertificate: StateFlow<String?> = _tlsCertificate.asStateFlow()
+
     private val _pausedWhileClosed = MutableStateFlow(false)
     override val pausedWhileClosed: StateFlow<Boolean> = _pausedWhileClosed.asStateFlow()
 
@@ -210,6 +253,13 @@ class ServerController(
     private val buildLock = Mutex()
 
     private var restartPending = false
+
+    /**
+     * The user stopped the server and it hasn't started since. Status stays Running until the old
+     * instance finishes shutting down (up to ~2 s), and a settings change landing in that window
+     * mustn't restart what the user just turned off.
+     */
+    @Volatile private var stopRequested = false
 
     /** A restart was asked for while starting (e.g. the token changed); do it once running. */
     private var restartAfterStart = false
@@ -256,6 +306,18 @@ class ServerController(
     /** Address the user chose to serve on while the Wi-Fi name was hidden; cleared when it changes. */
     private val servedHere = MutableStateFlow<String?>(null)
 
+    /**
+     * Paired computers by name, as the client policy reads them on every request. Kept here and
+     * updated in the same step as the token store, rather than read from [currentSettings], which
+     * catches up with a save a moment later: a computer added a moment ago must get its tools.
+     */
+    @Volatile
+    private var computers: Map<String, PairedComputer> = emptyMap()
+
+    private fun rememberComputers(list: List<PairedComputer>) {
+        computers = list.associateBy { it.name }
+    }
+
     init {
         // Grants and revocations while running: add or drop the affected tools in place. The SDK
         // announces the change to connected clients (notifications/tools/list_changed).
@@ -269,6 +331,12 @@ class ServerController(
         scope.launch {
             combine(network, currentSettings) { net, s -> net.takeIf { learnTrust(it, s, servedHere.value) != null } }
                 .collect { net -> if (net != null) settings.update { s -> learnTrust(net, s, servedHere.value) ?: s } }
+        }
+        // Settings baked into the server (port, HTTPS, read-only, approvals…) apply by restarting
+        // it. The pause lets a burst of changes (a few switches in a row) cost one restart.
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        scope.launch {
+            restartNeeded.debounce(APPLY_DELAY_MS).filter { it }.collect { restartIfRunning() }
         }
         // Pause and resume as the network changes: trusted Wi-Fi only, or unencrypted on a new Wi-Fi.
         scope.launch {
@@ -286,6 +354,7 @@ class ServerController(
         val current = _status.value
         if (current is ServerStatus.Running || current is ServerStatus.Starting || current is ServerStatus.Paused) return
         starts++
+        stopRequested = false
         stopWhenForeground = false
         _status.value = ServerStatus.Starting
         try {
@@ -293,11 +362,12 @@ class ServerController(
         } catch (e: Exception) {
             // ForegroundServiceStartNotAllowedException when started from the background.
             Log.e(TAG, "Couldn't start the server service", e)
-            _status.value = ServerStatus.Failed(BACKGROUND_START_REFUSED)
+            _status.value = ServerStatus.Failed(Strings.get(R.string.server_error_background_start))
         }
     }
 
     override fun stop() {
+        stopRequested = true
         restartPending = false
         restartAfterStart = false
         stopService()
@@ -326,6 +396,7 @@ class ServerController(
     }
 
     override fun restartIfRunning() {
+        if (stopRequested) return
         when (_status.value) {
             is ServerStatus.Running, is ServerStatus.Paused -> restart()
             // A build in progress may already hold the old settings (e.g. the old token).
@@ -353,15 +424,31 @@ class ServerController(
         // has finished, so the live server gets it here. Never neither.
         buildLock.withLock {
             settings.update { s -> s.copy(pairedComputers = s.pairedComputers.filterNot { it.name == computer.name } + computer) }
+            rememberComputers(settings.snapshot().pairedComputers)
             server?.restoreClient(computer.toClient())
         }
         return computer
+    }
+
+    override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) {
+        buildLock.withLock {
+            settings.update { s ->
+                s.copy(
+                    pairedComputers = s.pairedComputers.map {
+                        if (it.name == name) it.copy(access = access, allowedTools = tools) else it
+                    },
+                )
+            }
+            rememberComputers(settings.snapshot().pairedComputers)
+            server?.clientAccessChanged()
+        }
     }
 
     override suspend fun replaceToken(name: String): PairedComputer? = buildLock.withLock {
         val old = settings.snapshot().pairedComputers.firstOrNull { it.name == name } ?: return@withLock null
         val fresh = old.copy(token = SettingsRepository.newToken())
         settings.update { s -> s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) fresh else it }) }
+        rememberComputers(settings.snapshot().pairedComputers)
         // Same label: replaces the old token in the live server.
         server?.restoreClient(fresh.toClient())
         fresh
@@ -370,6 +457,7 @@ class ServerController(
     override suspend fun revokeComputer(name: String) {
         buildLock.withLock {
             settings.update { s -> s.copy(pairedComputers = s.pairedComputers.filterNot { it.name == name }) }
+            rememberComputers(settings.snapshot().pairedComputers)
             server?.revokeClient(name)
         }
     }
@@ -406,6 +494,7 @@ class ServerController(
             permissions.refresh()
 
             val tools = catalog.availableTools(snapshot, permissions.granted.value)
+            rememberComputers(snapshot.pairedComputers)
             val builder = DroidMcp.builder()
                 .addTools(tools)
                 .enableHttpServer(
@@ -418,6 +507,8 @@ class ServerController(
                 )
                 .withAuditSink(auditSink())
                 .addBuiltInPrompts()
+                // Read on every request, so access changes apply without a restart.
+                .restrictClientTools { label, tool -> clientAllows(computers, label, tool.name, tool.annotations.readOnlyHint) }
             // Providers check their own permissions and stay empty without them.
             listOf(
                 MediaTools.resources(context),
@@ -436,10 +527,24 @@ class ServerController(
                     confirmer = confirmer,
                 )
             }
+            var certificate: String? = null
             if (snapshot.tlsEnabled) {
-                builder.enableTls(
-                    SelfSignedCert.loadOrCreate(File(context.filesDir, TLS_KEYSTORE), httpsPort = AppSettings.TLS_PORT),
+                // The names let clients that check them (Claude Code via NODE_EXTRA_CA_CERTS)
+                // accept the certificate. A certificate missing one is made again, new fingerprint.
+                val keystore = tlsKeystoreFile(context)
+                val before = keystore.takeIf { it.exists() }?.lastModified()
+                val tls = SelfSignedCert.loadOrCreate(
+                    keystore,
+                    httpsPort = AppSettings.TLS_PORT,
+                    dnsNames = snapshot.certificateHosts(localNameSupported),
+                    ipAddresses = listOf(HttpTransport.LOOPBACK),
                 )
+                certificate = tls.certificatePem
+                builder.enableTls(tls)
+                // An existing certificate was replaced: clients holding the old one stop connecting.
+                if (before != null && keystore.lastModified() != before) {
+                    scope.launch { settings.update { it.copy(certificateChanged = true) } }
+                }
             }
 
             val fresh = builder.build()
@@ -452,6 +557,7 @@ class ServerController(
                 server = fresh
                 built.value = snapshot.copy(token = token)
                 _tlsFingerprint.value = fresh.tlsFingerprint
+                _tlsCertificate.value = certificate
                 builtShellBackend = shellBackend()
             }
             fresh
@@ -510,7 +616,7 @@ class ServerController(
             stoppedOnPurpose && starts != startsAtStop && _status.value == ServerStatus.Starting -> Unit
             // The service ended before it ever ran and nobody asked it to: Android refused it.
             _status.value == ServerStatus.Starting && !stoppedOnPurpose && !restartPending ->
-                _status.value = ServerStatus.Failed(BACKGROUND_START_REFUSED)
+                _status.value = ServerStatus.Failed(Strings.get(R.string.server_error_background_start))
             else -> _status.value = ServerStatus.Stopped
         }
         if (restartPending) {
@@ -525,11 +631,19 @@ class ServerController(
         server = null
         built.value = null
         _tlsFingerprint.value = null
+        _tlsCertificate.value = null
     }
 
     /** Null when the network is fine to serve on, else why not. HTTPS and USB only as built, if running. */
     private fun verdict(net: LocalNetwork, s: AppSettings, used: AppSettings?, here: String?): TrustVerdict? =
-        trustVerdict(net, saved = s, bound = used ?: s, servedHere = here, hiddenName = ::hiddenSsidReason)
+        trustVerdict(
+            net,
+            saved = s,
+            bound = used ?: s,
+            servedHere = here,
+            hiddenInBackground = { hiddenSsidCause() == HiddenSsid.IN_BACKGROUND },
+            hiddenName = ::hiddenSsidReason,
+        )
 
     override fun serveOnThisNetwork() {
         val net = currentNetwork()
@@ -541,22 +655,31 @@ class ServerController(
         scope.launch { settings.update { s -> trustNetwork(net, s) ?: s } }
     }
 
-    /** Why the Wi-Fi name can't be read, in words the user can act on. */
-    private fun hiddenSsidReason(): String = when {
-        Capabilities.WIFI !in permissions.granted.value ->
-            "Paused: can't read the Wi-Fi name. Allow Wi-Fi details in droid-mcp."
-        context.getSystemService(LocationManager::class.java)?.isLocationEnabled == false ->
-            "Paused: can't read the Wi-Fi name while Location is off."
+    /** Why the Wi-Fi name can't be read. */
+    private enum class HiddenSsid { NO_PERMISSION, LOCATION_OFF, IN_BACKGROUND }
+
+    private fun hiddenSsidCause(): HiddenSsid = when {
+        Capabilities.WIFI !in permissions.granted.value -> HiddenSsid.NO_PERMISSION
+        context.getSystemService(LocationManager::class.java)?.isLocationEnabled == false -> HiddenSsid.LOCATION_OFF
         // Android shows the name only to an app in use; after a restart or a network change in the
         // background that isn't us yet. Opening the app reads it again.
-        else -> HIDDEN_IN_BACKGROUND
+        else -> HiddenSsid.IN_BACKGROUND
     }
 
+    /** Why the Wi-Fi name can't be read, in words the user can act on. */
+    private fun hiddenSsidReason(): String = pausedReason(
+        when (hiddenSsidCause()) {
+            HiddenSsid.NO_PERMISSION -> R.string.server_pause_no_wifi_permission
+            HiddenSsid.LOCATION_OFF -> R.string.server_pause_location_off
+            HiddenSsid.IN_BACKGROUND -> R.string.server_pause_hidden_in_background
+        },
+    )
+
     private fun paused(verdict: TrustVerdict): ServerStatus.Paused {
-        if (verdict.reason == HIDDEN_IN_BACKGROUND && !Capabilities.BACKGROUND_LOCATION.isGranted(context)) {
+        if (verdict.needsAppOpen && !Capabilities.BACKGROUND_LOCATION.isGranted(context)) {
             _pausedWhileClosed.value = true
         }
-        return ServerStatus.Paused(verdict.reason, verdict.canServeHere)
+        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.needsAppOpen)
     }
 
     override fun dismissPausedWhileClosed() {
@@ -660,23 +783,24 @@ class ServerController(
     private fun describe(error: Exception): String = when {
         error is BindException || error.cause is BindException ->
             if (attemptedPort == AppSettings.TLS_PORT) {
-                "Port ${AppSettings.TLS_PORT} (HTTPS) is already in use by another app. Turn HTTPS off or close that app."
+                Strings.get(R.string.server_error_https_port_busy, AppSettings.TLS_PORT)
             } else {
-                "Port $attemptedPort is already in use. Pick another port in Settings."
+                Strings.get(R.string.server_error_port_busy, attemptedPort)
             }
-        else -> error.message ?: "The server couldn't start."
+        else -> error.message ?: Strings.get(R.string.server_error_could_not_start)
     }
 
     private companion object {
         const val TAG = "ServerController"
-        const val TLS_KEYSTORE = "droid-mcp-tls.p12"
         const val PORT_RELEASE_WINDOW_MS = 5_000L
         const val PORT_RETRY_DELAY_MS = 800L
-        const val BACKGROUND_START_REFUSED = "Android didn't let the server start in the background. Open the app and try again."
-        const val HIDDEN_IN_BACKGROUND =
-            "Paused: Android hides the Wi-Fi name from apps in the background. Open droid-mcp to check this network."
+        /** How long settings must stay unchanged before the server restarts to apply them. */
+        const val APPLY_DELAY_MS = 1_500L
     }
 }
+
+/** Where the HTTPS key and certificate live; a backup with secrets carries this file. */
+fun tlsKeystoreFile(context: Context): File = File(context.filesDir, "droid-mcp-tls.p12")
 
 private fun PairedComputer.toClient() = TokenStore.PairedClient(label = name, token = token, createdAt = createdAt)
 

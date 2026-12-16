@@ -9,7 +9,15 @@ import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionRepository
+import io.droidmcp.app.data.backup.BackupManager
+import io.droidmcp.app.ui.text.Strings
+import io.droidmcp.app.data.backup.DocumentIo
+import io.droidmcp.app.data.server.LocalNameResponder
+import io.droidmcp.app.data.server.tlsKeystoreFile
+import androidx.core.net.toUri
+import kotlinx.coroutines.withContext
 import io.droidmcp.app.data.server.LocalNetwork
+import io.droidmcp.app.data.server.localNameTarget
 import io.droidmcp.app.data.server.NetworkAddress
 import io.droidmcp.app.data.server.ServerController
 import io.droidmcp.app.data.settings.SettingsRepository
@@ -26,6 +34,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -108,6 +118,27 @@ class AppGraph(app: Application) {
         currentNetwork = network::current,
     )
 
+    val backups = BackupManager(settings, server, tlsKeystoreFile(app))
+
+    /** Reads and writes the files the user picks for backups. */
+    val documents = object : DocumentIo {
+        override suspend fun read(uri: String): ByteArray = withContext(Dispatchers.IO) {
+            app.contentResolver.openInputStream(uri.toUri())?.use { input ->
+                // A backup is a few KB; refuse anything absurd instead of filling memory.
+                val bytes = input.readNBytesCompat(MAX_BACKUP_BYTES + 1)
+                require(bytes.size <= MAX_BACKUP_BYTES) { "File too large" }
+                bytes
+            } ?: error("Couldn't open $uri")
+        }
+
+        override suspend fun write(uri: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
+            app.contentResolver.openOutputStream(uri.toUri(), "wt")?.use { it.write(bytes) } ?: error("Couldn't open $uri")
+        }
+    }
+
+    /** Answers for `<name>.local` while the server serves on Wi-Fi; see [localNameTarget]. */
+    val localName = LocalNameResponder(app)
+
     init {
         // Shizuku's binder arrives asynchronously after process start, and can die with the
         // Shizuku app. Re-check so the shell tools appear or disappear on their own.
@@ -121,6 +152,13 @@ class AppGraph(app: Application) {
                 if (visible) confirmations.onAppForegrounded() else confirmations.onAppBackgrounded()
             }
         }
+        // Answer for <name>.local while the server is reachable over Wi-Fi. collectLatest stops the
+        // old responder (which says goodbye) whenever the name, the address or the server changes.
+        appScope.launch {
+            combine(server.status, server.currentSettings, networkUpdates) { status, s, net -> localNameTarget(status, s, net) }
+                .distinctUntilChanged()
+                .collectLatest { target -> if (target != null) localName.run(target.first, target.second) else localName.idle() }
+        }
         // A guide on screen could cover an approval's details; take it down when one appears.
         appScope.launch {
             confirmations.pending
@@ -132,6 +170,19 @@ class AppGraph(app: Application) {
 }
 
 private const val SHARE_STOP_MS = 5_000L
+private const val MAX_BACKUP_BYTES = 4 * 1024 * 1024
+
+/** InputStream.readNBytes needs API 33; this reads up to [limit] bytes on any version. */
+private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (out.size() < limit) {
+        val n = read(buffer, 0, minOf(buffer.size, limit - out.size()))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+    }
+    return out.toByteArray()
+}
 
 /** Whether an activity of ours is on screen, and which one (printing needs an Activity). */
 class ForegroundTracker {
@@ -166,6 +217,7 @@ class DroidMcpApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Strings.install(this)
         graph = AppGraph(this)
     }
 }

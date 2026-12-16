@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="accessibility_service_label">droid-mcp-Bildschirmsteuerung</string>
+    <string name="ime_label">droid-mcp-Tastatur</string>
+
+    <!-- Override the SDK's developer-facing text: people read these in Accessibility settings. -->
+    <string name="droid_mcp_accessibility_summary" tools:ignore="UnusedResources">Lässt KI-Clients, die du verbindest, den Bildschirm lesen und für dich tippen, schreiben und scrollen.</string>
+    <string name="droid_mcp_accessibility_description" tools:ignore="UnusedResources">Lässt KI-Clients, die du von deinem Computer aus verbindest, lesen, was auf dem Bildschirm ist, und in jeder App tippen, schreiben und scrollen. Du kannst Tools in der droid-mcp-App ausschalten, und standardmäßig fragt sie dich, bevor etwas gesendet, gelöscht oder geändert wird.</string>
+</resources>

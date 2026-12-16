@@ -9,10 +9,12 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import io.droidmcp.accessibility.AccessibilityTools
+import io.droidmcp.app.R
 import io.droidmcp.bluetooth.BluetoothTools
 import io.droidmcp.calendar.CalendarTools
 import io.droidmcp.calllog.CallLogTools
@@ -67,8 +69,8 @@ object Capabilities {
      */
     val BACKGROUND_LOCATION = Capability(
         id = "background_location",
-        title = "Location all the time",
-        description = "Lets trusted Wi-Fi check the network name while the app is closed.",
+        titleRes = R.string.cap_background_location_title,
+        descriptionRes = R.string.cap_background_location_description,
         section = CapabilitySection.Advanced,
         grant = GrantMethod.Runtime(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION) else emptyList(),
@@ -82,8 +84,8 @@ object Capabilities {
     val all: List<Capability> = listOfNotNull(
         Capability(
             id = NOTIFICATIONS,
-            title = "Notifications",
-            description = "Shows when the server is on, and asks you before a client sends, deletes or changes something.",
+            titleRes = R.string.cap_notifications_title,
+            descriptionRes = R.string.cap_notifications_description,
             section = CapabilitySection.Essentials,
             grant = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 GrantMethod.Runtime(listOf(Manifest.permission.POST_NOTIFICATIONS))
@@ -94,16 +96,16 @@ object Capabilities {
         ),
         Capability(
             id = SCREEN_CONTROL,
-            title = "Screen control",
-            description = "Lets clients read what is on screen and tap, type and scroll for you.",
+            titleRes = R.string.cap_screen_control_title,
+            descriptionRes = R.string.cap_screen_control_description,
             section = CapabilitySection.Essentials,
             grant = GrantMethod.SystemSettings { Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
             isGranted = { AccessibilityTools.permissionStatus(it).granted },
         ),
         Capability(
             id = BACKGROUND,
-            title = "Keep running in the background",
-            description = "Stops battery saving from closing the server while the screen is off. Some phones do this a lot.",
+            titleRes = R.string.cap_background_title,
+            descriptionRes = R.string.cap_background_description,
             section = CapabilitySection.Essentials,
             grant = GrantMethod.SystemSettings { ctx ->
                 Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${ctx.packageName}".toUri())
@@ -117,77 +119,77 @@ object Capabilities {
         // register only once the write permission is granted (same permission group, one dialog).
         runtime(
             CALENDAR,
-            "Calendar",
-            "Read your events and add, move or delete them.",
+            R.string.cap_calendar_title,
+            R.string.cap_calendar_description,
             (CalendarTools.requiredPermissions() + Manifest.permission.WRITE_CALENDAR).distinct(),
         ),
         runtime(
             CONTACTS,
-            "Contacts",
-            "Look up people and add or edit contacts.",
+            R.string.cap_contacts_title,
+            R.string.cap_contacts_description,
             (ContactsTools.requiredPermissions() + Manifest.permission.WRITE_CONTACTS).distinct(),
         ),
-        runtime(SMS, "Messages", "Read and search texts, and send new ones.", SmsTools.requiredPermissions()),
-        runtime(CALL_LOG, "Call history", "See recent and missed calls.", CallLogTools.requiredPermissions()),
-        runtime(PHOTOS, "Photos and videos", "Find photos and videos and read their details.", MediaTools.requiredPermissions()),
+        runtime(SMS, R.string.cap_sms_title, R.string.cap_sms_description, SmsTools.requiredPermissions()),
+        runtime(CALL_LOG, R.string.cap_call_log_title, R.string.cap_call_log_description, CallLogTools.requiredPermissions()),
+        runtime(PHOTOS, R.string.cap_photos_title, R.string.cap_photos_description, MediaTools.requiredPermissions()),
         // Android 13+ needs no permission for files and downloads, so this row only exists before it.
         runtime(
             FILES,
-            "Files and downloads",
-            "Browse and read documents and downloads in shared storage.",
+            R.string.cap_files_title,
+            R.string.cap_files_description,
             (FilesTools.requiredPermissions() + DownloadsTools.requiredPermissions()).distinct(),
         ),
-        runtime(LOCATION, "Location", "Tell clients where the phone is.", LocationTools.requiredPermissions())
+        runtime(LOCATION, R.string.cap_location_title, R.string.cap_location_description, LocationTools.requiredPermissions())
             // Approximate location alone is enough for the location tools.
             ?.copy(isGranted = LocationTools::hasPermissions),
         // Android shows the Wi-Fi name only to apps with precise location (and Location switched on).
         runtime(
             WIFI,
-            "Wi-Fi details",
-            "Read the Wi-Fi name and saved networks. Android asks for precise location for this.",
+            R.string.cap_wifi_title,
+            R.string.cap_wifi_description,
             WifiTools.requiredPermissions(),
         ),
-        runtime(CAMERA, "Camera", "Take photos and short videos on request.", CameraTools.requiredPermissions()),
-        runtime(PHONE, "Phone and SIM", "Read the phone number, SIM and carrier details.", TelephonyTools.requiredPermissions()),
-        runtime(ACTIVITY, "Physical activity", "Read step counts and whether you are walking or still.", HealthTools.requiredPermissions()),
-        runtime(BLUETOOTH, "Nearby devices", "List paired Bluetooth devices.", BluetoothTools.requiredPermissions()),
+        runtime(CAMERA, R.string.cap_camera_title, R.string.cap_camera_description, CameraTools.requiredPermissions()),
+        runtime(PHONE, R.string.cap_phone_title, R.string.cap_phone_description, TelephonyTools.requiredPermissions()),
+        runtime(ACTIVITY, R.string.cap_activity_title, R.string.cap_activity_description, HealthTools.requiredPermissions()),
+        runtime(BLUETOOTH, R.string.cap_bluetooth_title, R.string.cap_bluetooth_description, BluetoothTools.requiredPermissions()),
 
         Capability(
             id = NOTIFICATION_ACCESS,
-            title = "Notification access",
-            description = "Read notifications from every app, reply to them, and control music.",
+            titleRes = R.string.cap_notification_access_title,
+            descriptionRes = R.string.cap_notification_access_description,
             section = CapabilitySection.PhoneControl,
             grant = GrantMethod.SystemSettings { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             isGranted = { PlaybackTools.permissionStatus(it).granted },
         ),
         Capability(
             id = OPEN_APPS,
-            title = "Open apps",
-            description = "Display over other apps, so clients can open apps while droid-mcp is in the background.",
+            titleRes = R.string.cap_open_apps_title,
+            descriptionRes = R.string.cap_open_apps_description,
             section = CapabilitySection.PhoneControl,
             grant = GrantMethod.SystemSettings { OverlayController(it).permissionIntent() },
             isGranted = { Settings.canDrawOverlays(it) },
         ),
         Capability(
             id = USAGE_ACCESS,
-            title = "Usage access",
-            description = "Screen time per app and mobile data usage.",
+            titleRes = R.string.cap_usage_access_title,
+            descriptionRes = R.string.cap_usage_access_description,
             section = CapabilitySection.PhoneControl,
             grant = GrantMethod.SystemSettings { Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
             isGranted = { UsageAccess.isGranted(it) },
         ),
         Capability(
             id = DND,
-            title = "Do Not Disturb",
-            description = "Turn Do Not Disturb on and off.",
+            titleRes = R.string.cap_dnd_title,
+            descriptionRes = R.string.cap_dnd_description,
             section = CapabilitySection.PhoneControl,
             grant = GrantMethod.SystemSettings { Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
             isGranted = { it.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true },
         ),
         Capability(
             id = MODIFY_SETTINGS,
-            title = "Modify system settings",
-            description = "Change brightness and the ringtone.",
+            titleRes = R.string.cap_modify_settings_title,
+            descriptionRes = R.string.cap_modify_settings_description,
             section = CapabilitySection.PhoneControl,
             grant = GrantMethod.SystemSettings { ctx ->
                 Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, "package:${ctx.packageName}".toUri())
@@ -196,8 +198,8 @@ object Capabilities {
         ),
         Capability(
             id = SCREEN_CAPTURE,
-            title = "Screenshots",
-            description = "Capture the screen as an image. Android asks again each time the app restarts.",
+            titleRes = R.string.cap_screen_capture_title,
+            descriptionRes = R.string.cap_screen_capture_description,
             section = CapabilitySection.PhoneControl,
             grant = GrantMethod.ScreenCapture,
             isGranted = { MediaProjectionHolder.projection != null },
@@ -206,24 +208,24 @@ object Capabilities {
 
         Capability(
             id = KEYBOARD,
-            title = "droid-mcp keyboard",
-            description = "Type into any text field. Turn it on, then pick it as your keyboard when a client needs to type.",
+            titleRes = R.string.cap_keyboard_title,
+            descriptionRes = R.string.cap_keyboard_description,
             section = CapabilitySection.Advanced,
             grant = GrantMethod.SystemSettings { Intent(Settings.ACTION_INPUT_METHOD_SETTINGS) },
             isGranted = ::isOurKeyboardEnabled,
         ),
         Capability(
             id = SHIZUKU,
-            title = "Shizuku",
-            description = "Install apps, grant permissions and run allowlisted shell commands, without root.",
+            titleRes = R.string.cap_shizuku_title,
+            descriptionRes = R.string.cap_shizuku_description,
             section = CapabilitySection.Advanced,
             grant = GrantMethod.Shizuku,
             isGranted = { ShizukuTools.isShizukuReady() },
         ),
         Capability(
             id = ROOT,
-            title = "Root",
-            description = "The same shell tools as Shizuku, through Magisk or KernelSU.",
+            titleRes = R.string.cap_root_title,
+            descriptionRes = R.string.cap_root_description,
             section = CapabilitySection.Advanced,
             grant = GrantMethod.Root,
             isGranted = { RootTools.permissionStatus(it).granted },
@@ -238,11 +240,11 @@ object Capabilities {
     fun exists(id: String): Boolean = id in byId
 
     /** A runtime-permission row, or null when this Android version needs no permission for it. */
-    private fun runtime(id: String, title: String, description: String, permissions: List<String>) =
+    private fun runtime(id: String, @StringRes titleRes: Int, @StringRes descriptionRes: Int, permissions: List<String>) =
         if (permissions.isEmpty()) null else Capability(
         id = id,
-        title = title,
-        description = description,
+        titleRes = titleRes,
+        descriptionRes = descriptionRes,
         section = CapabilitySection.PersonalData,
         grant = GrantMethod.Runtime(permissions),
         isGranted = { ctx ->

@@ -2,13 +2,20 @@ package io.droidmcp.app.data.permissions
 
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
+import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 
 /** Where a capability is listed on the Setup screen. */
-enum class CapabilitySection(val title: String, val subtitle: String) {
-    Essentials("Essentials", "Needed for the app to work well"),
-    PersonalData("Your data", "Grant only what you want clients to see"),
-    PhoneControl("Phone control", "Granted in system Settings"),
-    Advanced("Advanced", "For power users"),
+enum class CapabilitySection(@StringRes private val titleRes: Int, @StringRes private val subtitleRes: Int) {
+    Essentials(R.string.cap_section_essentials_title, R.string.cap_section_essentials_subtitle),
+    PersonalData(R.string.cap_section_personal_data_title, R.string.cap_section_personal_data_subtitle),
+    PhoneControl(R.string.cap_section_phone_control_title, R.string.cap_section_phone_control_subtitle),
+    Advanced(R.string.cap_section_advanced_title, R.string.cap_section_advanced_subtitle),
+    ;
+
+    val title: String get() = Strings.get(titleRes)
+    val subtitle: String get() = Strings.get(subtitleRes)
 }
 
 /** How the user grants a capability. Resolved to a concrete action by the UI. */
@@ -35,11 +42,15 @@ sealed interface GrantMethod {
  */
 data class Capability(
     val id: String,
-    val title: String,
-    val description: String,
+    @StringRes private val titleRes: Int,
+    @StringRes private val descriptionRes: Int,
     val section: CapabilitySection,
     val grant: GrantMethod,
     val isGranted: (Context) -> Boolean,
     /** Lost when the app restarts (screen capture); the UI says so. */
     val sessionOnly: Boolean = false,
-)
+) {
+    /** Read when shown, so a language change applies without restarting the process. */
+    val title: String get() = Strings.get(titleRes)
+    val description: String get() = Strings.get(descriptionRes)
+}
