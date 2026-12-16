@@ -1,5 +1,7 @@
 package io.droidmcp.app.data.server
 
+import io.droidmcp.app.data.settings.AppSettings
+import android.os.Build
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Log
@@ -177,9 +179,25 @@ class LocalNameResponder(context: Context) {
  * the LAN anyway: stopped or paused, listening on USB only, no Wi-Fi or Ethernet address, or the
  * user switched the name off.
  */
-fun localNameTarget(status: ServerStatus, settings: io.droidmcp.app.data.settings.AppSettings, net: LocalNetwork): Pair<String, String>? {
+/**
+ * Before Android 14 the system's mDNS daemon binds port 5353 with SO_REUSEPORT only, which Linux
+ * won't share with another app's socket: one of the two would fail, and it could be the system's
+ * service discovery. From Android 14 the system stack shares the port (SO_REUSEADDR).
+ */
+val localNameSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
+
+fun localNameTarget(
+    status: ServerStatus,
+    settings: AppSettings,
+    net: LocalNetwork,
+    supported: Boolean = localNameSupported,
+): Pair<String, String>? {
+    if (!supported) return null
     val running = status as? ServerStatus.Running ?: return null
-    if (running.usbOnly || !settings.localNameEnabled || validateLocalName(settings.localName) != null) return null
+    // HTTPS only. Nothing authenticates an mDNS answer, so over plain HTTP a computer could send
+    // its token to whichever device claims the name (on this network or one it joins later). With
+    // HTTPS, a client that trusts the certificate refuses any device but this phone.
+    if (!running.tls || running.usbOnly || !settings.localNameEnabled || validateLocalName(settings.localName) != null) return null
     val address = net.address?.takeIf { net.onWifi } ?: return null
     return settings.localName to address
 }

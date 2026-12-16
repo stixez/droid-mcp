@@ -1,6 +1,7 @@
 package io.droidmcp.app.feature.home
 
 import androidx.compose.material.icons.outlined.Share
+import io.droidmcp.app.data.server.localNameSupported
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.ui.shareTextFile
@@ -680,9 +681,19 @@ private fun NameOrIpRow(state: HomeState, onIntent: (HomeIntent) -> Unit) {
 /** HTTPS: how a client comes to trust the phone's self-signed certificate. */
 @Composable
 private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
+    if (state.certificateChanged) {
+        Banner(
+            text = stringResource(R.string.home_certificate_changed),
+            icon = Icons.Outlined.Lock,
+            tone = BannerTone.Attention,
+            dismissLabel = stringResource(R.string.home_certificate_changed_dismiss),
+            onDismiss = { onIntent(HomeIntent.DismissCertificateChanged) },
+        )
+        Spacer(Modifier.height(12.dp))
+    }
     if (state.certificateMismatch) {
         Banner(
-            text = stringResource(R.string.home_certificate_mismatch),
+            text = stringResource(if (localNameSupported) R.string.home_certificate_mismatch else R.string.home_certificate_mismatch_no_name),
             icon = Icons.Outlined.Lock,
             tone = BannerTone.Attention,
         )

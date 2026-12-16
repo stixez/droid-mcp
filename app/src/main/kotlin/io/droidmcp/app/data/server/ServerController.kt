@@ -103,7 +103,7 @@ private data class BakedSettings(
     constructor(s: AppSettings) : this(
         s.activePort,
         s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.confirmRiskyCalls, s.token, s.usbOnly,
-        s.certificateHosts.takeIf { s.tlsEnabled },
+        s.certificateHosts(localNameSupported).takeIf { s.tlsEnabled },
     )
 }
 
@@ -177,8 +177,9 @@ interface PairingControl {
  * its access allows; any other label (a computer removed a moment ago) gets nothing.
  */
 fun clientAllows(computers: Map<String, PairedComputer>, label: String, toolName: String, readOnly: Boolean): Boolean {
-    if (label == TokenStore.PRIMARY_LABEL || label == HttpTransport.ANONYMOUS_LABEL) return true
-    return computers[label]?.allows(toolName, readOnly) ?: false
+    // A paired computer's limits come first, whatever its name (a restored backup isn't checked by the UI).
+    computers[label]?.let { return it.allows(toolName, readOnly) }
+    return label == TokenStore.PRIMARY_LABEL || label == HttpTransport.ANONYMOUS_LABEL
 }
 
 /**
@@ -252,6 +253,13 @@ class ServerController(
     private val buildLock = Mutex()
 
     private var restartPending = false
+
+    /**
+     * The user stopped the server and it hasn't started since. Status stays Running until the old
+     * instance finishes shutting down (up to ~2 s), and a settings change landing in that window
+     * mustn't restart what the user just turned off.
+     */
+    @Volatile private var stopRequested = false
 
     /** A restart was asked for while starting (e.g. the token changed); do it once running. */
     private var restartAfterStart = false
@@ -346,6 +354,7 @@ class ServerController(
         val current = _status.value
         if (current is ServerStatus.Running || current is ServerStatus.Starting || current is ServerStatus.Paused) return
         starts++
+        stopRequested = false
         stopWhenForeground = false
         _status.value = ServerStatus.Starting
         try {
@@ -358,6 +367,7 @@ class ServerController(
     }
 
     override fun stop() {
+        stopRequested = true
         restartPending = false
         restartAfterStart = false
         stopService()
@@ -386,6 +396,7 @@ class ServerController(
     }
 
     override fun restartIfRunning() {
+        if (stopRequested) return
         when (_status.value) {
             is ServerStatus.Running, is ServerStatus.Paused -> restart()
             // A build in progress may already hold the old settings (e.g. the old token).
@@ -520,14 +531,20 @@ class ServerController(
             if (snapshot.tlsEnabled) {
                 // The names let clients that check them (Claude Code via NODE_EXTRA_CA_CERTS)
                 // accept the certificate. A certificate missing one is made again, new fingerprint.
+                val keystore = tlsKeystoreFile(context)
+                val before = keystore.takeIf { it.exists() }?.lastModified()
                 val tls = SelfSignedCert.loadOrCreate(
-                    tlsKeystoreFile(context),
+                    keystore,
                     httpsPort = AppSettings.TLS_PORT,
-                    dnsNames = snapshot.certificateHosts,
+                    dnsNames = snapshot.certificateHosts(localNameSupported),
                     ipAddresses = listOf(HttpTransport.LOOPBACK),
                 )
                 certificate = tls.certificatePem
                 builder.enableTls(tls)
+                // An existing certificate was replaced: clients holding the old one stop connecting.
+                if (before != null && keystore.lastModified() != before) {
+                    scope.launch { settings.update { it.copy(certificateChanged = true) } }
+                }
             }
 
             val fresh = builder.build()

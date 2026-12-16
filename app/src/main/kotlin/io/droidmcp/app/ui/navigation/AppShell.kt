@@ -239,7 +239,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                         withContext(Dispatchers.Default) {
                                             graph.catalog.resolve(graph.settings.snapshot(), graph.permissions.granted.value)
                                                 .filter { it.available && it.tools.isNotEmpty() }
-                                                .map { r -> ToolChoiceGroup(r.group.title, r.tools.map { ToolChoice(it.name, it.annotations.readOnlyHint) }) }
+                                                .map { r -> ToolChoiceGroup(r.group.id, r.group.title, r.tools.map { ToolChoice(it.name, it.annotations.readOnlyHint) }) }
                                         }
                                     },
                                 )

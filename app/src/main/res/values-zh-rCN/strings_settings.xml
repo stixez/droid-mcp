@@ -52,7 +52,7 @@
     <!-- Network -->
     <string name="settings_network">网络</string>
     <string name="settings_local_name">通过名称访问手机</string>
-    <string name="settings_local_name_hint">同一 Wi-Fi 下的电脑可以使用 %1$s，而不是会变化的地址。</string>
+    <string name="settings_local_name_hint">使用 HTTPS 时，同一 Wi-Fi 下的电脑可以使用 %1$s，而不是会变化的地址。</string>
     <string name="settings_local_name_saved">已保存</string>
     <string name="settings_local_name_saved_tls">已保存。HTTPS 证书也会改变，请重新发送给你的电脑</string>
     <string name="settings_local_name_active">正以 %1$s 应答</string>
@@ -96,4 +96,5 @@
     <string name="settings_licences_text">droid-mcp 采用 Apache 2.0 许可。它基于 Kotlin、Jetpack Compose 和 AndroidX、Ktor 和 Netty（Apache 2.0）、BouncyCastle（MIT）、Shizuku（Apache 2.0）、libsu（Apache 2.0）、ZXing（Apache 2.0）以及 Google ML Kit（ML Kit 条款）构建。</string>
     <string name="settings_licences_font">%1$s 使用 JetBrains Mono：</string>
     <string name="settings_language">语言</string>
+    <string name="settings_local_name_needs_https">仅在使用 HTTPS 时启用，这样电脑可以确认确实是这台手机</string>
 </resources>

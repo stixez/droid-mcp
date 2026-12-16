@@ -96,7 +96,7 @@
     <string name="group_camera">相机</string>
     <string name="group_qr">二维码和条形码</string>
     <string name="group_mlkit">文字和图像识别</string>
-    <string name="group_web">网络</string>
+    <string name="group_web">网页</string>
     <string name="group_tts">语音</string>
 
     <!-- Tool groups: advanced -->

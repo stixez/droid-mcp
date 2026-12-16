@@ -56,7 +56,7 @@
     <!-- Network -->
     <string name="settings_network">Red</string>
     <string name="settings_local_name">Acceder al móvil por nombre</string>
-    <string name="settings_local_name_hint">Los ordenadores en la misma Wi-Fi pueden usar %1$s en lugar de una dirección que cambia.</string>
+    <string name="settings_local_name_hint">Con HTTPS, los ordenadores en la misma Wi-Fi pueden usar %1$s en lugar de una dirección que cambia.</string>
     <string name="settings_local_name_saved">Guardado</string>
     <string name="settings_local_name_saved_tls">Guardado. El certificado HTTPS también cambia, así que vuelve a enviarlo a tus ordenadores</string>
     <string name="settings_local_name_active">Respondiendo como %1$s</string>
@@ -100,4 +100,5 @@
     <string name="settings_licences_text">droid-mcp usa la licencia Apache 2.0. Se basa en Kotlin, Jetpack Compose y AndroidX, Ktor y Netty (Apache 2.0), BouncyCastle (MIT), Shizuku (Apache 2.0), libsu (Apache 2.0), ZXing (Apache 2.0) y Google ML Kit (condiciones de ML Kit).</string>
     <string name="settings_licences_font">%1$s usa JetBrains Mono:</string>
     <string name="settings_language">Idioma</string>
+    <string name="settings_local_name_needs_https">Solo se usa con HTTPS, para que tu ordenador pueda comprobar que es de verdad este móvil</string>
 </resources>

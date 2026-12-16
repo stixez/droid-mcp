@@ -9,6 +9,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import io.droidmcp.app.data.backup.SettingsBackup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import io.droidmcp.app.data.server.localNameSupported
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.LocalNameState
 import android.content.Intent
@@ -364,14 +365,17 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
         item(key = "network-header") { SectionHeader(stringResource(R.string.settings_network)) }
         item(key = "network") {
             SettingsGroup {
-                SwitchRow(
-                    title = stringResource(R.string.settings_local_name),
-                    subtitle = stringResource(R.string.settings_local_name_hint, localHost(state.localName)),
-                    checked = state.localNameEnabled,
-                    onChange = { onIntent(SettingsIntent.SetLocalNameEnabled(it)) },
-                )
-                if (state.localNameEnabled) LocalNameEditor(state, onIntent)
-                RowDivider()
+                // Not offered before Android 14: see localNameSupported.
+                if (localNameSupported) {
+                    SwitchRow(
+                        title = stringResource(R.string.settings_local_name),
+                        subtitle = stringResource(R.string.settings_local_name_hint, localHost(state.localName)),
+                        checked = state.localNameEnabled,
+                        onChange = { onIntent(SettingsIntent.SetLocalNameEnabled(it)) },
+                    )
+                    if (state.localNameEnabled) LocalNameEditor(state, onIntent)
+                    RowDivider()
+                }
                 SwitchRow(
                     title = stringResource(R.string.settings_usb_only),
                     subtitle = stringResource(R.string.settings_usb_only_hint),
@@ -628,8 +632,13 @@ internal fun localNameStatusText(state: SettingsState): Pair<String, Boolean>? =
     is LocalNameState.Checking -> Strings.get(R.string.settings_local_name_checking, localHost(s.name)) to false
     is LocalNameState.InUse -> Strings.get(R.string.settings_local_name_in_use, localHost(s.name)) to true
     is LocalNameState.Failed -> Strings.get(R.string.settings_local_name_failed, localHost(s.name), s.reason) to true
-    LocalNameState.Off ->
-        Strings.get(if (state.usbOnly) R.string.settings_local_name_usb_only else R.string.settings_local_name_off) to false
+    LocalNameState.Off -> Strings.get(
+        when {
+            state.usbOnly -> R.string.settings_local_name_usb_only
+            !state.tls -> R.string.settings_local_name_needs_https
+            else -> R.string.settings_local_name_off
+        },
+    ) to false
 }
 
 /** A picker that's missing (no Files app, or a locked-down profile) shouldn't crash the screen. */

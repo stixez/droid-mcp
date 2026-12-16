@@ -112,6 +112,25 @@ class BackupTest {
         assertThat(computer.allowedTools).containsExactly("get_battery")
     }
 
+    @Test fun `a restored file can't bring names or values the app wouldn't accept`() {
+        val json = """
+            {"format":"droid-mcp-settings","version":1,
+             "settings":{"port":80,"localName":"Not Valid!"},
+             "computers":[
+               {"name":"anonymous","access":"ReadOnly"},
+               {"name":"primary"},
+               {"name":" "},
+               {"name":"Laptop","access":"ReadOnly"},
+               {"name":"laptop","access":"Everything"}
+             ]}
+        """.trimIndent()
+        val restored = SettingsBackup.fromJson(json, fresh) { "minted-0123456789abcdef" }.settings
+        assertThat(restored.pairedComputers.map { it.name }).containsExactly("Laptop")
+        assertThat(restored.pairedComputers.single().access).isEqualTo(AccessLevel.ReadOnly)
+        assertThat(restored.port).isEqualTo(fresh.port)
+        assertThat(restored.localName).isEqualTo(fresh.localName)
+    }
+
     @Test fun `foreign, newer or broken files are refused`() {
         assertThrows(NotABackupException::class.java) { SettingsBackup.fromJson("{}", fresh) { "x" } }
         assertThrows(NotABackupException::class.java) { SettingsBackup.fromJson("not json", fresh) { "x" } }

@@ -20,8 +20,8 @@ data class ComputerUi(
 /** A tool the user can tick for a computer. */
 data class ToolChoice(val name: String, val readOnly: Boolean)
 
-/** Tools offered on the phone right now, grouped as on the Tools screen. */
-data class ToolChoiceGroup(val title: String, val tools: List<ToolChoice>)
+/** Tools offered on the phone right now, grouped as on the Tools screen. [id] is stable; [title] is translated. */
+data class ToolChoiceGroup(val id: String, val title: String, val tools: List<ToolChoice>)
 
 /** The "Choose tools" dialog for one computer. */
 data class ToolChooser(
@@ -68,7 +68,8 @@ data class ComputersState(
     val showingConnection: ConnectionInfo?
         get() {
             val computer = showing ?: return null
-            val address = localName?.let(::localHost) ?: host ?: "PHONE_IP"
+            // The name only over HTTPS: see localNameTarget.
+            val address = localName?.takeIf { tls }?.let(::localHost) ?: host ?: "PHONE_IP"
             return ConnectionInfo(host = address, port = port, tls = tls, token = computer.token)
         }
 }
@@ -93,7 +94,8 @@ sealed interface ComputersIntent {
     data class OpenChooser(val name: String) : ComputersIntent
     data class SearchChooser(val query: String) : ComputersIntent
     data class ToggleChoice(val tool: String) : ComputersIntent
-    data class SetChoiceGroup(val title: String, val selected: Boolean) : ComputersIntent
+    /** Tick or clear the tools of group [id] that the search shows; hidden ones stay as they are. */
+    data class SetChoiceGroup(val id: String, val selected: Boolean) : ComputersIntent
     data object SaveChoices : ComputersIntent
     data object CancelChoices : ComputersIntent
 }

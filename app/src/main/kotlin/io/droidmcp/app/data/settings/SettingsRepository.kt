@@ -104,13 +104,15 @@ data class AppSettings(
     /** Answer for `<localName>.local` on the Wi-Fi, so clients needn't know the phone's address. */
     val localNameEnabled: Boolean = true,
     val localName: String = DEFAULT_LOCAL_NAME,
+    /** The HTTPS certificate was made again (new names, or an upgrade); Home says so until dismissed. */
+    val certificateChanged: Boolean = false,
 ) {
     /** The port the server binds: the fixed HTTPS port when HTTPS is on, else [port]. */
     val activePort: Int get() = if (tlsEnabled) TLS_PORT else port
 
     /** Host names the HTTPS certificate must carry, so clients that check names accept it. */
-    val certificateHosts: List<String>
-        get() = listOfNotNull("localhost", if (localNameEnabled) "$localName.local" else null)
+    fun certificateHosts(localNameSupported: Boolean): List<String> =
+        listOfNotNull("localhost", if (localNameSupported && localNameEnabled) "$localName.local" else null)
 
     companion object {
         const val DEFAULT_PORT = 8080
@@ -191,6 +193,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         pairedComputers = decodeComputers(this[Keys.PAIRED_COMPUTERS] ?: emptySet()),
         localNameEnabled = this[Keys.LOCAL_NAME_ENABLED] ?: true,
         localName = this[Keys.LOCAL_NAME] ?: AppSettings.DEFAULT_LOCAL_NAME,
+        certificateChanged = this[Keys.CERTIFICATE_CHANGED] ?: false,
     )
 
     private fun MutablePreferences.write(s: AppSettings) {
@@ -219,6 +222,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.PAIRED_COMPUTERS] = encodeComputers(s.pairedComputers)
         this[Keys.LOCAL_NAME_ENABLED] = s.localNameEnabled
         this[Keys.LOCAL_NAME] = s.localName
+        this[Keys.CERTIFICATE_CHANGED] = s.certificateChanged
     }
 
     private object Keys {
@@ -247,6 +251,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         val PAIRED_COMPUTERS = stringSetPreferencesKey("paired_computers")
         val LOCAL_NAME_ENABLED = booleanPreferencesKey("local_name_enabled")
         val LOCAL_NAME = stringPreferencesKey("local_name")
+        val CERTIFICATE_CHANGED = booleanPreferencesKey("certificate_changed")
     }
 
     companion object {

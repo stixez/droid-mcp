@@ -60,6 +60,8 @@ data class HomeState(
     val updateAvailable: String? = null,
     /** "Try asking" suggestions for what's allowed right now, as string resources read when shown. */
     val examples: List<Int> = emptyList(),
+    /** The HTTPS certificate was made again; computers need the new one. */
+    val certificateChanged: Boolean = false,
 ) {
     /** Running and no call has come in since the server started. */
     val waitingForFirstCall: Boolean
@@ -105,7 +107,10 @@ data class HomeState(
     val isRunning: Boolean get() = status is ServerStatus.Running
 
     /** The `.local` name the Wi-Fi command uses, or null when it uses the IP address. */
-    val wifiName: String? get() = (localName as? LocalNameState.Active)?.name?.takeUnless { preferIp }
+    val wifiName: String? get() = (localName as? LocalNameState.Active)?.name
+        // Only over HTTPS: see localNameTarget.
+        ?.takeIf { (status as? ServerStatus.Running)?.tls == true }
+        ?.takeUnless { preferIp }
 
     /** The phone answers for its name, so the user can choose between the name and the IP. */
     val canUseName: Boolean get() = localName is LocalNameState.Active && route == Route.Wifi
@@ -163,6 +168,7 @@ sealed interface HomeIntent {
     data object CopyCertificate : HomeIntent
     data object ShareCertificate : HomeIntent
     data class CopyTrustCommand(val shell: TrustShell) : HomeIntent
+    data object DismissCertificateChanged : HomeIntent
 }
 
 /** Where the user starts Claude Code, for the line that makes it trust the phone's certificate. */

@@ -1,6 +1,7 @@
 package io.droidmcp.app.data.backup
 
 import io.droidmcp.app.R
+import io.droidmcp.app.data.server.validateLocalName
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.PairedComputer
@@ -142,8 +143,11 @@ object SettingsBackup {
                     allowedTools = (c["allowedTools"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet(),
                 )
             }
+                // A file can say anything: keep only names the app itself would accept, once each.
+                .filter { usableComputerName(it.name) }
+                .distinctBy { it.name.lowercase() }
             val restored = current.copy(
-                port = s["port"]?.jsonPrimitive?.int ?: current.port,
+                port = s["port"]?.jsonPrimitive?.int?.takeIf { it in 1024..65535 && it != AppSettings.TLS_PORT } ?: current.port,
                 readOnly = bool("readOnly", current.readOnly),
                 tlsEnabled = bool("tls", current.tlsEnabled),
                 strictShellPolicy = bool("strictShellPolicy", current.strictShellPolicy),
@@ -159,7 +163,7 @@ object SettingsBackup {
                 trustedFingerprints = (s["trustedFingerprints"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap(),
                 alwaysAllowedTools = strings("alwaysAllowedTools"),
                 localNameEnabled = bool("localNameEnabled", current.localNameEnabled),
-                localName = (s["localName"] as? JsonPrimitive)?.content ?: current.localName,
+                localName = (s["localName"] as? JsonPrimitive)?.content?.takeIf { validateLocalName(it) == null } ?: current.localName,
                 essentialsHintDismissed = bool("essentialsHintDismissed", current.essentialsHintDismissed),
                 pairedComputers = computers,
                 token = (secrets?.get("token") as? JsonPrimitive)?.content ?: current.token,
@@ -177,6 +181,11 @@ object SettingsBackup {
         }
     }
 }
+
+/** The rules of the Add a computer dialog; "primary" and "anonymous" are the server's own labels. */
+private fun usableComputerName(name: String): Boolean =
+    name.isNotBlank() && name == name.trim() && name.length <= 40 && name.none { it.isISOControl() } &&
+        !name.equals("primary", ignoreCase = true) && !name.equals("anonymous", ignoreCase = true)
 
 /**
  * Password encryption for backups: `DMCPBAK1 | iterations (4) | salt (16) | iv (12) | AES-GCM`.

@@ -115,25 +115,30 @@ class LocalNameTest {
         assertThat(validateLocalName("x".repeat(64))).isNotNull()
     }
 
-    @Test fun `answers only while serving on a LAN address`() {
-        val running = ServerStatus.Running(port = 8080, tls = false, token = "t", toolCount = 1, startedAt = 0)
+    @Test fun `answers only while serving HTTPS on a LAN address, on Android 14+`() {
+        val running = ServerStatus.Running(port = 8443, tls = true, token = "t", toolCount = 1, startedAt = 0)
         val wifi = LocalNetwork("192.168.1.23", onWifi = true)
         val s = AppSettings()
-        assertThat(localNameTarget(running, s, wifi)).isEqualTo("droid-mcp" to "192.168.1.23")
-        assertThat(localNameTarget(ServerStatus.Stopped, s, wifi)).isNull()
-        assertThat(localNameTarget(ServerStatus.Paused("x"), s, wifi)).isNull()
-        assertThat(localNameTarget(running.copy(usbOnly = true), s, wifi)).isNull()
-        assertThat(localNameTarget(running, s.copy(localNameEnabled = false), wifi)).isNull()
-        assertThat(localNameTarget(running, s, LocalNetwork("10.0.0.5", onWifi = false))).isNull()
-        assertThat(localNameTarget(running, s.copy(localName = "Bad Name"), wifi)).isNull()
+        fun target(status: ServerStatus = running, settings: AppSettings = s, net: LocalNetwork = wifi, supported: Boolean = true) =
+            localNameTarget(status, settings, net, supported)
+        assertThat(target()).isEqualTo("droid-mcp" to "192.168.1.23")
+        // Plain HTTP: nothing would prove to a computer that the answer came from this phone.
+        assertThat(target(status = running.copy(tls = false, port = 8080))).isNull()
+        assertThat(target(supported = false)).isNull()
+        assertThat(target(status = ServerStatus.Stopped)).isNull()
+        assertThat(target(status = ServerStatus.Paused("x"))).isNull()
+        assertThat(target(status = running.copy(usbOnly = true))).isNull()
+        assertThat(target(settings = s.copy(localNameEnabled = false))).isNull()
+        assertThat(target(net = LocalNetwork("10.0.0.5", onWifi = false))).isNull()
+        assertThat(target(settings = s.copy(localName = "Bad Name"))).isNull()
     }
 
-    @Test fun `home uses the name over Wi-Fi unless the user picks the IP`() {
-        val running = ServerStatus.Running(port = 8080, tls = false, token = "tok-0123456789abcdef", toolCount = 1, startedAt = 0)
-        val base = HomeState(status = running, network = LocalNetwork("192.168.1.23", onWifi = true), token = "tok-0123456789abcdef")
+    @Test fun `home uses the name over HTTPS on Wi-Fi unless the user picks the IP`() {
+        val running = ServerStatus.Running(port = 8443, tls = true, token = "tok-0123456789abcdef", toolCount = 1, startedAt = 0)
+        val base = HomeState(status = running, network = LocalNetwork("192.168.1.23", onWifi = true), token = "tok-0123456789abcdef", tls = true)
         assertThat(base.connection?.host).isEqualTo("192.168.1.23")
         val named = base.copy(localName = LocalNameState.Active("droid-mcp"))
-        assertThat(named.connection?.url).isEqualTo("http://droid-mcp.local:8080/mcp")
+        assertThat(named.connection?.url).isEqualTo("https://droid-mcp.local:8443/mcp")
         assertThat(named.canUseName).isTrue()
         assertThat(named.copy(preferIp = true).connection?.host).isEqualTo("192.168.1.23")
         // A name still being checked isn't used yet.
@@ -141,6 +146,9 @@ class LocalNameTest {
         // USB stays on localhost.
         assertThat(named.copy(route = Route.Usb).connection?.host).isEqualTo("localhost")
         assertThat(named.copy(route = Route.Usb).canUseName).isFalse()
+        // Never over plain HTTP, even if the responder still says it's answering.
+        val plain = named.copy(status = running.copy(tls = false, port = 8080), tls = false)
+        assertThat(plain.connection?.url).isEqualTo("http://192.168.1.23:8080/mcp")
     }
 
     @Test fun `HTTPS by IP is flagged, by name or USB it isn't`() {
@@ -153,22 +161,26 @@ class LocalNameTest {
         assertThat(plain.certificateMismatch).isFalse()
     }
 
-    @Test fun `computer commands use the name when there is one`() {
+    @Test fun `computer commands use the name only over HTTPS`() {
         val state = ComputersState(
             showing = PairedComputer("Laptop", "tok-0123456789abcdef", 1),
             host = "192.168.1.23",
             localName = "droid-mcp",
+            tls = true,
+            port = 8443,
         )
-        assertThat(state.showingConnection?.url).isEqualTo("http://droid-mcp.local:8080/mcp")
-        assertThat(state.copy(localName = null).showingConnection?.url).isEqualTo("http://192.168.1.23:8080/mcp")
-        assertThat(state.copy(localName = null, host = null).showingConnection?.url).isEqualTo("http://PHONE_IP:8080/mcp")
+        assertThat(state.showingConnection?.url).isEqualTo("https://droid-mcp.local:8443/mcp")
+        assertThat(state.copy(tls = false, port = 8080).showingConnection?.url).isEqualTo("http://192.168.1.23:8080/mcp")
+        assertThat(state.copy(localName = null).showingConnection?.url).isEqualTo("https://192.168.1.23:8443/mcp")
+        assertThat(state.copy(localName = null, host = null).showingConnection?.url).isEqualTo("https://PHONE_IP:8443/mcp")
     }
 
     @Test fun `trust commands and certificate names`() {
         assertThat(ConnectionInfo.trustCommandPosix()).isEqualTo("NODE_EXTRA_CA_CERTS=\"\$HOME/droid-mcp.pem\" claude")
         assertThat(ConnectionInfo.trustCommandPowerShell()).isEqualTo("\$env:NODE_EXTRA_CA_CERTS = \"\$HOME\\droid-mcp.pem\"; claude")
-        assertThat(AppSettings().certificateHosts).containsExactly("localhost", "droid-mcp.local")
-        assertThat(AppSettings(localNameEnabled = false).certificateHosts).containsExactly("localhost")
+        assertThat(AppSettings().certificateHosts(localNameSupported = true)).containsExactly("localhost", "droid-mcp.local")
+        assertThat(AppSettings().certificateHosts(localNameSupported = false)).containsExactly("localhost")
+        assertThat(AppSettings(localNameEnabled = false).certificateHosts(localNameSupported = true)).containsExactly("localhost")
     }
 
     @Test fun `settings status line`() {
@@ -176,6 +188,8 @@ class LocalNameTest {
         assertThat(localNameStatusText(SettingsState(localNameStatus = LocalNameState.Active("droid-mcp")))?.first)
             .isEqualTo("Answering as droid-mcp.local")
         assertThat(localNameStatusText(SettingsState(usbOnly = true))?.first).isEqualTo("Not used while USB only is on")
+        assertThat(localNameStatusText(SettingsState(tls = false))?.first).startsWith("Used only with HTTPS")
+        assertThat(localNameStatusText(SettingsState(tls = true))?.first).isEqualTo("Starts with the server, on Wi-Fi")
     }
 
     private fun classOfFirstAnswer(bytes: ByteArray): Int {

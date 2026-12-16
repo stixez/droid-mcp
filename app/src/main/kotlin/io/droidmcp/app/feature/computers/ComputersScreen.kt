@@ -407,7 +407,7 @@ private fun ChooserDialog(chooser: ToolChooser, onIntent: (ComputersIntent) -> U
                 }
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
                     chooser.visibleGroups.forEach { group ->
-                        item(key = "g:" + group.title) {
+                        item(key = "g:" + group.id) {
                             val chosen = group.tools.count { it.name in chooser.selected }
                             val state = when (chosen) {
                                 0 -> ToggleableState.Off
@@ -420,7 +420,7 @@ private fun ChooserDialog(chooser: ToolChooser, onIntent: (ComputersIntent) -> U
                                     .toggleable(
                                         value = state == ToggleableState.On,
                                         role = Role.Checkbox,
-                                        onValueChange = { onIntent(ComputersIntent.SetChoiceGroup(group.title, state != ToggleableState.On)) },
+                                        onValueChange = { onIntent(ComputersIntent.SetChoiceGroup(group.id, state != ToggleableState.On)) },
                                     )
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -430,7 +430,7 @@ private fun ChooserDialog(chooser: ToolChooser, onIntent: (ComputersIntent) -> U
                                 Text(group.title, style = MaterialTheme.typography.titleSmall)
                             }
                         }
-                        items(group.tools, key = { "t:" + group.title + ":" + it.name }) { tool ->
+                        items(group.tools, key = { "t:" + group.id + ":" + it.name }) { tool ->
                             Row(
                                 Modifier
                                     .fillMaxWidth()

@@ -69,6 +69,9 @@ class ComputerAccessTest {
         assertThat(clientAllows(computers, "Work", "list_sms", readOnly = true)).isTrue()
         assertThat(clientAllows(computers, "Kiosk", "get_battery", readOnly = true)).isTrue()
         assertThat(clientAllows(computers, "Kiosk", "list_sms", readOnly = true)).isFalse()
+        // A paired computer with a reserved name keeps its limits.
+        val odd = mapOf("anonymous" to PairedComputer("anonymous", "t4-0123456789abcdef", 4, AccessLevel.ReadOnly))
+        assertThat(clientAllows(odd, "anonymous", "send_sms", readOnly = false)).isFalse()
         // Removed a moment ago (its token may still be in flight): nothing.
         assertThat(clientAllows(computers, "Gone", "get_battery", readOnly = true)).isFalse()
     }
@@ -90,8 +93,8 @@ class ComputerAccessTest {
         val chooser = ToolChooser(
             "A",
             listOf(
-                ToolChoiceGroup("Calendar", listOf(ToolChoice("list_events", true), ToolChoice("create_event", false))),
-                ToolChoiceGroup("Device", listOf(ToolChoice("get_battery", true))),
+                ToolChoiceGroup("calendar", "Calendar", listOf(ToolChoice("list_events", true), ToolChoice("create_event", false))),
+                ToolChoiceGroup("device", "Device", listOf(ToolChoice("get_battery", true))),
             ),
             selected = emptySet(),
             query = "calendar",
@@ -115,8 +118,8 @@ class ComputerAccessTest {
     }
 
     private val groups = listOf(
-        ToolChoiceGroup("Calendar", listOf(ToolChoice("list_events", true), ToolChoice("create_event", false))),
-        ToolChoiceGroup("Device", listOf(ToolChoice("get_battery", true))),
+        ToolChoiceGroup("calendar", "Calendar", listOf(ToolChoice("list_events", true), ToolChoice("create_event", false))),
+        ToolChoiceGroup("device", "Device", listOf(ToolChoice("get_battery", true))),
     )
 
     @Test fun `read only is saved at once, chosen only after picking`() = runTest(dispatcher) {
@@ -141,7 +144,15 @@ class ComputerAccessTest {
         assertThat(pairing.accessCalls).hasSize(1)
         assertThat(vm.state.value.chooser?.selected).containsExactly("list_events", "get_battery")
 
-        vm.onIntent(ComputersIntent.SetChoiceGroup("Calendar", selected = false))
+        // While searching, a group tick changes only the tools shown: list_events stays.
+        vm.onIntent(ComputersIntent.SearchChooser("create"))
+        vm.onIntent(ComputersIntent.SetChoiceGroup("calendar", selected = true))
+        assertThat(vm.state.value.chooser?.selected).containsExactly("list_events", "get_battery", "create_event")
+        vm.onIntent(ComputersIntent.SetChoiceGroup("calendar", selected = false))
+        assertThat(vm.state.value.chooser?.selected).containsExactly("list_events", "get_battery")
+        vm.onIntent(ComputersIntent.SearchChooser(""))
+
+        vm.onIntent(ComputersIntent.SetChoiceGroup("calendar", selected = false))
         vm.onIntent(ComputersIntent.ToggleChoice("create_event"))
         assertThat(vm.state.value.chooser?.selected).containsExactly("get_battery", "create_event")
         vm.onIntent(ComputersIntent.SaveChoices)

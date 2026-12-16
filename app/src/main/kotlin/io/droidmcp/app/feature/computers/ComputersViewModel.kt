@@ -125,7 +125,8 @@ class ComputersViewModel(
             }
             is ComputersIntent.SetChoiceGroup -> setState {
                 val c = chooser ?: return@setState this
-                val names = c.groups.firstOrNull { it.title == intent.title }?.tools?.map { it.name }?.toSet().orEmpty()
+                // Only what the user can see: ticking a group while searching "send" mustn't also grant read_sms.
+                val names = c.visibleGroups.firstOrNull { it.id == intent.id }?.tools?.map { it.name }?.toSet().orEmpty()
                 copy(chooser = c.copy(selected = if (intent.selected) c.selected + names else c.selected - names))
             }
             ComputersIntent.CancelChoices -> setState { copy(chooser = null) }

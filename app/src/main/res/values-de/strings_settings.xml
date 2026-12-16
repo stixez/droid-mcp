@@ -54,7 +54,7 @@
     <!-- Network -->
     <string name="settings_network">Netzwerk</string>
     <string name="settings_local_name">Handy über Namen erreichen</string>
-    <string name="settings_local_name_hint">Computer im selben WLAN können %1$s statt einer Adresse nutzen, die sich ändert.</string>
+    <string name="settings_local_name_hint">Mit HTTPS können Computer im selben WLAN %1$s statt einer Adresse nutzen, die sich ändert.</string>
     <string name="settings_local_name_saved">Gespeichert</string>
     <string name="settings_local_name_saved_tls">Gespeichert. Das HTTPS-Zertifikat ändert sich auch, schick es also noch einmal an deine Computer</string>
     <string name="settings_local_name_active">Antwortet als %1$s</string>
@@ -98,4 +98,5 @@
     <string name="settings_licences_text">droid-mcp steht unter Apache 2.0. Es baut auf Kotlin, Jetpack Compose und AndroidX, Ktor und Netty (Apache 2.0), BouncyCastle (MIT), Shizuku (Apache 2.0), libsu (Apache 2.0), ZXing (Apache 2.0) und Google ML Kit (ML-Kit-Bedingungen) auf.</string>
     <string name="settings_licences_font">%1$s nutzt JetBrains Mono:</string>
     <string name="settings_language">Sprache</string>
+    <string name="settings_local_name_needs_https">Wird nur mit HTTPS genutzt, damit dein Computer prüfen kann, dass es wirklich dieses Handy ist</string>
 </resources>

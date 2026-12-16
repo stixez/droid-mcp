@@ -129,4 +129,7 @@
         <item quantity="one">Wird in %1$d s automatisch abgelehnt · %2$d weitere wartet</item>
         <item quantity="other">Wird in %1$d s automatisch abgelehnt · %2$d weitere warten</item>
     </plurals>
+    <string name="home_certificate_changed">Das HTTPS-Zertifikat hat sich geändert. Computer, die dem alten vertrauen oder seinen Fingerabdruck fest hinterlegt haben, können sich erst wieder verbinden, wenn du ihnen das neue schickst.</string>
+    <string name="home_certificate_changed_dismiss">Verstanden</string>
+    <string name="home_certificate_mismatch_no_name">Das Zertifikat nennt localhost, nicht die IP-Adresse des Handys, daher lehnen Claude Code und die meisten Clients diese Adresse ab. Verbinde dich stattdessen per USB.</string>
 </resources>

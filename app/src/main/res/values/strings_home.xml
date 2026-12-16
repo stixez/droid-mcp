@@ -141,4 +141,7 @@
         <item quantity="one">Declined automatically in %1$d s · %2$d more waiting</item>
         <item quantity="other">Declined automatically in %1$d s · %2$d more waiting</item>
     </plurals>
+    <string name="home_certificate_changed">The HTTPS certificate changed. Computers that trust the old one, or pinned its fingerprint, can\'t connect until you send them the new one.</string>
+    <string name="home_certificate_changed_dismiss">Got it</string>
+    <string name="home_certificate_mismatch_no_name">The certificate names localhost, not the phone\'s IP address, so Claude Code and most clients will refuse this address. Connect over USB instead.</string>
 </resources>

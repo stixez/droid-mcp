@@ -148,6 +148,10 @@ class HomeViewModel(
                     sensitive = false,
                 ),
             )
+            HomeIntent.DismissCertificateChanged -> {
+                setState { copy(certificateChanged = false) }
+                viewModelScope.launch { settings.update { it.copy(certificateChanged = false) } }
+            }
             HomeIntent.DismissEssentialsHint -> {
                 setState { copy(essentialsHintDismissed = true) }
                 viewModelScope.launch { settings.update { it.copy(essentialsHintDismissed = true) } }
@@ -160,6 +164,7 @@ class HomeViewModel(
 /** Pure: fold the saved settings into the screen state. */
 internal fun HomeState.withSettings(s: AppSettings): HomeState = copy(
     essentialsHintDismissed = s.essentialsHintDismissed,
+    certificateChanged = s.certificateChanged,
     token = s.token ?: token,
     port = s.activePort,
     tls = s.tlsEnabled,

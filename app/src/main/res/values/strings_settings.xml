@@ -54,7 +54,7 @@
     <!-- Network -->
     <string name="settings_network">Network</string>
     <string name="settings_local_name">Reach the phone by name</string>
-    <string name="settings_local_name_hint">Computers on the same Wi-Fi can use %1$s instead of an address that changes.</string>
+    <string name="settings_local_name_hint">With HTTPS, computers on the same Wi-Fi can use %1$s instead of an address that changes.</string>
     <string name="settings_local_name_saved">Saved</string>
     <string name="settings_local_name_saved_tls">Saved. The HTTPS certificate changes too, so send it to your computers again</string>
     <string name="settings_local_name_active">Answering as %1$s</string>
@@ -101,4 +101,5 @@
     <!-- %1$s is the app name. -->
     <string name="settings_licences_font">%1$s uses JetBrains Mono:</string>
     <string name="settings_language">Language</string>
+    <string name="settings_local_name_needs_https">Used only with HTTPS, so your computer can check it\'s really this phone</string>
 </resources>
