@@ -71,6 +71,11 @@ android {
         buildConfig = true
     }
 
+    // Lists the app's languages for Android 13+'s per-app language setting (res/resources.properties).
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

@@ -168,7 +168,7 @@ class BackupTest {
         assertThat(validateBackupPassword("long enough", "long enough")).isNull()
 
         val withSecrets = BackupContents(old, byteArrayOf(1), hasSecrets = true, computerCount = 1)
-        assertThat(describeRestore(withSecrets)).contains("connect without pairing again")
+        assertThat(describeRestore(withSecrets)).contains("Its computer and its token come back")
         assertThat(describeRestore(withSecrets)).contains("certificate")
         val without = BackupContents(old, null, hasSecrets = false, computerCount = 2)
         assertThat(describeRestore(without)).contains("2 computers come back with new tokens")

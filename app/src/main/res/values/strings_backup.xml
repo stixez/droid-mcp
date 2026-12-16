@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="backup_password_too_short">Use at least %1$d characters</string>
+    <string name="backup_password_mismatch">The passwords don\'t match</string>
+    <string name="backup_restore_replaces">Your settings, approvals and trusted Wi-Fi networks will be replaced with the ones in this backup.</string>
+    <plurals name="backup_restore_computers_with_tokens">
+        <item quantity="one">Its computer and its token come back, so it connects without pairing again.</item>
+        <item quantity="other">Its %1$d computers and their tokens come back, so they connect without pairing again.</item>
+    </plurals>
+    <plurals name="backup_restore_computers_new_tokens">
+        <item quantity="one">Its computer comes back with a new token: copy its command again.</item>
+        <item quantity="other">Its %1$d computers come back with new tokens: copy each one\'s command again.</item>
+    </plurals>
+    <string name="backup_restore_certificate">The HTTPS certificate is restored too.</string>
+</resources>

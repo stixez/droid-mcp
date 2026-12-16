@@ -10,6 +10,7 @@ import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionRepository
 import io.droidmcp.app.data.backup.BackupManager
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.app.data.backup.DocumentIo
 import io.droidmcp.app.data.server.LocalNameResponder
 import io.droidmcp.app.data.server.tlsKeystoreFile
@@ -216,6 +217,7 @@ class DroidMcpApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        Strings.install(this)
         graph = AppGraph(this)
     }
 }

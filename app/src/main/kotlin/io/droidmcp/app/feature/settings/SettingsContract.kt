@@ -1,7 +1,9 @@
 package io.droidmcp.app.feature.settings
 
 import io.droidmcp.app.data.permissions.Capability
+import io.droidmcp.app.R
 import io.droidmcp.app.data.backup.BackupContents
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.app.data.backup.BackupCrypto
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.settings.ThemeMode
@@ -121,25 +123,21 @@ sealed interface BackupDialog {
 
 /** Pure: null when [password] and [confirm] can protect a backup, else what's wrong. */
 fun validateBackupPassword(password: String, confirm: String): String? = when {
-    password.length < BackupCrypto.MIN_PASSWORD -> "Use at least ${BackupCrypto.MIN_PASSWORD} characters"
-    password != confirm -> "The passwords don't match"
+    password.length < BackupCrypto.MIN_PASSWORD -> Strings.get(R.string.backup_password_too_short, BackupCrypto.MIN_PASSWORD)
+    password != confirm -> Strings.get(R.string.backup_password_mismatch)
     else -> null
 }
 
 /** Pure: what restoring [contents] will do, for the confirmation dialog. */
-fun describeRestore(contents: BackupContents): String = buildString {
-    append("Your settings, approvals and trusted Wi-Fi networks will be replaced with the ones in this backup.")
-    when {
-        contents.computerCount == 0 -> Unit
-        contents.hasSecrets -> append(" Its ${plural(contents.computerCount, "computer")} and tokens come back, so they connect without pairing again.")
-        else -> append(
-            " Its ${plural(contents.computerCount, "computer")} come back with new tokens: copy each one's command again.",
-        )
+fun describeRestore(contents: BackupContents): String = buildList {
+    add(Strings.get(R.string.backup_restore_replaces))
+    val count = contents.computerCount
+    if (count > 0) {
+        val id = if (contents.hasSecrets) R.plurals.backup_restore_computers_with_tokens else R.plurals.backup_restore_computers_new_tokens
+        add(Strings.plural(id, count, count))
     }
-    if (contents.hasSecrets && contents.tlsKeystore != null) append(" The HTTPS certificate is restored too.")
-}
-
-private fun plural(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
+    if (contents.hasSecrets && contents.tlsKeystore != null) add(Strings.get(R.string.backup_restore_certificate))
+}.joinToString(" ")
 
 sealed interface SettingsEffect {
     data object NavigatePermissions : SettingsEffect
