@@ -33,7 +33,7 @@ Replies are plain JSON, except a `tools/call` whose tool reports progress or ask
 
 With an Android `Context`, the server advertises `_mcp._tcp` over mDNS as `droid-mcp-<model>`. TXT records hold `version`, `auth`, `readonly` and `tls`. The token is never broadcast.
 
-The droid-mcp app also answers to a name on Wi-Fi, `droid-mcp.local` by default (Settings > Network), so the address in a client's config survives the router handing out a new IP. Before using the name, the app checks that no other device on the network has it, and if one does, asks you to pick another. macOS, iOS, Linux with Avahi and Windows 10+ resolve `.local` names. WSL 2, some corporate networks and VPNs don't: there, switch Home to "Use the IP address instead".
+With HTTPS on, the droid-mcp app also answers to a name on Wi-Fi, `droid-mcp.local` by default (Settings > Network), so the address in a client's config survives the router handing out a new IP. Only with HTTPS: anyone on a network can answer for a `.local` name, and only the certificate proves to the computer that it reached your phone. It needs Android 14 or later, where the system's mDNS service shares its port with apps. Before using the name, the app checks that no other device on the network has it, and if one does, asks you to pick another. macOS, iOS, Linux with Avahi and Windows 10+ resolve `.local` names. WSL 2, some corporate networks and VPNs don't: there, switch Home to "Use the IP address instead".
 
 ## TLS
 

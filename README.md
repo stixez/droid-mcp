@@ -45,7 +45,7 @@ Then ask *"What's on my calendar today?"*
   <img src="docs/images/ask-first.gif" width="820" alt="Claude Code is asked to text Mom; the phone shows an approval notification, the user taps Allow, the text appears in Messages, and Claude confirms it was sent" />
 </p>
 
-The app asks you before a client sends, deletes or changes anything (once, for an hour, or always), logs every call, can give each computer its own token and its own set of tools, and can pause itself off your home Wi-Fi. It answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access.
+The app asks you before a client sends, deletes or changes anything (once, for an hour, or always), logs every call, can give each computer its own token and its own set of tools, and can pause itself off your home Wi-Fi. With HTTPS it answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access.
 
 <p align="center">
   <img src="docs/images/home.png" width="260" alt="Home screen: server on, a client connected, and the command to copy" />
