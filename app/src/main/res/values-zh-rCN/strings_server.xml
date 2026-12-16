@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why the server paused (Home, server notification). Every reason is server_paused_reason around a detail. -->
+    <string name="server_paused_reason">已暂停：%1$s</string>
+    <string name="server_pause_not_on_wifi">未连接 Wi-Fi</string>
+    <string name="server_pause_wired_not_trusted">当前是有线网络，不是受信任的 Wi-Fi</string>
+    <string name="server_pause_untrusted_wifi">“%1$s”不是受信任的网络</string>
+    <string name="server_pause_new_unencrypted">“%1$s”是新网络，且流量未加密</string>
+    <string name="server_pause_wired_new">这是新的有线网络，且流量未加密</string>
+    <string name="server_pause_no_wifi_permission">无法读取 Wi-Fi 名称。请在 droid-mcp 中允许读取 Wi-Fi 详情。</string>
+    <string name="server_pause_location_off">位置信息关闭时无法读取 Wi-Fi 名称。</string>
+    <string name="server_pause_hidden_in_background">Android 会对后台应用隐藏 Wi-Fi 名称。请打开 droid-mcp 检查此网络。</string>
+
+    <!-- Why the server couldn't start (Home) -->
+    <string name="server_error_background_start">Android 不允许服务器在后台启动。请打开应用后重试。</string>
+    <string name="server_error_https_port_busy">端口 %1$d（HTTPS）已被其他应用占用。请关闭 HTTPS 或关闭该应用。</string>
+    <string name="server_error_port_busy">端口 %1$d 已被占用。请在设置中选择其他端口。</string>
+    <string name="server_error_could_not_start">服务器无法启动。</string>
+
+    <!-- Server notification -->
+    <string name="service_notification_title_on">droid-mcp 已开启</string>
+    <string name="service_notification_title_paused">droid-mcp 已暂停</string>
+    <string name="service_notification_starting">正在启动服务器</string>
+    <string name="service_notification_usb_only">仅通过 USB 监听，端口 %1$d</string>
+    <string name="service_notification_listening">正在监听 %1$s:%2$d</string>
+    <string name="service_notification_no_network">正在运行，但手机没有网络</string>
+    <string name="service_notification_stop">停止</string>
+    <string name="service_channel_server_name">MCP 服务器</string>
+    <string name="service_channel_server_description">MCP 服务器运行期间的常驻通知</string>
+
+    <!-- "Tap to resume" notification after a pause only opening the app can end -->
+    <string name="service_channel_paused_name">服务器已暂停</string>
+    <string name="service_channel_paused_description">服务器暂停、需要打开应用才能恢复时</string>
+    <string name="service_paused_alert_title">droid-mcp 已暂停</string>
+    <string name="service_paused_alert_text">点按以检查此 Wi-Fi 并恢复。</string>
+    <string name="service_paused_alert_details">droid-mcp 在后台时，Android 隐藏了 Wi-Fi 名称，因此无法判断此网络是否受信任。点按即可检查；连上受信任的 Wi-Fi 后服务器会自动恢复。</string>
+
+    <!-- Screen capture notification -->
+    <string name="service_capture_title">截屏已开启</string>
+    <string name="service_capture_text">已连接的客户端可以截取屏幕，直到你停止</string>
+    <string name="service_channel_capture_name">屏幕截取</string>
+    <string name="service_channel_capture_description">应用持有屏幕截取令牌时显示</string>
+
+    <!-- Quick Settings tile subtitle -->
+    <string name="service_tile_on">开启</string>
+    <string name="service_tile_starting">正在启动</string>
+    <string name="service_tile_paused">已暂停</string>
+    <string name="service_tile_error">出错</string>
+    <string name="service_tile_off">关闭</string>
+
+    <!-- The phone's .local name (Settings) -->
+    <string name="localname_no_ipv4">没有 IPv4 地址</string>
+    <string name="localname_error_empty">请输入名称</string>
+    <string name="localname_error_too_long">请少于 64 个字符</string>
+    <string name="localname_error_characters">请使用小写字母、数字和连字符</string>
+    <string name="localname_error_dash">不能以连字符开头或结尾</string>
+</resources>

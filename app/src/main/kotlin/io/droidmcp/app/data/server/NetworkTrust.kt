@@ -1,9 +1,15 @@
 package io.droidmcp.app.data.server
 
+import androidx.annotation.StringRes
+import io.droidmcp.app.R
 import io.droidmcp.app.data.settings.AppSettings
+import io.droidmcp.app.ui.text.Strings
 
-/** Why the server isn't listening on this network, and whether the user can say "serve here". */
-data class TrustVerdict(val reason: String, val canServeHere: Boolean = false)
+/**
+ * Why the server isn't listening on this network, and whether the user can say "serve here".
+ * [needsAppOpen]: the name is hidden only because the app is in the background, so opening it ends the pause.
+ */
+data class TrustVerdict(val reason: String, val canServeHere: Boolean = false, val needsAppOpen: Boolean = false)
 
 /**
  * Pure: null when the server may listen on [net], else why not.
@@ -20,21 +26,23 @@ data class TrustVerdict(val reason: String, val canServeHere: Boolean = false)
  *   nobody else on a shared network can listen.
  *
  * [saved] gives the network rules, which apply at once; [bound] gives what the server was built
- * with (HTTPS, USB only), which needs a restart to change. [hiddenName] explains a hidden name.
+ * with (HTTPS, USB only), which needs a restart to change. [hiddenName] explains a hidden name;
+ * [hiddenInBackground] says whether it's hidden only because the app is in the background.
  */
 fun trustVerdict(
     net: LocalNetwork,
     saved: AppSettings,
     bound: AppSettings,
     servedHere: String?,
+    hiddenInBackground: () -> Boolean = { false },
     hiddenName: () -> String,
 ): TrustVerdict? {
     if (bound.usbOnly) return null
     if (saved.trustedWifiOnly) {
-        if (!net.onWifi) return TrustVerdict("Paused: not on Wi-Fi")
-        if (net.wired) return TrustVerdict("Paused: on a wired network, not a trusted Wi-Fi")
-        val ssid = net.ssid ?: return TrustVerdict(hiddenName())
-        return if (ssid in saved.trustedNetworks) null else TrustVerdict("Paused: \"$ssid\" isn't a trusted network")
+        if (!net.onWifi) return TrustVerdict(pausedReason(R.string.server_pause_not_on_wifi))
+        if (net.wired) return TrustVerdict(pausedReason(R.string.server_pause_wired_not_trusted))
+        val ssid = net.ssid ?: return TrustVerdict(hiddenName(), needsAppOpen = hiddenInBackground())
+        return if (ssid in saved.trustedNetworks) null else TrustVerdict(pausedReason(R.string.server_pause_untrusted_wifi, ssid))
     }
     if (bound.tlsEnabled || !net.onWifi) return null
     if (net.address != null && net.address == servedHere) return null
@@ -47,7 +55,7 @@ fun trustVerdict(
     }
     if (known != null) return null
     if (net.wired) return TrustVerdict(WIRED_REASON, canServeHere = true)
-    return TrustVerdict(hiddenName(), canServeHere = true)
+    return TrustVerdict(hiddenName(), canServeHere = true, needsAppOpen = hiddenInBackground())
 }
 
 /**
@@ -78,6 +86,10 @@ fun trustNetwork(net: LocalNetwork, s: AppSettings): AppSettings? {
 }
 
 /** Shown on Home with a "Serve on this network" button. */
-fun unencryptedReason(ssid: String): String = "Paused: \"$ssid\" is new and traffic isn't encrypted"
+fun unencryptedReason(ssid: String): String = pausedReason(R.string.server_pause_new_unencrypted, ssid)
 
-const val WIRED_REASON = "Paused: this wired network is new and traffic isn't encrypted"
+val WIRED_REASON: String get() = pausedReason(R.string.server_pause_wired_new)
+
+/** "Paused: " followed by [detail]; [ServerStatus.Paused.detail] takes the prefix off again. */
+internal fun pausedReason(@StringRes detail: Int, vararg args: Any): String =
+    Strings.get(R.string.server_paused_reason, Strings.get(detail, *args))

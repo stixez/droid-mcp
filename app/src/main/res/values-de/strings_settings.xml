@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance -->
+    <string name="settings_appearance">Darstellung</string>
+    <string name="settings_theme">Design</string>
+    <string name="settings_theme_hint">„System“ folgt der Einstellung für das dunkle Design deines Handys.</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_dark">Dunkel</string>
+
+    <!-- Access -->
+    <string name="settings_access">Zugriff</string>
+    <string name="settings_permissions">Berechtigungen</string>
+    <string name="settings_permissions_hint">Was Clients auf diesem Handy nutzen dürfen</string>
+    <string name="settings_computers">Computer</string>
+    <string name="settings_computers_none">Gib jedem Computer einen eigenen Token</string>
+    <plurals name="settings_computers_count">
+        <item quantity="one">%1$d Computer mit eigenem Token</item>
+        <item quantity="other">%1$d Computer mit eigenen Tokens</item>
+    </plurals>
+    <string name="settings_new_token">Neuen Token erstellen</string>
+    <string name="settings_new_token_hint">Trennt jeden Client, der den gemeinsamen Token nutzt</string>
+    <string name="settings_rotate_title">Neuen Token erstellen?</string>
+    <string name="settings_rotate_text">Jeder verbundene Client funktioniert erst wieder, wenn du den neuen Befehl in ihn kopierst. Nutze das, wenn der Token nach außen gelangt ist.</string>
+    <string name="settings_rotate_confirm">Erstellen</string>
+    <string name="settings_rotate_done">Neuer Token erstellt. Kopiere den neuen Befehl in deine Clients.</string>
+
+    <!-- Approvals -->
+    <string name="settings_approvals">Freigaben</string>
+    <string name="settings_approvals_subtitle">Tools, die laufen, ohne dich vorher zu fragen</string>
+    <string name="settings_approvals_empty">Noch nichts. Wenn du bei einer Freigabe auf „Immer erlauben“ tippst, erscheint das Tool hier.</string>
+    <string name="settings_always_allowed">Immer erlaubt</string>
+    <plurals name="settings_allowed_minutes">
+        <item quantity="one">Noch %1$d Minute erlaubt</item>
+        <item quantity="other">Noch %1$d Minuten erlaubt</item>
+    </plurals>
+    <string name="settings_ask_again_for">Bei %1$s wieder fragen</string>
+    <string name="settings_ask_again_all">Bei allen %1$d wieder fragen</string>
+
+    <!-- Server -->
+    <string name="settings_server">Server</string>
+    <string name="settings_port">Port</string>
+    <string name="settings_port_hint">Clients verbinden sich über WLAN mit diesem Port.</string>
+    <string name="settings_port_set">Port auf %1$d gesetzt</string>
+    <string name="settings_port_enter_number">Gib eine Zahl ein</string>
+    <string name="settings_port_too_low">Nimm 1024 oder höher; niedrigere Ports brauchen Root</string>
+    <string name="settings_port_too_high">Der höchste Port ist 65535</string>
+    <string name="settings_port_https">8443 wird für HTTPS verwendet</string>
+    <string name="settings_https_hint">Verschlüsselt den Datenverkehr mit dem eigenen Zertifikat des Handys auf Port 8443. Jeder Computer vertraut ihm einmal; die Startseite zeigt, wie.</string>
+    <string name="settings_fingerprint">Fingerabdruck</string>
+    <string name="settings_start_on_boot">Beim Start des Handys starten</string>
+    <string name="settings_start_on_boot_hint">Schaltet den Server nach einem Neustart ein, sodass du die App nie öffnen musst.</string>
+
+    <!-- Network -->
+    <string name="settings_network">Netzwerk</string>
+    <string name="settings_local_name">Handy über Namen erreichen</string>
+    <string name="settings_local_name_hint">Computer im selben WLAN können %1$s statt einer Adresse nutzen, die sich ändert.</string>
+    <string name="settings_local_name_saved">Gespeichert</string>
+    <string name="settings_local_name_saved_tls">Gespeichert. Das HTTPS-Zertifikat ändert sich auch, schick es also noch einmal an deine Computer</string>
+    <string name="settings_local_name_active">Antwortet als %1$s</string>
+    <string name="settings_local_name_checking">Prüfe, ob %1$s frei ist…</string>
+    <string name="settings_local_name_in_use">Ein anderes Gerät in diesem WLAN heißt schon %1$s. Wähle einen anderen Namen.</string>
+    <string name="settings_local_name_failed">Antworten als %1$s nicht möglich: %2$s</string>
+    <string name="settings_local_name_usb_only">Nicht genutzt, solange „Nur USB“ an ist</string>
+    <string name="settings_local_name_off">Startet mit dem Server, im WLAN</string>
+    <string name="settings_usb_only">Nur USB</string>
+    <string name="settings_usb_only_hint">Wartet nur auf einen Computer, der per USB mit adb forward verbunden ist. Aus dem WLAN erreicht nichts den Server.</string>
+    <string name="settings_trusted_wifi_only">Nur vertrauenswürdiges WLAN</string>
+    <string name="settings_trusted_wifi_only_hint">Pausiert den Server in jedem anderen Netzwerk, etwa im WLAN von Café oder Hotel, und macht zu Hause weiter.</string>
+    <string name="settings_networks_unencrypted">Ohne HTTPS ist der Datenverkehr nicht verschlüsselt, daher fragt der Server, bevor er in einem WLAN dient, das hier nicht steht.</string>
+    <string name="settings_network_trusted">Vertrauenswürdig</string>
+    <string name="settings_network_trusted_connected">Vertrauenswürdig · gerade verbunden</string>
+    <string name="settings_network_unnamed">Vertrauenswürdig · ohne Namen (Kabel, oder damals verborgen)</string>
+    <string name="settings_network_stop_trusting">%1$s nicht mehr vertrauen</string>
+    <string name="settings_network_stop_trusting_unnamed">Diesem Netzwerk nicht mehr vertrauen</string>
+    <string name="settings_network_connected_untrusted">Gerade verbunden · nicht vertrauenswürdig</string>
+    <string name="settings_network_trust">Vertrauen</string>
+    <string name="settings_network_name_hidden">Android verbirgt den WLAN-Namen, bis droid-mcp Zugriff auf WLAN-Details hat und der Standort an ist.</string>
+    <string name="settings_network_allow">Erlauben</string>
+    <string name="settings_network_via">über %1$s</string>
+
+    <!-- Shell tools -->
+    <string name="settings_shell">Shell-Tools</string>
+    <string name="settings_safe_shell">Sichere Shell-Richtlinie</string>
+    <string name="settings_safe_shell_hint">Shizuku- und Root-Tools verweigern heikle Einstellungen und weitreichende Berechtigungen. Schalte das nur aus, wenn du weißt, warum.</string>
+
+    <!-- About -->
+    <string name="settings_about">Über</string>
+    <string name="settings_version">Version %1$s · Apache 2.0</string>
+    <string name="update_check">Nach Updates suchen</string>
+    <string name="update_check_hint">Fragt einmal am Tag bei GitHub, ob es eine neuere Version gibt. Sonst wird nichts gesendet.</string>
+    <string name="update_check_now">Jetzt suchen</string>
+    <string name="update_checking">Suche…</string>
+    <string name="update_available">Version %1$s ist verfügbar. Siehe Startseite.</string>
+    <string name="update_latest">Du hast die neueste Version</string>
+    <string name="settings_source_code">Quellcode</string>
+    <string name="settings_licences">Open-Source-Lizenzen</string>
+    <string name="settings_licences_text">droid-mcp steht unter Apache 2.0. Es baut auf Kotlin, Jetpack Compose und AndroidX, Ktor und Netty (Apache 2.0), BouncyCastle (MIT), Shizuku (Apache 2.0), libsu (Apache 2.0), ZXing (Apache 2.0) und Google ML Kit (ML-Kit-Bedingungen) auf.</string>
+    <string name="settings_licences_font">%1$s nutzt JetBrains Mono:</string>
+    <string name="settings_language">Sprache</string>
+</resources>

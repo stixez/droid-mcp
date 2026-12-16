@@ -1,7 +1,6 @@
 package io.droidmcp.app.confirm
 
 import android.Manifest
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -13,6 +12,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.droidmcp.app.MainActivity
 import io.droidmcp.app.R
+import io.droidmcp.app.service.nameNotificationChannel
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.core.ToolCallConfirmer
 import io.droidmcp.core.ToolCallNotAnswered
 import io.droidmcp.core.ToolCallRequest
@@ -51,8 +52,7 @@ data class PendingConfirmation(
     val clipped: Boolean get() = detail != fullDetail
 
     companion object {
-        const val SCREEN_CONTROL_WARNING =
-            "Allowing for 1 hour lets it tap and type in any app, including sending messages, for the next hour."
+        val SCREEN_CONTROL_WARNING: String get() = Strings.get(R.string.approval_screen_control_warning)
     }
 }
 
@@ -188,17 +188,17 @@ class ConfirmationCenter(
         // A cut value can't be judged from the shade: Allow opens the dialog, which shows it all.
         val secure = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !item.clipped
         val allowAction = if (secure) {
-            NotificationCompat.Action.Builder(0, "Allow", ConfirmationReceiver.pendingIntent(context, item.id, allow = true, session))
+            NotificationCompat.Action.Builder(0, Strings.get(R.string.approval_action_allow), ConfirmationReceiver.pendingIntent(context, item.id, allow = true, session))
                 .setAuthenticationRequired(true)
                 .build()
         } else {
-            NotificationCompat.Action.Builder(0, "Review", open).build()
+            NotificationCompat.Action.Builder(0, Strings.get(R.string.approval_action_review), open).build()
         }
         // An hour of screen control is granted only in the app, where the warning is shown.
         val allowHourAction = if (secure && !item.screenControl) {
             NotificationCompat.Action.Builder(
                 0,
-                "Allow 1 h",
+                Strings.get(R.string.approval_action_allow_hour),
                 ConfirmationReceiver.pendingIntent(context, item.id, allow = true, session, ApprovalScope.OneHour),
             )
                 .setAuthenticationRequired(true)
@@ -213,7 +213,7 @@ class ConfirmationCenter(
             .setContentText(item.detail)
             .setStyle(
                 NotificationCompat.BigTextStyle()
-                    .bigText(if (item.clipped) "${item.detail}\nOpen to read it all before allowing." else item.detail),
+                    .bigText(if (item.clipped) "${item.detail}\n${Strings.get(R.string.approval_open_to_read_all)}" else item.detail),
             )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -226,11 +226,11 @@ class ConfirmationCenter(
             .setPublicVersion(
                 NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_stat_server)
-                    .setContentTitle("A client is waiting for your approval")
-                    .setContentText("Unlock to see what it wants to do")
+                    .setContentTitle(Strings.get(R.string.approval_public_title))
+                    .setContentText(Strings.get(R.string.approval_public_text))
                     .build(),
             )
-            .addAction(0, "Deny", ConfirmationReceiver.pendingIntent(context, item.id, allow = false, session))
+            .addAction(0, Strings.get(R.string.approval_action_deny), ConfirmationReceiver.pendingIntent(context, item.id, allow = false, session))
             .apply { if (allowHourAction != null) addAction(allowHourAction) }
             .addAction(allowAction)
             .build()
@@ -244,12 +244,11 @@ class ConfirmationCenter(
     }
 
     private fun ensureChannel() {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Approvals", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Asks you before a connected client sends, deletes or changes something"
-            },
+        context.nameNotificationChannel(
+            CHANNEL_ID,
+            R.string.approval_channel_name,
+            R.string.approval_channel_description,
+            NotificationManager.IMPORTANCE_HIGH,
         )
     }
 
@@ -284,7 +283,7 @@ class ConfirmationCenter(
         /** Turns a raw request into the sentence the user decides on. Pure, so it's unit-tested. */
         fun describe(id: Int, request: ToolCallRequest): PendingConfirmation {
             val who = when (val label = request.clientLabel) {
-                null, "primary", "anonymous" -> "A connected client"
+                null, "primary", "anonymous" -> Strings.get(R.string.approval_requester_any)
                 else -> label
             }
             val action = request.annotations.title ?: humanize(request.toolName)
@@ -293,10 +292,10 @@ class ConfirmationCenter(
             fun lines(value: (String) -> String) = request.arguments.entries
                 .sortedBy { it.key }
                 .joinToString("\n") { (k, v) -> "${humanize(oneLine(k))}: ${value(oneLine(v.toString()))}" }
-                .ifEmpty { "No details" }
+                .ifEmpty { Strings.get(R.string.approval_no_details) }
             return PendingConfirmation(
                 id = id,
-                title = "Allow ${action.replaceFirstChar { it.lowercase() }}?",
+                title = Strings.get(R.string.approval_title, action.replaceFirstChar { it.lowercase() }),
                 requester = who,
                 detail = lines(::clip),
                 fullDetail = lines { it },
@@ -336,7 +335,11 @@ class ConfirmationCenter(
         /** Long values are cut, and the cut is stated, never silent. */
         internal fun clip(value: String): String =
             if (value.length <= MAX_VALUE_CHARS) value
-            else value.take(MAX_VALUE_CHARS) + "… (+${value.length - MAX_VALUE_CHARS} more characters)"
+            else value.take(MAX_VALUE_CHARS) + Strings.plural(
+                R.plurals.approval_more_characters,
+                value.length - MAX_VALUE_CHARS,
+                value.length - MAX_VALUE_CHARS,
+            )
 
         private const val MAX_VALUE_CHARS = 300
     }

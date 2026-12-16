@@ -1,5 +1,6 @@
 package io.droidmcp.app.feature.home
 
+import io.droidmcp.app.R
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.Capability
 import io.droidmcp.app.data.server.ConnectionInfo
@@ -7,6 +8,7 @@ import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.ServerStatus
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.core.ToolCallAudit
 
 /** Which client the connect card shows instructions for. */
@@ -56,8 +58,8 @@ data class HomeState(
     val callsTodayCapped: Boolean = false,
     /** A newer release the user hasn't dismissed, or null. */
     val updateAvailable: String? = null,
-    /** "Try asking" suggestions for what's allowed right now. */
-    val examples: List<String> = emptyList(),
+    /** "Try asking" suggestions for what's allowed right now, as string resources read when shown. */
+    val examples: List<Int> = emptyList(),
 ) {
     /** Running and no call has come in since the server started. */
     val waitingForFirstCall: Boolean
@@ -186,22 +188,26 @@ sealed interface HomeEffect {
  * Pure: up to three example prompts for what the user has allowed, most telling first. Each one
  * shows a capability the user just turned on, so the value is obvious.
  */
-fun examplePrompts(granted: Set<String>, limit: Int = 3): List<String> {
+fun examplePrompts(granted: Set<String>, limit: Int = 3): List<String> =
+    examplePromptIds(granted, limit).map { Strings.get(it) }
+
+/** [examplePrompts] as string resources, so the screen reads them in the current language. */
+fun examplePromptIds(granted: Set<String>, limit: Int = 3): List<Int> {
     val byCapability = listOf(
-        Capabilities.CALENDAR to "What's on my calendar today?",
-        Capabilities.NOTIFICATION_ACCESS to "Which notifications did I miss this morning?",
-        Capabilities.SMS to "Summarise my unread texts.",
-        Capabilities.USAGE_ACCESS to "Which apps did I use most this week?",
+        Capabilities.CALENDAR to R.string.home_example_calendar,
+        Capabilities.NOTIFICATION_ACCESS to R.string.home_example_notifications,
+        Capabilities.SMS to R.string.home_example_sms,
+        Capabilities.USAGE_ACCESS to R.string.home_example_usage,
         // Not a system Settings screen: Android hides overlays there, so guide_user would show nothing.
-        Capabilities.OPEN_APPS to "Open the Clock app on my phone and point me to where I add an alarm.",
-        Capabilities.SCREEN_CONTROL to "Open Settings on my phone and turn on dark mode.",
-        Capabilities.CONTACTS to "What's Alex's phone number?",
-        Capabilities.PHOTOS to "Find the photos I took last weekend.",
-        Capabilities.LOCATION to "Where is my phone right now?",
+        Capabilities.OPEN_APPS to R.string.home_example_open_apps,
+        Capabilities.SCREEN_CONTROL to R.string.home_example_screen_control,
+        Capabilities.CONTACTS to R.string.home_example_contacts,
+        Capabilities.PHOTOS to R.string.home_example_photos,
+        Capabilities.LOCATION to R.string.home_example_location,
     )
     val always = listOf(
-        "How much battery and storage does my phone have?",
-        "Set a 10 minute timer on my phone.",
+        R.string.home_example_battery,
+        R.string.home_example_timer,
     )
     return (byCapability.filter { (id, _) -> id in granted }.map { it.second } + always).take(limit)
 }

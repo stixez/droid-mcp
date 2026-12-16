@@ -1,6 +1,7 @@
 package io.droidmcp.app.feature.computers
 
 import androidx.lifecycle.viewModelScope
+import io.droidmcp.app.R
 import io.droidmcp.app.core.mvi.MviViewModel
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
@@ -8,6 +9,7 @@ import io.droidmcp.app.data.server.PairingControl
 import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.SettingsStore
+import io.droidmcp.app.ui.text.Strings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -77,10 +79,10 @@ class ComputersViewModel(
             }
             ComputersIntent.HideCommand -> setState { copy(showing = null) }
             ComputersIntent.CopyCommand -> currentState.showingConnection?.let {
-                emit(ComputersEffect.Copy(it.claudeCodeCommand(), "Command"))
+                emit(ComputersEffect.Copy(it.claudeCodeCommand(), Strings.get(R.string.computers_copied_command)))
             }
             ComputersIntent.CopyJson -> currentState.showingConnection?.let {
-                emit(ComputersEffect.Copy(it.jsonConfig(), "Config"))
+                emit(ComputersEffect.Copy(it.jsonConfig(), Strings.get(R.string.computers_copied_config)))
             }
             is ComputersIntent.AskReplaceToken -> setState { copy(confirmReplace = intent.name) }
             ComputersIntent.CancelReplaceToken -> setState { copy(confirmReplace = null) }
@@ -90,7 +92,7 @@ class ComputersViewModel(
                 viewModelScope.launch {
                     val fresh = pairing.replaceToken(name) ?: return@launch
                     setState { copy(showing = fresh) }
-                    emit(ComputersEffect.Message("New token for $name. The old one no longer works"))
+                    emit(ComputersEffect.Message(Strings.get(R.string.computers_new_token_message, name)))
                 }
             }
             is ComputersIntent.OpenActivity -> {
@@ -142,7 +144,7 @@ class ComputersViewModel(
                 setState { copy(confirmRevoke = null, showing = showing?.takeIf { it.name != name }) }
                 viewModelScope.launch {
                     pairing.revokeComputer(name)
-                    emit(ComputersEffect.Message("$name can no longer connect"))
+                    emit(ComputersEffect.Message(Strings.get(R.string.computers_revoked_message, name)))
                 }
             }
         }

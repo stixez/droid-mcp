@@ -44,6 +44,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,6 +55,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.droidmcp.app.R
 import io.droidmcp.app.data.tools.ToolSection
 import io.droidmcp.app.ui.AppIcons
 import io.droidmcp.app.ui.components.APPLYING_TEXT
@@ -80,7 +83,7 @@ fun ToolsRoute(viewModel: ToolsViewModel) {
             }
         }
     }
-    ScreenScaffold(title = "Tools") { padding ->
+    ScreenScaffold(title = stringResource(R.string.tools_title)) { padding ->
         ToolsContent(state, viewModel::onIntent, padding)
     }
 }
@@ -105,12 +108,15 @@ fun ToolsContent(state: ToolsState, onIntent: (ToolsIntent) -> Unit, contentPadd
                 value = state.query,
                 onValueChange = { onIntent(ToolsIntent.Search(it)) },
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search ${state.groups.sumOf { it.tools.size }} tools") },
+                placeholder = {
+                    val total = state.groups.sumOf { it.tools.size }
+                    Text(pluralStringResource(R.plurals.tools_search_placeholder, total, total))
+                },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
                         IconButton(onClick = { onIntent(ToolsIntent.Search("")) }) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Clear search")
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.tools_clear_search))
                         }
                     }
                 },
@@ -132,27 +138,30 @@ fun ToolsContent(state: ToolsState, onIntent: (ToolsIntent) -> Unit, contentPadd
 
         if (state.query.isBlank()) {
             item(key = "behaviour-header") {
-                SectionHeader("Behaviour", subtitle = "${state.offeredCount} tools offered to clients")
+                SectionHeader(
+                    stringResource(R.string.tools_behaviour),
+                    subtitle = pluralStringResource(R.plurals.tools_offered_count, state.offeredCount, state.offeredCount),
+                )
             }
             item(key = "behaviour") {
                 SettingsGroup {
                     SwitchRow(
-                        title = "Ask before risky actions",
-                        subtitle = "Sending, deleting, changing things and web requests wait for your OK on the phone.",
+                        title = stringResource(R.string.tools_confirm_risky_title),
+                        subtitle = stringResource(R.string.tools_confirm_risky_subtitle),
                         checked = state.confirmRiskyCalls,
                         onChange = { onIntent(ToolsIntent.SetConfirmRiskyCalls(it)) },
                     )
                     RowDivider()
                     SwitchRow(
-                        title = "Read-only mode",
-                        subtitle = "Clients can look, but can't send, change or delete anything.",
+                        title = stringResource(R.string.tools_read_only_title),
+                        subtitle = stringResource(R.string.tools_read_only_subtitle),
                         checked = state.readOnly,
                         onChange = { onIntent(ToolsIntent.SetReadOnly(it)) },
                     )
                     RowDivider()
                     SwitchRow(
-                        title = "Allow file changes",
-                        subtitle = "Adds tools that write, move and delete files in shared storage.",
+                        title = stringResource(R.string.tools_file_writes_title),
+                        subtitle = stringResource(R.string.tools_file_writes_subtitle),
                         checked = state.allowFileWrites,
                         onChange = { onIntent(ToolsIntent.SetAllowFileWrites(it)) },
                     )
@@ -180,7 +189,7 @@ fun ToolsContent(state: ToolsState, onIntent: (ToolsIntent) -> Unit, contentPadd
         if (visible.isEmpty()) {
             item(key = "empty") {
                 Text(
-                    "No tools match \"${state.query}\".",
+                    stringResource(R.string.tools_no_match, state.query),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 32.dp, start = 4.dp),
@@ -226,29 +235,30 @@ private fun GroupCard(
                     Text(group.title, style = MaterialTheme.typography.titleMedium)
                     Text(
                         when {
-                            !group.available -> "Needs permission · ${group.tools.size} ${if (group.tools.size == 1) "tool" else "tools"}"
-                            group.enabledCount == group.tools.size -> "${group.tools.size} ${if (group.tools.size == 1) "tool" else "tools"}"
-                            else -> "${group.enabledCount} of ${group.tools.size} on"
+                            !group.available -> pluralStringResource(R.plurals.tools_group_needs_permission, group.tools.size, group.tools.size)
+                            group.enabledCount == group.tools.size -> pluralStringResource(R.plurals.tools_group_count, group.tools.size, group.tools.size)
+                            else -> stringResource(R.string.tools_group_enabled_of, group.enabledCount, group.tools.size)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (group.available) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.tertiary,
                     )
                 }
                 if (group.available) {
+                    val enabledOf = stringResource(R.string.tools_group_enabled_of, group.enabledCount, group.tools.size)
                     Switch(
                         checked = group.anyEnabled,
                         onCheckedChange = { onIntent(ToolsIntent.SetGroupEnabled(group.id, it)) },
-                        modifier = Modifier.semantics { stateDescription = "${group.enabledCount} of ${group.tools.size} on" },
+                        modifier = Modifier.semantics { stateDescription = enabledOf },
                     )
                 } else {
                     val capability = group.requiredCapability
                     if (capability != null) {
-                        FilledTonalButton(onClick = { onIntent(ToolsIntent.Grant(capability)) }) { Text("Allow") }
+                        FilledTonalButton(onClick = { onIntent(ToolsIntent.Grant(capability)) }) { Text(stringResource(R.string.common_allow)) }
                     }
                 }
                 Icon(
                     Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    contentDescription = stringResource(if (expanded) R.string.tools_collapse else R.string.tools_expand),
                     modifier = Modifier
                         .padding(start = 4.dp)
                         .rotate(rotation),
@@ -292,12 +302,12 @@ private fun ToolRow(tool: ToolUi, enabled: Boolean, asksFirst: Boolean, onChange
             )
             if (tool.readOnly || tool.destructive || tool.openWorld) {
                 TagRow(Modifier.padding(top = 6.dp)) {
-                    if (tool.readOnly) Tag("Read-only")
+                    if (tool.readOnly) Tag(stringResource(R.string.tools_tag_read_only))
                     if (tool.destructive || tool.openWorld) {
                         val label = when {
-                            asksFirst -> "Asks you first"
-                            tool.destructive -> "Changes things"
-                            else -> "Uses the internet"
+                            asksFirst -> stringResource(R.string.tools_tag_asks_first)
+                            tool.destructive -> stringResource(R.string.tools_tag_changes_things)
+                            else -> stringResource(R.string.tools_tag_uses_internet)
                         }
                         Tag(label, color = MaterialTheme.colorScheme.tertiaryContainer)
                     }

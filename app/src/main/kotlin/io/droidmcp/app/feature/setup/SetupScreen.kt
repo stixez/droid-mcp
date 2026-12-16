@@ -46,6 +46,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.droidmcp.app.R
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.CapabilitySection
 import io.droidmcp.app.ui.AppIcons
@@ -137,11 +140,11 @@ fun SetupScreen(state: SetupState, onIntent: (SetupIntent) -> Unit, onBack: () -
                         .align(Alignment.CenterHorizontally)
                         .height(52.dp),
                 ) {
-                    Text(if (state.firstRun) "Continue" else "Done")
+                    Text(stringResource(if (state.firstRun) R.string.setup_continue else R.string.common_done))
                 }
                 if (state.firstRun) {
                     Text(
-                        "You can change all of this later.",
+                        stringResource(R.string.setup_change_later),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -160,18 +163,18 @@ private fun Header(state: SetupState, onBack: () -> Unit) {
     Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
         if (!state.firstRun) {
             IconButton(onClick = onBack, modifier = Modifier.padding(bottom = 4.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back))
             }
         } else {
             Spacer(Modifier.height(32.dp))
         }
         Text(
-            if (state.firstRun) "Let your AI use this phone" else "Permissions",
+            stringResource(if (state.firstRun) R.string.setup_title_first_run else R.string.setup_title_permissions),
             style = MaterialTheme.typography.headlineMedium,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
         Text(
-            "Turn on only what you're comfortable with. Clients see a tool only after you allow what it needs.",
+            stringResource(R.string.setup_intro),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
@@ -181,12 +184,12 @@ private fun Header(state: SetupState, onBack: () -> Unit) {
             Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 20.dp)) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
-                        "${state.grantedCount} of ${state.totalCount} allowed",
+                        stringResource(R.string.setup_allowed_progress, state.grantedCount, state.totalCount),
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        "${state.readyTools} tools ready",
+                        pluralStringResource(R.plurals.setup_tools_ready, state.readyTools, state.readyTools),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -240,7 +243,7 @@ private fun CapabilityRow(item: CapabilityItem, onGrant: () -> Unit) {
             )
             if (item.toolCount > 0) {
                 Text(
-                    if (item.toolCount == 1) "Unlocks 1 tool" else "Unlocks ${item.toolCount} tools",
+                    pluralStringResource(R.plurals.setup_unlocks_tools, item.toolCount, item.toolCount),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp),
@@ -263,14 +266,14 @@ private fun CapabilityRow(item: CapabilityItem, onGrant: () -> Unit) {
                 ) {
                     Icon(
                         Icons.Outlined.Check,
-                        contentDescription = "${capability.title} allowed",
+                        contentDescription = stringResource(R.string.setup_capability_allowed, capability.title),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
             } else {
                 FilledTonalButton(onClick = onGrant, contentPadding = PaddingValues(horizontal = 16.dp)) {
-                    Text("Allow")
+                    Text(stringResource(R.string.common_allow))
                 }
             }
         }
@@ -298,14 +301,12 @@ private fun RestrictedSettingsHint(onOpenAppInfo: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "If Android shows \"Restricted setting\" for screen control or notification access, open App info, " +
-                        "tap the menu (top right) and choose \"Allow restricted settings\". Android does this for apps " +
-                        "installed outside the Play Store.",
+                    stringResource(R.string.setup_restricted_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TextButton(onClick = onOpenAppInfo, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                    Text("Open App info")
+                    Text(stringResource(R.string.setup_open_app_info))
                 }
             }
         }

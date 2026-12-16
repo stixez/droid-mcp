@@ -3,6 +3,8 @@ package io.droidmcp.app.data.server
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.util.Log
+import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -63,7 +65,7 @@ class LocalNameResponder(context: Context) {
         val host = localHost(name)
         val ipv4 = runCatching { (InetAddress.getByName(address) as? Inet4Address)?.address }.getOrNull()
         if (ipv4 == null) {
-            _state.value = LocalNameState.Failed(name, "No IPv4 address")
+            _state.value = LocalNameState.Failed(name, Strings.get(R.string.localname_no_ipv4))
             return@withContext
         }
         val lock = wifi?.createMulticastLock(LOCK_TAG)?.apply { setReferenceCounted(false) }

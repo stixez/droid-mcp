@@ -52,10 +52,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.app.ui.theme.AppTheme
 
 /**
@@ -271,17 +274,20 @@ fun FingerprintRow(fingerprint: String, onCopy: () -> Unit, modifier: Modifier =
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
-                "Certificate fingerprint (SHA-256)",
+                stringResource(R.string.components_fingerprint_label),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(fingerprint, style = AppTheme.code.small)
         }
         IconButton(onClick = onCopy) {
-            Icon(Icons.Outlined.ContentCopy, contentDescription = "Copy fingerprint", modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.components_copy_fingerprint), modifier = Modifier.size(18.dp))
         }
     }
 }
 
-/** Shown for the moment between saving a setting the server was built with and its restart. */
-const val APPLYING_TEXT = "Applying your changes. The server restarts, so connected computers may need to reconnect."
+/**
+ * Shown for the moment between saving a setting the server was built with and its restart. Read
+ * when shown, so it follows the app language; composables can use `R.string.components_applying`.
+ */
+val APPLYING_TEXT: String get() = Strings.get(R.string.components_applying)

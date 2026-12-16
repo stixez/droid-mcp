@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Computers: list -->
+    <string name="computers_title">电脑</string>
+    <string name="computers_add">添加电脑</string>
+    <string name="computers_intro">为每台电脑分配专属令牌。这样你可以单独断开其中一台（比如丢失的笔记本电脑），而无需重新配对其他电脑。主页上的命令仍可作为共享令牌使用。</string>
+    <string name="computers_empty">还没有电脑</string>
+    <string name="computers_last_used">上次使用：%1$s</string>
+    <string name="computers_added_not_used">添加于 %1$s · 尚未使用</string>
+    <string name="computers_disconnect_description">断开 %1$s</string>
+
+    <!-- Computers: disconnect and replace token dialogs -->
+    <string name="computers_disconnect_title">断开 %1$s？</string>
+    <string name="computers_disconnect_text">它的令牌会立即失效。其他电脑保持连接。</string>
+    <string name="computers_disconnect">断开</string>
+    <string name="computers_replace_title">更换 %1$s 的令牌？</string>
+    <string name="computers_replace_text">当前令牌会立即失效。在 %1$s 上运行新命令即可重新连接。如果令牌可能已泄露，请这样做。</string>
+    <string name="computers_replace">更换</string>
+
+    <!-- Computers: add dialog -->
+    <string name="computers_name_label">名称</string>
+    <string name="computers_name_placeholder">工作笔记本</string>
+    <string name="computers_create_token">创建令牌</string>
+    <string name="computers_name_error_empty">给它起个名字，比如“工作笔记本”</string>
+    <string name="computers_name_error_too_long">请少于 %1$d 个字符</string>
+    <string name="computers_name_error_reserved">这个名称已被保留</string>
+    <string name="computers_name_error_characters">请使用字母、数字和空格</string>
+    <string name="computers_name_error_taken">你已经有一台同名的电脑</string>
+
+    <!-- Computers: command sheet -->
+    <string name="computers_connect_title">连接 %1$s</string>
+    <string name="computers_connect_text">在 %1$s 上运行此命令。它使用只有这台电脑拥有的令牌。</string>
+    <string name="computers_connect_tls">服务器使用 HTTPS。请按主页上的说明在 %1$s 上设置证书。</string>
+    <string name="computers_connect_no_address">手机连上 Wi-Fi 后，将 PHONE_IP 替换为手机的地址。</string>
+    <string name="computers_copy_command">复制命令</string>
+    <string name="computers_copy_json">复制 JSON</string>
+    <string name="computers_copied_command">命令</string>
+    <string name="computers_copied_config">配置</string>
+    <string name="computers_view_activity">查看活动</string>
+    <string name="computers_new_token">新令牌</string>
+    <string name="computers_new_token_message">已为 %1$s 生成新令牌。旧令牌已失效</string>
+    <string name="computers_revoked_message">%1$s 无法再连接</string>
+
+    <!-- Computers: access -->
+    <string name="computers_access_title">可以使用的内容</string>
+    <string name="computers_access_everything">所有工具</string>
+    <string name="computers_access_everything_subtitle">你在“工具”中开启的所有内容</string>
+    <string name="computers_access_read_only">只读</string>
+    <string name="computers_access_read_only_subtitle">它可以查询信息，但不能发送、更改或删除任何内容</string>
+    <string name="computers_access_chosen">仅限我选择的工具</string>
+    <string name="computers_access_chosen_subtitle">从列表中选择</string>
+    <string name="computers_change_tools">更改工具</string>
+    <string name="computers_access_note">更改会立即生效，对当前已连接的电脑也一样。</string>
+    <string name="computers_access_summary_everything">可以使用所有工具</string>
+    <string name="computers_access_summary_read_only">只能读取</string>
+    <string name="computers_access_summary_none">不能使用任何工具</string>
+    <plurals name="computers_access_summary_chosen">
+        <item quantity="other">可以使用 %1$d 个所选工具</item>
+    </plurals>
+    <string name="computers_chosen_tools_none">%1$s 现在不能使用任何工具</string>
+    <plurals name="computers_chosen_tools">
+        <item quantity="other">%1$s 可以使用 %2$d 个工具</item>
+    </plurals>
+
+    <!-- Computers: tool chooser -->
+    <string name="computers_chooser_title">%1$s 的工具</string>
+    <string name="computers_chooser_search">搜索工具</string>
+    <plurals name="computers_chooser_count">
+        <item quantity="other">已选 %1$d 个</item>
+    </plurals>
+    <string name="computers_chooser_empty">还没有开启任何工具。请先在“工具”中允许一些。</string>
+</resources>

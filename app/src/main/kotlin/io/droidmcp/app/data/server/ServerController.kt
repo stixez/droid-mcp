@@ -4,6 +4,7 @@ import android.content.Context
 import android.location.LocationManager
 import android.util.Log
 import com.topjohnwu.superuser.Shell
+import io.droidmcp.app.R
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionSource
@@ -14,6 +15,7 @@ import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.settings.SettingsStore
 import io.droidmcp.app.data.tools.ToolCatalog
 import io.droidmcp.app.service.McpServerService
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.calendar.CalendarTools
 import io.droidmcp.contacts.ContactsTools
 import io.droidmcp.core.AuditSink
@@ -75,7 +77,11 @@ sealed interface ServerStatus {
         val canServeHere: Boolean = false,
         /** Only opening the app can end it: Android hides the Wi-Fi name from background apps. */
         val needsAppOpen: Boolean = false,
-    ) : ServerStatus
+    ) : ServerStatus {
+        /** [reason] without its "Paused: " prefix, capitalised, for places that already say it's paused. */
+        val detail: String
+            get() = reason.removePrefix(Strings.get(R.string.server_paused_reason, "")).replaceFirstChar { it.uppercase() }
+    }
 
     data class Failed(val reason: String) : ServerStatus
 }
@@ -347,7 +353,7 @@ class ServerController(
         } catch (e: Exception) {
             // ForegroundServiceStartNotAllowedException when started from the background.
             Log.e(TAG, "Couldn't start the server service", e)
-            _status.value = ServerStatus.Failed(BACKGROUND_START_REFUSED)
+            _status.value = ServerStatus.Failed(Strings.get(R.string.server_error_background_start))
         }
     }
 
@@ -593,7 +599,7 @@ class ServerController(
             stoppedOnPurpose && starts != startsAtStop && _status.value == ServerStatus.Starting -> Unit
             // The service ended before it ever ran and nobody asked it to: Android refused it.
             _status.value == ServerStatus.Starting && !stoppedOnPurpose && !restartPending ->
-                _status.value = ServerStatus.Failed(BACKGROUND_START_REFUSED)
+                _status.value = ServerStatus.Failed(Strings.get(R.string.server_error_background_start))
             else -> _status.value = ServerStatus.Stopped
         }
         if (restartPending) {
@@ -613,7 +619,14 @@ class ServerController(
 
     /** Null when the network is fine to serve on, else why not. HTTPS and USB only as built, if running. */
     private fun verdict(net: LocalNetwork, s: AppSettings, used: AppSettings?, here: String?): TrustVerdict? =
-        trustVerdict(net, saved = s, bound = used ?: s, servedHere = here, hiddenName = ::hiddenSsidReason)
+        trustVerdict(
+            net,
+            saved = s,
+            bound = used ?: s,
+            servedHere = here,
+            hiddenInBackground = { hiddenSsidCause() == HiddenSsid.IN_BACKGROUND },
+            hiddenName = ::hiddenSsidReason,
+        )
 
     override fun serveOnThisNetwork() {
         val net = currentNetwork()
@@ -625,22 +638,31 @@ class ServerController(
         scope.launch { settings.update { s -> trustNetwork(net, s) ?: s } }
     }
 
-    /** Why the Wi-Fi name can't be read, in words the user can act on. */
-    private fun hiddenSsidReason(): String = when {
-        Capabilities.WIFI !in permissions.granted.value ->
-            "Paused: can't read the Wi-Fi name. Allow Wi-Fi details in droid-mcp."
-        context.getSystemService(LocationManager::class.java)?.isLocationEnabled == false ->
-            "Paused: can't read the Wi-Fi name while Location is off."
+    /** Why the Wi-Fi name can't be read. */
+    private enum class HiddenSsid { NO_PERMISSION, LOCATION_OFF, IN_BACKGROUND }
+
+    private fun hiddenSsidCause(): HiddenSsid = when {
+        Capabilities.WIFI !in permissions.granted.value -> HiddenSsid.NO_PERMISSION
+        context.getSystemService(LocationManager::class.java)?.isLocationEnabled == false -> HiddenSsid.LOCATION_OFF
         // Android shows the name only to an app in use; after a restart or a network change in the
         // background that isn't us yet. Opening the app reads it again.
-        else -> HIDDEN_IN_BACKGROUND
+        else -> HiddenSsid.IN_BACKGROUND
     }
 
+    /** Why the Wi-Fi name can't be read, in words the user can act on. */
+    private fun hiddenSsidReason(): String = pausedReason(
+        when (hiddenSsidCause()) {
+            HiddenSsid.NO_PERMISSION -> R.string.server_pause_no_wifi_permission
+            HiddenSsid.LOCATION_OFF -> R.string.server_pause_location_off
+            HiddenSsid.IN_BACKGROUND -> R.string.server_pause_hidden_in_background
+        },
+    )
+
     private fun paused(verdict: TrustVerdict): ServerStatus.Paused {
-        if (verdict.reason == HIDDEN_IN_BACKGROUND && !Capabilities.BACKGROUND_LOCATION.isGranted(context)) {
+        if (verdict.needsAppOpen && !Capabilities.BACKGROUND_LOCATION.isGranted(context)) {
             _pausedWhileClosed.value = true
         }
-        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.reason == HIDDEN_IN_BACKGROUND)
+        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.needsAppOpen)
     }
 
     override fun dismissPausedWhileClosed() {
@@ -744,11 +766,11 @@ class ServerController(
     private fun describe(error: Exception): String = when {
         error is BindException || error.cause is BindException ->
             if (attemptedPort == AppSettings.TLS_PORT) {
-                "Port ${AppSettings.TLS_PORT} (HTTPS) is already in use by another app. Turn HTTPS off or close that app."
+                Strings.get(R.string.server_error_https_port_busy, AppSettings.TLS_PORT)
             } else {
-                "Port $attemptedPort is already in use. Pick another port in Settings."
+                Strings.get(R.string.server_error_port_busy, attemptedPort)
             }
-        else -> error.message ?: "The server couldn't start."
+        else -> error.message ?: Strings.get(R.string.server_error_could_not_start)
     }
 
     private companion object {
@@ -757,9 +779,6 @@ class ServerController(
         const val PORT_RETRY_DELAY_MS = 800L
         /** How long settings must stay unchanged before the server restarts to apply them. */
         const val APPLY_DELAY_MS = 1_500L
-        const val BACKGROUND_START_REFUSED = "Android didn't let the server start in the background. Open the app and try again."
-        const val HIDDEN_IN_BACKGROUND =
-            "Paused: Android hides the Wi-Fi name from apps in the background. Open droid-mcp to check this network."
     }
 }
 

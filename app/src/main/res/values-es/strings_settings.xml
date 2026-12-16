@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance -->
+    <string name="settings_appearance">Apariencia</string>
+    <string name="settings_theme">Tema</string>
+    <string name="settings_theme_hint">Sistema sigue el ajuste de tema oscuro de tu móvil.</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_dark">Oscuro</string>
+
+    <!-- Access -->
+    <string name="settings_access">Acceso</string>
+    <string name="settings_permissions">Permisos</string>
+    <string name="settings_permissions_hint">Lo que los clientes pueden usar en este móvil</string>
+    <string name="settings_computers">Ordenadores</string>
+    <string name="settings_computers_none">Da a cada ordenador su propio token</string>
+    <plurals name="settings_computers_count">
+        <item quantity="one">%1$d ordenador con su propio token</item>
+        <item quantity="other">%1$d ordenadores con sus propios tokens</item>
+        <item quantity="many">%1$d ordenadores con sus propios tokens</item>
+    </plurals>
+    <string name="settings_new_token">Crear un token nuevo</string>
+    <string name="settings_new_token_hint">Desconecta a todos los clientes que usan el token compartido</string>
+    <string name="settings_rotate_title">¿Crear un token nuevo?</string>
+    <string name="settings_rotate_text">Todos los clientes conectados dejan de funcionar hasta que les copies el comando nuevo. Úsalo si el token se ha filtrado.</string>
+    <string name="settings_rotate_confirm">Crear</string>
+    <string name="settings_rotate_done">Token nuevo creado. Copia el comando nuevo en tus clientes.</string>
+
+    <!-- Approvals -->
+    <string name="settings_approvals">Aprobaciones</string>
+    <string name="settings_approvals_subtitle">Herramientas que se ejecutan sin preguntarte antes</string>
+    <string name="settings_approvals_empty">Nada todavía. Cuando toques \"Permitir siempre\" en una aprobación, la herramienta aparecerá aquí.</string>
+    <string name="settings_always_allowed">Permitida siempre</string>
+    <plurals name="settings_allowed_minutes">
+        <item quantity="one">Permitida %1$d minuto más</item>
+        <item quantity="other">Permitida %1$d minutos más</item>
+        <item quantity="many">Permitida %1$d minutos más</item>
+    </plurals>
+    <string name="settings_ask_again_for">Volver a preguntar por %1$s</string>
+    <string name="settings_ask_again_all">Volver a preguntar por las %1$d</string>
+
+    <!-- Server -->
+    <string name="settings_server">Servidor</string>
+    <string name="settings_port">Puerto</string>
+    <string name="settings_port_hint">Los clientes se conectan a este puerto por Wi-Fi.</string>
+    <string name="settings_port_set">Puerto cambiado a %1$d</string>
+    <string name="settings_port_enter_number">Escribe un número</string>
+    <string name="settings_port_too_low">Usa 1024 o más; los puertos más bajos necesitan root</string>
+    <string name="settings_port_too_high">El puerto más alto es 65535</string>
+    <string name="settings_port_https">8443 se usa para HTTPS</string>
+    <string name="settings_https_hint">Cifra el tráfico con el certificado propio del móvil en el puerto 8443. Cada ordenador confía en él una vez; Inicio te muestra cómo.</string>
+    <string name="settings_fingerprint">Huella</string>
+    <string name="settings_start_on_boot">Iniciar al encender el móvil</string>
+    <string name="settings_start_on_boot_hint">Enciende el servidor tras un reinicio, así nunca tienes que abrir la app.</string>
+
+    <!-- Network -->
+    <string name="settings_network">Red</string>
+    <string name="settings_local_name">Acceder al móvil por nombre</string>
+    <string name="settings_local_name_hint">Los ordenadores en la misma Wi-Fi pueden usar %1$s en lugar de una dirección que cambia.</string>
+    <string name="settings_local_name_saved">Guardado</string>
+    <string name="settings_local_name_saved_tls">Guardado. El certificado HTTPS también cambia, así que vuelve a enviarlo a tus ordenadores</string>
+    <string name="settings_local_name_active">Respondiendo como %1$s</string>
+    <string name="settings_local_name_checking">Comprobando que %1$s está libre…</string>
+    <string name="settings_local_name_in_use">Otro dispositivo en esta Wi-Fi ya es %1$s. Elige otro nombre.</string>
+    <string name="settings_local_name_failed">No se pudo responder como %1$s: %2$s</string>
+    <string name="settings_local_name_usb_only">No se usa mientras Solo USB está activado</string>
+    <string name="settings_local_name_off">Se inicia con el servidor, en Wi-Fi</string>
+    <string name="settings_usb_only">Solo USB</string>
+    <string name="settings_usb_only_hint">Solo escucha a un ordenador conectado por USB con adb forward. Nada en la Wi-Fi puede llegar al servidor.</string>
+    <string name="settings_trusted_wifi_only">Solo Wi-Fi de confianza</string>
+    <string name="settings_trusted_wifi_only_hint">Pone el servidor en pausa en cualquier otra red, como la Wi-Fi de una cafetería o un hotel, y lo reanuda en casa.</string>
+    <string name="settings_networks_unencrypted">Con HTTPS desactivado, el tráfico no va cifrado, así que el servidor pregunta antes de atender en una Wi-Fi que no esté en esta lista.</string>
+    <string name="settings_network_trusted">De confianza</string>
+    <string name="settings_network_trusted_connected">De confianza · conectado ahora</string>
+    <string name="settings_network_unnamed">De confianza · sin nombre (por cable, u oculto en ese momento)</string>
+    <string name="settings_network_stop_trusting">Dejar de confiar en %1$s</string>
+    <string name="settings_network_stop_trusting_unnamed">Dejar de confiar en esta red</string>
+    <string name="settings_network_connected_untrusted">Conectado ahora · no es de confianza</string>
+    <string name="settings_network_trust">Confiar</string>
+    <string name="settings_network_name_hidden">Android oculta el nombre de la Wi-Fi hasta que droid-mcp tenga acceso a los detalles de la Wi-Fi y la ubicación esté activada.</string>
+    <string name="settings_network_allow">Permitir</string>
+    <string name="settings_network_via">vía %1$s</string>
+
+    <!-- Shell tools -->
+    <string name="settings_shell">Herramientas de shell</string>
+    <string name="settings_safe_shell">Política de shell segura</string>
+    <string name="settings_safe_shell_hint">Las herramientas de Shizuku y root rechazan ajustes delicados y concesiones de permisos potentes. Desactívala solo si sabes por qué.</string>
+
+    <!-- About -->
+    <string name="settings_about">Información</string>
+    <string name="settings_version">Versión %1$s · Apache 2.0</string>
+    <string name="update_check">Buscar actualizaciones</string>
+    <string name="update_check_hint">Una vez al día, pregunta a GitHub si hay una versión más reciente. No se envía nada más.</string>
+    <string name="update_check_now">Buscar ahora</string>
+    <string name="update_checking">Buscando…</string>
+    <string name="update_available">La versión %1$s está disponible. Mira en Inicio.</string>
+    <string name="update_latest">Tienes la última versión</string>
+    <string name="settings_source_code">Código fuente</string>
+    <string name="settings_licences">Licencias de código abierto</string>
+    <string name="settings_licences_text">droid-mcp usa la licencia Apache 2.0. Se basa en Kotlin, Jetpack Compose y AndroidX, Ktor y Netty (Apache 2.0), BouncyCastle (MIT), Shizuku (Apache 2.0), libsu (Apache 2.0), ZXing (Apache 2.0) y Google ML Kit (condiciones de ML Kit).</string>
+    <string name="settings_licences_font">%1$s usa JetBrains Mono:</string>
+    <string name="settings_language">Idioma</string>
+</resources>

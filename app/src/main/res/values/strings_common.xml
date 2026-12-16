@@ -7,11 +7,12 @@
     <string name="common_copy">Copy</string>
     <string name="common_save">Save</string>
     <string name="common_done">Done</string>
-    <string name="common_remove">Remove</string>
     <string name="common_open">Open</string>
-    <string name="common_ok">OK</string>
     <string name="common_retry">Try again</string>
     <string name="common_settings">Settings</string>
-    <string name="common_search">Search</string>
     <string name="common_copied">%1$s copied</string>
+    <string name="common_allow">Allow</string>
+    <string name="common_deny">Deny</string>
+    <string name="common_not_now">Not now</string>
+    <string name="common_just_now">just now</string>
 </resources>

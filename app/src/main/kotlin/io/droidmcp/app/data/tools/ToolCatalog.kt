@@ -2,10 +2,13 @@ package io.droidmcp.app.data.tools
 
 import android.app.Activity
 import android.content.Context
+import androidx.annotation.StringRes
 import io.droidmcp.accessibility.AccessibilityTools
 import io.droidmcp.alarms.AlarmsTools
+import io.droidmcp.app.R
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.settings.AppSettings
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.apps.AppsTools
 import io.droidmcp.audio.AudioTools
 import io.droidmcp.biometric.BiometricTools
@@ -55,13 +58,16 @@ import io.droidmcp.web.WebTools
 import io.droidmcp.wifi.WifiTools
 
 /** Sections of the Tools screen. */
-enum class ToolSection(val title: String) {
-    PersonalData("Your data"),
-    Phone("Phone and system"),
-    Control("Apps and screen"),
-    Notifications("Notifications and media"),
-    Vision("Camera, vision and web"),
-    Advanced("Advanced"),
+enum class ToolSection(@StringRes private val titleRes: Int) {
+    PersonalData(R.string.tools_section_personal_data),
+    Phone(R.string.tools_section_phone),
+    Control(R.string.tools_section_control),
+    Notifications(R.string.tools_section_notifications),
+    Vision(R.string.tools_section_vision),
+    Advanced(R.string.tools_section_advanced),
+    ;
+
+    val title: String get() = Strings.get(titleRes)
 }
 
 /** Inputs a group needs to build its tools. */
@@ -77,7 +83,7 @@ class BuildInputs(
  */
 class ToolGroup(
     val id: String,
-    val title: String,
+    @StringRes private val titleRes: Int,
     val section: ToolSection,
     /** Capability the user must grant before these tools are offered; null = always offered. */
     val capabilityId: String? = null,
@@ -92,6 +98,9 @@ class ToolGroup(
         if (anyOfCapabilities.isNotEmpty() && anyOfCapabilities.none { it in granted }) return false
         return moduleCheck(context)
     }
+
+    /** Read when shown, so a language change applies without restarting the process. */
+    val title: String get() = Strings.get(titleRes)
 
     /** The capability to send the user to when this group isn't available. */
     val requiredCapability: String? get() = capabilityId?.takeIf(Capabilities::exists) ?: anyOfCapabilities.firstOrNull()
@@ -109,74 +118,74 @@ class ToolCatalog(private val context: Context, private val currentActivity: () 
 
     val groups: List<ToolGroup> = listOf(
         // Your data
-        ToolGroup("calendar", "Calendar", ToolSection.PersonalData, Capabilities.CALENDAR) { CalendarTools.all(it.context) },
-        ToolGroup("contacts", "Contacts", ToolSection.PersonalData, Capabilities.CONTACTS) { ContactsTools.all(it.context) },
-        ToolGroup("sms", "Messages", ToolSection.PersonalData, Capabilities.SMS) { SmsTools.all(it.context) },
-        ToolGroup("calllog", "Call history", ToolSection.PersonalData, Capabilities.CALL_LOG) { CallLogTools.all(it.context) },
-        ToolGroup("media", "Photos and videos", ToolSection.PersonalData, Capabilities.PHOTOS, moduleCheck = MediaTools::hasPermissions) {
+        ToolGroup("calendar", R.string.group_calendar, ToolSection.PersonalData, Capabilities.CALENDAR) { CalendarTools.all(it.context) },
+        ToolGroup("contacts", R.string.group_contacts, ToolSection.PersonalData, Capabilities.CONTACTS) { ContactsTools.all(it.context) },
+        ToolGroup("sms", R.string.group_sms, ToolSection.PersonalData, Capabilities.SMS) { SmsTools.all(it.context) },
+        ToolGroup("calllog", R.string.group_calllog, ToolSection.PersonalData, Capabilities.CALL_LOG) { CallLogTools.all(it.context) },
+        ToolGroup("media", R.string.group_media, ToolSection.PersonalData, Capabilities.PHOTOS, moduleCheck = MediaTools::hasPermissions) {
             MediaTools.all(it.context)
         },
-        ToolGroup("files", "Files", ToolSection.PersonalData, Capabilities.FILES, moduleCheck = FilesTools::hasPermissions) {
+        ToolGroup("files", R.string.group_files, ToolSection.PersonalData, Capabilities.FILES, moduleCheck = FilesTools::hasPermissions) {
             FilesTools.all(it.context, includeWriteTools = it.settings.allowFileWrites)
         },
-        ToolGroup("downloads", "Downloads", ToolSection.PersonalData, Capabilities.FILES, moduleCheck = DownloadsTools::hasPermissions) {
+        ToolGroup("downloads", R.string.group_downloads, ToolSection.PersonalData, Capabilities.FILES, moduleCheck = DownloadsTools::hasPermissions) {
             DownloadsTools.all(it.context)
         },
-        ToolGroup("location", "Location", ToolSection.PersonalData, Capabilities.LOCATION) { LocationTools.all(it.context) },
-        ToolGroup("health", "Activity", ToolSection.PersonalData, Capabilities.ACTIVITY) { HealthTools.all(it.context) },
+        ToolGroup("location", R.string.group_location, ToolSection.PersonalData, Capabilities.LOCATION) { LocationTools.all(it.context) },
+        ToolGroup("health", R.string.group_health, ToolSection.PersonalData, Capabilities.ACTIVITY) { HealthTools.all(it.context) },
 
         // Phone and system
-        ToolGroup("device", "Device", ToolSection.Phone, moduleCheck = DeviceTools::hasPermissions) { DeviceTools.all(it.context) },
-        ToolGroup("screen", "Display", ToolSection.Phone) { ScreenTools.all(it.context) },
-        ToolGroup("settings", "Settings", ToolSection.Phone) { SettingsTools.all(it.context) },
-        ToolGroup("network", "Network", ToolSection.Phone) { NetworkTools.all(it.context) },
-        ToolGroup("wifi", "Wi-Fi", ToolSection.Phone, Capabilities.WIFI) { WifiTools.all(it.context) },
-        ToolGroup("bluetooth", "Bluetooth", ToolSection.Phone, Capabilities.BLUETOOTH) { BluetoothTools.all(it.context) },
-        ToolGroup("telephony", "Phone and SIM", ToolSection.Phone, Capabilities.PHONE) { TelephonyTools.all(it.context) },
-        ToolGroup("audio", "Audio devices", ToolSection.Phone) { AudioTools.all(it.context) },
-        ToolGroup("sensors", "Sensors", ToolSection.Phone) { SensorTools.all(it.context) },
-        ToolGroup("biometric", "Biometrics", ToolSection.Phone) { BiometricTools.all(it.context) },
-        ToolGroup("keyguard", "Lock screen", ToolSection.Phone) { KeyguardTools.all(it.context) },
-        ToolGroup("flashlight", "Flashlight", ToolSection.Phone) { FlashlightTools.all(it.context) },
-        ToolGroup("vibration", "Vibration", ToolSection.Phone, moduleCheck = VibrationTools::hasPermissions) { VibrationTools.all(it.context) },
-        ToolGroup("dnd", "Do Not Disturb", ToolSection.Phone, Capabilities.DND) { DndTools.all(it.context) },
-        ToolGroup("wallpaper", "Wallpaper", ToolSection.Phone, moduleCheck = WallpaperTools::hasPermissions) { WallpaperTools.all(it.context) },
-        ToolGroup("ringtone", "Ringtones", ToolSection.Phone) { RingtoneTools.all(it.context) },
-        ToolGroup("usb", "USB", ToolSection.Phone) { UsbTools.all(it.context) },
-        ToolGroup("nfc", "NFC", ToolSection.Phone, moduleCheck = NfcTools::hasPermissions) { NfcTools.all(it.context) },
+        ToolGroup("device", R.string.group_device, ToolSection.Phone, moduleCheck = DeviceTools::hasPermissions) { DeviceTools.all(it.context) },
+        ToolGroup("screen", R.string.group_screen, ToolSection.Phone) { ScreenTools.all(it.context) },
+        ToolGroup("settings", R.string.group_settings, ToolSection.Phone) { SettingsTools.all(it.context) },
+        ToolGroup("network", R.string.group_network, ToolSection.Phone) { NetworkTools.all(it.context) },
+        ToolGroup("wifi", R.string.group_wifi, ToolSection.Phone, Capabilities.WIFI) { WifiTools.all(it.context) },
+        ToolGroup("bluetooth", R.string.group_bluetooth, ToolSection.Phone, Capabilities.BLUETOOTH) { BluetoothTools.all(it.context) },
+        ToolGroup("telephony", R.string.group_telephony, ToolSection.Phone, Capabilities.PHONE) { TelephonyTools.all(it.context) },
+        ToolGroup("audio", R.string.group_audio, ToolSection.Phone) { AudioTools.all(it.context) },
+        ToolGroup("sensors", R.string.group_sensors, ToolSection.Phone) { SensorTools.all(it.context) },
+        ToolGroup("biometric", R.string.group_biometric, ToolSection.Phone) { BiometricTools.all(it.context) },
+        ToolGroup("keyguard", R.string.group_keyguard, ToolSection.Phone) { KeyguardTools.all(it.context) },
+        ToolGroup("flashlight", R.string.group_flashlight, ToolSection.Phone) { FlashlightTools.all(it.context) },
+        ToolGroup("vibration", R.string.group_vibration, ToolSection.Phone, moduleCheck = VibrationTools::hasPermissions) { VibrationTools.all(it.context) },
+        ToolGroup("dnd", R.string.group_dnd, ToolSection.Phone, Capabilities.DND) { DndTools.all(it.context) },
+        ToolGroup("wallpaper", R.string.group_wallpaper, ToolSection.Phone, moduleCheck = WallpaperTools::hasPermissions) { WallpaperTools.all(it.context) },
+        ToolGroup("ringtone", R.string.group_ringtone, ToolSection.Phone) { RingtoneTools.all(it.context) },
+        ToolGroup("usb", R.string.group_usb, ToolSection.Phone) { UsbTools.all(it.context) },
+        ToolGroup("nfc", R.string.group_nfc, ToolSection.Phone, moduleCheck = NfcTools::hasPermissions) { NfcTools.all(it.context) },
 
         // Apps and screen
-        ToolGroup("apps", "Apps", ToolSection.Control) { AppsTools.all(it.context) },
-        ToolGroup("intent", "Links and sharing", ToolSection.Control) { IntentTools.all(it.context) },
-        ToolGroup("alarms", "Alarms and timers", ToolSection.Control, moduleCheck = AlarmsTools::hasPermissions) { AlarmsTools.all(it.context) },
-        ToolGroup("clipboard", "Clipboard", ToolSection.Control) { ClipboardTools.all(it.context) },
-        ToolGroup("accessibility", "Screen control", ToolSection.Control, Capabilities.SCREEN_CONTROL) { AccessibilityTools.all(it.context) },
-        ToolGroup("ime", "Keyboard", ToolSection.Control, Capabilities.KEYBOARD) { ImeTools.all(it.context) },
-        ToolGroup("screenshot", "Screenshots", ToolSection.Control, Capabilities.SCREEN_CAPTURE) { ScreenshotTools.all(it.context) },
-        ToolGroup("print", "Printing", ToolSection.Control) { PrintTools.all(it.context) { currentActivity() } },
+        ToolGroup("apps", R.string.group_apps, ToolSection.Control) { AppsTools.all(it.context) },
+        ToolGroup("intent", R.string.group_intent, ToolSection.Control) { IntentTools.all(it.context) },
+        ToolGroup("alarms", R.string.group_alarms, ToolSection.Control, moduleCheck = AlarmsTools::hasPermissions) { AlarmsTools.all(it.context) },
+        ToolGroup("clipboard", R.string.group_clipboard, ToolSection.Control) { ClipboardTools.all(it.context) },
+        ToolGroup("accessibility", R.string.group_accessibility, ToolSection.Control, Capabilities.SCREEN_CONTROL) { AccessibilityTools.all(it.context) },
+        ToolGroup("ime", R.string.group_ime, ToolSection.Control, Capabilities.KEYBOARD) { ImeTools.all(it.context) },
+        ToolGroup("screenshot", R.string.group_screenshot, ToolSection.Control, Capabilities.SCREEN_CAPTURE) { ScreenshotTools.all(it.context) },
+        ToolGroup("print", R.string.group_print, ToolSection.Control) { PrintTools.all(it.context) { currentActivity() } },
         // Draws on top of other apps, so it needs the same permission as opening apps.
-        ToolGroup("guide", "Point and wait", ToolSection.Control, Capabilities.OPEN_APPS) { OverlayTools.all(it.context) },
+        ToolGroup("guide", R.string.group_guide, ToolSection.Control, Capabilities.OPEN_APPS) { OverlayTools.all(it.context) },
 
         // Notifications and media
-        ToolGroup("notifications", "Own notifications", ToolSection.Notifications) { NotificationsTools.all(it.context) },
-        ToolGroup("notifications-reply", "All notifications", ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) {
+        ToolGroup("notifications", R.string.group_notifications, ToolSection.Notifications) { NotificationsTools.all(it.context) },
+        ToolGroup("notifications-reply", R.string.group_notifications_reply, ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) {
             NotificationsReplyTools.all(it.context)
         },
-        ToolGroup("notification-watch", "Notification watching", ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) {
+        ToolGroup("notification-watch", R.string.group_notification_watch, ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) {
             NotificationWatchTools.all(it.context)
         },
-        ToolGroup("playback", "Media playback", ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) { PlaybackTools.all(it.context) },
+        ToolGroup("playback", R.string.group_playback, ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) { PlaybackTools.all(it.context) },
 
         // Camera, vision and web
-        ToolGroup("camera", "Camera", ToolSection.Vision, Capabilities.CAMERA) { CameraTools.all(it.context) },
-        ToolGroup("qr", "QR and barcodes", ToolSection.Vision) { QrTools.all(it.context) },
-        ToolGroup("mlkit", "Text and image recognition", ToolSection.Vision) { MlKitTools.all(it.context) },
-        ToolGroup("web", "Web", ToolSection.Vision) { WebTools.all(it.context) },
-        ToolGroup("tts", "Speech", ToolSection.Vision) { TtsTools.all(it.context) },
+        ToolGroup("camera", R.string.group_camera, ToolSection.Vision, Capabilities.CAMERA) { CameraTools.all(it.context) },
+        ToolGroup("qr", R.string.group_qr, ToolSection.Vision) { QrTools.all(it.context) },
+        ToolGroup("mlkit", R.string.group_mlkit, ToolSection.Vision) { MlKitTools.all(it.context) },
+        ToolGroup("web", R.string.group_web, ToolSection.Vision) { WebTools.all(it.context) },
+        ToolGroup("tts", R.string.group_tts, ToolSection.Vision) { TtsTools.all(it.context) },
 
         // Advanced: Shizuku and root expose the same tool names, so exactly one set is built.
         ToolGroup(
-            "shell", "Shell (Shizuku or root)", ToolSection.Advanced,
+            "shell", R.string.group_shell, ToolSection.Advanced,
             anyOfCapabilities = listOf(Capabilities.SHIZUKU, Capabilities.ROOT),
         ) { inputs ->
             val policy = if (inputs.settings.strictShellPolicy) ShellPolicy.RECOMMENDED else ShellPolicy.PERMISSIVE

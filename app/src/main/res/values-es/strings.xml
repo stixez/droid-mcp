@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="accessibility_service_label">Control de pantalla de droid-mcp</string>
+    <string name="ime_label">Teclado de droid-mcp</string>
+
+    <!-- Override the SDK's developer-facing text: people read these in Accessibility settings. -->
+    <string name="droid_mcp_accessibility_summary" tools:ignore="UnusedResources">Permite que los clientes de IA que conectes lean la pantalla y toquen, escriban y se desplacen por ti.</string>
+    <string name="droid_mcp_accessibility_description" tools:ignore="UnusedResources">Permite que los clientes de IA que conectes desde tu ordenador lean lo que hay en pantalla y toquen, escriban y se desplacen en cualquier app. Puedes desactivar herramientas en la app droid-mcp y, de forma predeterminada, te pregunta antes de enviar, eliminar o cambiar algo.</string>
+</resources>

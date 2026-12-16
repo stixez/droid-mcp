@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_cancel">Cancelar</string>
+    <string name="common_back">Atrás</string>
+    <string name="common_close">Cerrar</string>
+    <string name="common_copy">Copiar</string>
+    <string name="common_save">Guardar</string>
+    <string name="common_done">Hecho</string>
+    <string name="common_open">Abrir</string>
+    <string name="common_retry">Reintentar</string>
+    <string name="common_settings">Ajustes</string>
+    <string name="common_copied">%1$s en el portapapeles</string>
+    <string name="common_allow">Permitir</string>
+    <string name="common_deny">Denegar</string>
+    <string name="common_not_now">Ahora no</string>
+    <string name="common_just_now">ahora mismo</string>
+</resources>

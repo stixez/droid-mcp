@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings section -->
+    <string name="backup_section">备份</string>
+    <string name="backup_section_subtitle">用于迁移到新手机</string>
+    <string name="backup_save_row">将设置保存到文件</string>
+    <string name="backup_save_row_hint">用你选择的密码保护</string>
+    <string name="backup_restore_row">从文件恢复</string>
+    <string name="backup_restore_row_hint">替换这台手机上的设置</string>
+    <string name="backup_no_file_picker">这台手机上没有可以选择文件的应用</string>
+
+    <!-- Save dialog -->
+    <string name="backup_export_title">保存设置</string>
+    <string name="backup_export_text">为文件设置一个密码。恢复时需要它；没有密码，任何人都无法打开该文件。</string>
+    <string name="backup_password">密码</string>
+    <string name="backup_password_again">再次输入密码</string>
+    <string name="backup_password_too_short">请至少使用 %1$d 个字符</string>
+    <string name="backup_password_mismatch">两次输入的密码不一致</string>
+    <string name="backup_include_secrets">包含令牌和 HTTPS 证书</string>
+    <string name="backup_include_secrets_hint">这样你的电脑无需重新配对即可连接新手机。任何拿到文件和密码的人也能连接。</string>
+    <string name="backup_choose_where">选择保存位置</string>
+    <string name="backup_saving">正在保存…</string>
+    <string name="backup_saved">备份已保存。请记住密码：没有它就无法打开备份。</string>
+    <string name="backup_save_failed">无法保存备份</string>
+
+    <!-- Open dialog -->
+    <string name="backup_unlock_title">打开备份</string>
+    <string name="backup_unlock_text">输入保存备份时使用的密码。</string>
+    <string name="backup_opening">正在打开…</string>
+    <string name="backup_read_failed">无法读取该文件</string>
+    <string name="backup_wrong_password">密码错误</string>
+    <string name="backup_not_a_backup">不是 droid-mcp 备份</string>
+    <string name="backup_too_new">此备份来自更新版本的 droid-mcp。请先更新应用。</string>
+    <string name="backup_damaged">备份已损坏</string>
+
+    <!-- Restore dialog -->
+    <string name="backup_restore_title">恢复这些设置？</string>
+    <string name="backup_restore_replaces">你的设置、确认记录和受信任的 Wi-Fi 网络将被此备份中的内容替换。</string>
+    <plurals name="backup_restore_computers_with_tokens">
+        <item quantity="other">其中的 %1$d 台电脑及其令牌会一并恢复，因此无需重新配对即可连接。</item>
+    </plurals>
+    <plurals name="backup_restore_computers_new_tokens">
+        <item quantity="other">其中的 %1$d 台电脑会以新令牌恢复：请重新复制每台电脑的命令。</item>
+    </plurals>
+    <string name="backup_restore_certificate">HTTPS 证书也会一并恢复。</string>
+    <string name="backup_restore">恢复</string>
+    <string name="backup_restoring">正在恢复…</string>
+    <string name="backup_restored">设置已恢复</string>
+    <string name="backup_restore_failed">无法恢复备份</string>
+    <string name="backup_certificate_save_failed">无法保存 HTTPS 证书</string>
+</resources>

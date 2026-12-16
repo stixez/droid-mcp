@@ -1,8 +1,10 @@
 package io.droidmcp.app.data.backup
 
+import io.droidmcp.app.R
 import io.droidmcp.app.data.server.ServerControl
 import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.settings.SettingsStore
+import io.droidmcp.app.ui.text.Strings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -59,7 +61,7 @@ class BackupManager(
                     Files.move(tmp.toPath(), tlsKeystore.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
                 } catch (e: IOException) {
                     tmp.delete()
-                    throw IOException("Couldn't save the HTTPS certificate", e)
+                    throw IOException(Strings.get(R.string.backup_certificate_save_failed), e)
                 }
             }
         }

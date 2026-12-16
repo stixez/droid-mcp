@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home: banners -->
+    <string name="home_paused_while_closed">Se pausó con la app cerrada, porque Android ocultó el nombre de la Wi-Fi. Pon la ubicación en «Permitir todo el tiempo» para que pueda comprobarlo sola. Solo se lee el nombre de la red.</string>
+    <string name="home_essentials_hint">Permite %1$s para sacar el máximo partido a droid-mcp.</string>
+    <string name="home_essentials_and">" y "</string>
+    <string name="home_update_available">droid-mcp %1$s ya está disponible.</string>
+    <string name="home_update_download">Descargar</string>
+    <string name="home_update_later">Más tarde</string>
+
+    <!-- Home: status card -->
+    <string name="home_status_on">Activado</string>
+    <string name="home_status_starting">Iniciando</string>
+    <string name="home_status_paused">En pausa</string>
+    <string name="home_status_error">Error</string>
+    <string name="home_status_off">Desactivado</string>
+    <string name="home_title_running">Listo para tu IA</string>
+    <string name="home_title_starting">Iniciando el servidor</string>
+    <string name="home_title_serve_here">¿Servir en esta Wi-Fi?</string>
+    <string name="home_title_waiting_trusted">Esperando una Wi-Fi de confianza</string>
+    <string name="home_title_failed">No se pudo iniciar el servidor</string>
+    <string name="home_title_stopped">El servidor está desactivado</string>
+    <string name="home_no_network">sin red</string>
+    <plurals name="home_address_tools">
+        <item quantity="one">%1$s · %2$d herramienta</item>
+        <item quantity="other">%1$s · %2$d herramientas</item>
+        <item quantity="many">%1$s · %2$d herramientas</item>
+    </plurals>
+    <string name="home_paused_serve_here">%1$s. Sin HTTPS, cualquiera en esta Wi-Fi podría leer tu token. Sirve aquí solo si confías en todos los que la usan, o activa HTTPS o «Solo USB» en Ajustes.</string>
+    <string name="home_paused_waiting">%1$s. Se vuelve a iniciar solo en una red de confianza.</string>
+    <string name="home_starting_hint">Tarda un momento, y más la primera vez que HTTPS está activado.</string>
+    <string name="home_stopped_hint">Actívalo y conéctate desde tu ordenador. Sigue en marcha aunque salgas de la app.</string>
+    <string name="home_serve_on_network">Servir en esta red</string>
+    <string name="home_stop_server">Detener servidor</string>
+    <string name="home_starting_cancel">Iniciando · Cancelar</string>
+    <string name="home_start_server">Iniciar servidor</string>
+    <string name="home_waiting_first_call">Esperando la primera llamada de tu ordenador</string>
+    <string name="home_connected_last_call">Conectado · última llamada %1$s</string>
+
+    <!-- Home: connect card -->
+    <string name="home_connect_title">Conectar un cliente</string>
+    <string name="home_paused_until_serve_here">El servidor está en pausa hasta que elijas servir en esta Wi-Fi.</string>
+    <string name="home_paused_until_trusted">El servidor está en pausa hasta que el móvil esté en una Wi-Fi de confianza.</string>
+    <string name="home_start_first">Primero inicia el servidor. El comando funciona cuando esté activado.</string>
+    <string name="home_instruction_claude_code">Ejecuta esto en un terminal de tu ordenador. Después, Claude Code podrá usar el móvil en cualquier sesión.</string>
+    <string name="home_instruction_codex">Añade esto a ~/.codex/config.toml en tu ordenador.</string>
+    <string name="home_instruction_json">Pega esto en la configuración MCP de tu cliente, por ejemplo ~/.cursor/mcp.json para Cursor.</string>
+    <string name="home_copy_command">Copiar comando</string>
+    <string name="home_copy_config">Copiar configuración</string>
+    <string name="home_hide_token">Ocultar token</string>
+    <string name="home_show_token">Mostrar token</string>
+    <string name="home_no_wifi">Conecta el móvil a la misma Wi-Fi que tu ordenador o cambia a USB.</string>
+    <string name="home_off_wifi">El móvil no está conectado a una Wi-Fi, así que probablemente tu ordenador no pueda llegar a esta dirección. Conéctate a la misma Wi-Fi o usa USB.</string>
+    <string name="home_usb_first_run">Primero ejecuta en tu ordenador:</string>
+    <string name="home_copy_adb_command">Copiar comando adb</string>
+    <string name="home_own_tokens">Da a cada ordenador su propio token</string>
+    <string name="home_address">Dirección</string>
+    <string name="home_token">Token</string>
+    <string name="home_copy_detail">Copiar %1$s</string>
+    <string name="home_using_ip">Usando la dirección IP, que cambia cuando el router le da una nueva al móvil.</string>
+    <string name="home_using_name">Usando %1$s, que sigue funcionando aunque cambie la dirección del móvil.</string>
+    <string name="home_use_name">Usar %1$s</string>
+    <string name="home_use_ip">Usar la dirección IP</string>
+
+    <!-- Home: HTTPS certificate -->
+    <string name="home_certificate_mismatch">El certificado nombra el nombre .local del móvil y localhost, no su dirección IP, así que Claude Code y la mayoría de los clientes rechazarán esta dirección. Activa el nombre del móvil en Ajustes o usa USB.</string>
+    <string name="home_certificate_pending">El certificado estará listo cuando el servidor esté activado.</string>
+    <string name="home_certificate_claude_code">El certificado HTTPS del móvil es propio, así que dile a Claude Code que confíe en él: guárdalo en tu carpeta personal como %1$s y luego inicia Claude Code así.</string>
+    <string name="home_copy_shell_command">Copiar el comando de %1$s</string>
+    <string name="home_certificate_other">El certificado HTTPS del móvil es propio. Indica a tu cliente el archivo del certificado o fija la huella de abajo.</string>
+    <string name="home_send_certificate">Enviar certificado</string>
+    <string name="home_copy_certificate">Copiarlo</string>
+
+    <!-- Home: what was copied -->
+    <string name="home_copied_command">Comando</string>
+    <string name="home_copied_config">Configuración</string>
+    <string name="home_copied_address">Dirección</string>
+    <string name="home_copied_token">Token</string>
+    <string name="home_copied_fingerprint">Huella</string>
+    <string name="home_copied_adb">Comando adb</string>
+    <string name="home_copied_prompt">Pregunta</string>
+    <string name="home_copied_certificate">Certificado</string>
+
+    <!-- Home: activity card -->
+    <string name="home_activity_title">Actividad</string>
+    <string name="home_activity_empty">Aún no hay llamadas. Prueba a preguntar a tu IA «¿Qué tengo hoy en el calendario?»</string>
+    <plurals name="home_calls_today">
+        <item quantity="one">%1$s llamada hoy</item>
+        <item quantity="other">%1$s llamadas hoy</item>
+        <item quantity="many">%1$s llamadas hoy</item>
+    </plurals>
+    <string name="home_call_failed">Error</string>
+    <string name="home_call_did_not_run">No se ejecutó</string>
+
+    <!-- Home: example prompts -->
+    <string name="home_examples_title">Prueba a preguntar</string>
+    <string name="home_examples_hint">Toca una para copiarla y pégala en el chat de tu IA.</string>
+    <string name="home_example_quoted">«%1$s»</string>
+    <string name="home_example_calendar">¿Qué tengo hoy en el calendario?</string>
+    <string name="home_example_notifications">¿Qué notificaciones me perdí esta mañana?</string>
+    <string name="home_example_sms">Resume mis mensajes sin leer.</string>
+    <string name="home_example_usage">¿Qué apps usé más esta semana?</string>
+    <string name="home_example_open_apps">Abre la app Reloj en mi móvil y enséñame dónde se añade una alarma.</string>
+    <string name="home_example_screen_control">Abre Ajustes en mi móvil y activa el modo oscuro.</string>
+    <string name="home_example_contacts">¿Cuál es el número de teléfono de Alex?</string>
+    <string name="home_example_photos">Busca las fotos que hice el fin de semana pasado.</string>
+    <string name="home_example_location">¿Dónde está mi móvil ahora mismo?</string>
+    <string name="home_example_battery">¿Cuánta batería y almacenamiento le queda a mi móvil?</string>
+    <string name="home_example_timer">Pon un temporizador de 10 minutos en mi móvil.</string>
+
+    <!-- Bottom navigation -->
+    <string name="shell_tab_home">Inicio</string>
+    <string name="shell_tab_tools">Herramientas</string>
+    <string name="shell_tab_activity">Actividad</string>
+
+    <!-- Shared components -->
+    <string name="components_fingerprint_label">Huella del certificado (SHA-256)</string>
+    <string name="components_copy_fingerprint">Copiar huella</string>
+    <string name="components_applying">Aplicando tus cambios. El servidor se reinicia, así que puede que los ordenadores conectados tengan que volver a conectarse.</string>
+
+    <!-- Approval dialog -->
+    <string name="main_requester_asking">%1$s lo está pidiendo.</string>
+    <string name="main_show_less">Ver menos</string>
+    <string name="main_show_all">Ver todo</string>
+    <string name="main_allow_one_hour">Permitir 1 hora</string>
+    <string name="main_always_allow">Permitir siempre</string>
+    <string name="main_declined_in">Se rechazará automáticamente en %1$d s</string>
+    <plurals name="main_declined_in_more">
+        <item quantity="one">Se rechazará automáticamente en %1$d s · %2$d más en espera</item>
+        <item quantity="other">Se rechazará automáticamente en %1$d s · %2$d más en espera</item>
+        <item quantity="many">Se rechazará automáticamente en %1$d s · %2$d más en espera</item>
+    </plurals>
+</resources>

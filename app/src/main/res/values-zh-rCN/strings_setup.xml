@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Header -->
+    <string name="setup_title_first_run">让你的 AI 使用这部手机</string>
+    <string name="setup_title_permissions">权限</string>
+    <string name="setup_intro">只开启你放心的功能。只有在你允许工具所需的权限后，客户端才能看到该工具。</string>
+    <string name="setup_allowed_progress">已允许 %1$d/%2$d 项</string>
+    <plurals name="setup_tools_ready">
+        <item quantity="other">%1$d 个工具已就绪</item>
+    </plurals>
+
+    <!-- Capability rows -->
+    <plurals name="setup_unlocks_tools">
+        <item quantity="other">解锁 %1$d 个工具</item>
+    </plurals>
+    <string name="setup_capability_allowed">已允许%1$s</string>
+
+    <!-- Restricted settings hint -->
+    <string name="setup_restricted_hint">如果 Android 对屏幕控制或通知使用权显示“受限设置”，请打开应用信息，点按右上角的菜单，然后选择“允许受限设置”。对于从 Play 商店以外安装的应用，Android 会这样做。</string>
+    <string name="setup_open_app_info">打开应用信息</string>
+
+    <!-- Bottom bar -->
+    <string name="setup_continue">继续</string>
+    <string name="setup_change_later">以后可以随时更改这些设置。</string>
+</resources>

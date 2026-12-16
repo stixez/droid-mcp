@@ -1,9 +1,11 @@
 package io.droidmcp.app.data.backup
 
+import io.droidmcp.app.R
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.ThemeMode
+import io.droidmcp.app.ui.text.Strings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -121,10 +123,10 @@ object SettingsBackup {
      */
     fun fromJson(json: String, current: AppSettings, newToken: () -> String): BackupContents {
         val root = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull()
-            ?: throw NotABackupException("Not a droid-mcp backup")
-        if ((root["format"] as? JsonPrimitive)?.content != "droid-mcp-settings") throw NotABackupException("Not a droid-mcp backup")
-        val version = (root["version"] as? JsonPrimitive)?.intOrNull ?: throw NotABackupException("Not a droid-mcp backup")
-        if (version > FORMAT_VERSION) throw NotABackupException("This backup is from a newer droid-mcp. Update the app first.")
+            ?: throw NotABackupException(Strings.get(R.string.backup_not_a_backup))
+        if ((root["format"] as? JsonPrimitive)?.content != "droid-mcp-settings") throw NotABackupException(Strings.get(R.string.backup_not_a_backup))
+        val version = (root["version"] as? JsonPrimitive)?.intOrNull ?: throw NotABackupException(Strings.get(R.string.backup_not_a_backup))
+        if (version > FORMAT_VERSION) throw NotABackupException(Strings.get(R.string.backup_too_new))
         return try {
             val s = root["settings"]!!.jsonObject
             fun bool(key: String, default: Boolean) = (s[key] as? JsonPrimitive)?.booleanOrNull ?: default
@@ -171,7 +173,7 @@ object SettingsBackup {
         } catch (e: NotABackupException) {
             throw e
         } catch (e: Exception) {
-            throw NotABackupException("The backup is damaged")
+            throw NotABackupException(Strings.get(R.string.backup_damaged))
         }
     }
 }
@@ -214,12 +216,12 @@ object BackupCrypto {
     fun decrypt(data: ByteArray, password: CharArray): ByteArray? {
         val headerSize = MAGIC.size + 4 + SALT_BYTES + IV_BYTES
         if (data.size < headerSize + TAG_BITS / 8 || !data.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) {
-            throw NotABackupException("Not a droid-mcp backup")
+            throw NotABackupException(Strings.get(R.string.backup_not_a_backup))
         }
         val buffer = ByteBuffer.wrap(data, MAGIC.size, headerSize - MAGIC.size)
         val iterations = buffer.int
         // A forged header can't make the phone spin for minutes.
-        if (iterations !in 1..MAX_ITERATIONS) throw NotABackupException("Not a droid-mcp backup")
+        if (iterations !in 1..MAX_ITERATIONS) throw NotABackupException(Strings.get(R.string.backup_not_a_backup))
         val salt = ByteArray(SALT_BYTES).also { buffer.get(it) }
         val iv = ByteArray(IV_BYTES).also { buffer.get(it) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

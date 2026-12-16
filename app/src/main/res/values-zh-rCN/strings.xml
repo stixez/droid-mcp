@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="accessibility_service_label">droid-mcp 屏幕控制</string>
+    <string name="ime_label">droid-mcp 键盘</string>
+
+    <!-- Override the SDK's developer-facing text: people read these in Accessibility settings. -->
+    <string name="droid_mcp_accessibility_summary" tools:ignore="UnusedResources">让你连接的 AI 客户端读取屏幕，并替你点按、输入和滚动。</string>
+    <string name="droid_mcp_accessibility_description" tools:ignore="UnusedResources">让你从电脑连接的 AI 客户端读取屏幕上的内容，并在任何应用中点按、输入和滚动。你可以在 droid-mcp 应用中关闭工具；默认情况下，发送、删除或更改任何内容前都会先询问你。</string>
+</resources>

@@ -1,7 +1,9 @@
 package io.droidmcp.app.feature.activity
 
 import androidx.lifecycle.viewModelScope
+import io.droidmcp.app.R
 import io.droidmcp.app.core.mvi.MviViewModel
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.audit.AuditQuery
 import io.droidmcp.core.ToolCallAudit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -76,7 +78,7 @@ class ActivityViewModel(
                                 capped = result.rows.size > FEED_LIMIT,
                             )
                         }
-                        FeedResult.Failed -> setState { copy(feedLoaded = true, error = READ_ERROR, items = emptyList(), capped = false) }
+                        FeedResult.Failed -> setState { copy(feedLoaded = true, error = Strings.get(R.string.activity_read_error), items = emptyList(), capped = false) }
                     }
                 }
         }
@@ -125,13 +127,13 @@ class ActivityViewModel(
                 viewModelScope.launch {
                     log.clear()
                     emit(ActivityEffect.DeleteExports)
-                    emit(ActivityEffect.Message("Activity cleared"))
+                    emit(ActivityEffect.Message(Strings.get(R.string.activity_cleared)))
                 }
             }
             ActivityIntent.Export -> viewModelScope.launch {
                 val state = currentState
                 if (state.logEmpty == true) {
-                    emit(ActivityEffect.Message("Nothing to export yet"))
+                    emit(ActivityEffect.Message(Strings.get(R.string.activity_nothing_to_export)))
                 } else {
                     emit(ActivityEffect.ShareJson(log.exportJson(if (state.clientLocked) state.client else null)))
                 }
@@ -150,6 +152,5 @@ class ActivityViewModel(
 
         /** Far below SQLite's LIKE pattern limit; nobody searches a log with more. */
         const val MAX_SEARCH_CHARS = 200
-        const val READ_ERROR = "Couldn't read the activity log."
     }
 }

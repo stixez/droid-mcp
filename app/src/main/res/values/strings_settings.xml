@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Appearance -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_hint">System follows your phone\'s dark theme setting.</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+
+    <!-- Access -->
+    <string name="settings_access">Access</string>
+    <string name="settings_permissions">Permissions</string>
+    <string name="settings_permissions_hint">What clients are allowed to use on this phone</string>
+    <string name="settings_computers">Computers</string>
+    <string name="settings_computers_none">Give each computer its own token</string>
+    <plurals name="settings_computers_count">
+        <item quantity="one">%1$d computer with its own token</item>
+        <item quantity="other">%1$d computers with their own tokens</item>
+    </plurals>
+    <string name="settings_new_token">Create a new token</string>
+    <string name="settings_new_token_hint">Disconnects every client using the shared token</string>
+    <string name="settings_rotate_title">Create a new token?</string>
+    <string name="settings_rotate_text">Every connected client stops working until you copy the new command to it. Use this if the token leaked.</string>
+    <string name="settings_rotate_confirm">Create</string>
+    <string name="settings_rotate_done">New token created. Copy the new command to your clients.</string>
+
+    <!-- Approvals -->
+    <string name="settings_approvals">Approvals</string>
+    <string name="settings_approvals_subtitle">Tools that run without asking you first</string>
+    <string name="settings_approvals_empty">Nothing yet. When you tap \"Always allow\" on an approval, the tool shows up here.</string>
+    <string name="settings_always_allowed">Always allowed</string>
+    <plurals name="settings_allowed_minutes">
+        <item quantity="one">Allowed for %1$d more minute</item>
+        <item quantity="other">Allowed for %1$d more minutes</item>
+    </plurals>
+    <string name="settings_ask_again_for">Ask again for %1$s</string>
+    <string name="settings_ask_again_all">Ask again for all %1$d</string>
+
+    <!-- Server -->
+    <string name="settings_server">Server</string>
+    <string name="settings_port">Port</string>
+    <string name="settings_port_hint">Clients connect to this port over Wi-Fi.</string>
+    <string name="settings_port_set">Port set to %1$d</string>
+    <string name="settings_port_enter_number">Enter a number</string>
+    <string name="settings_port_too_low">Use 1024 or higher; lower ports need root</string>
+    <string name="settings_port_too_high">The highest port is 65535</string>
+    <string name="settings_port_https">8443 is used for HTTPS</string>
+    <string name="settings_https_hint">Encrypts traffic with the phone\'s own certificate on port 8443. Each computer trusts it once; Home shows how.</string>
+    <string name="settings_fingerprint">Fingerprint</string>
+    <string name="settings_start_on_boot">Start when the phone starts</string>
+    <string name="settings_start_on_boot_hint">Turns the server on after a restart, so you never have to open the app.</string>
+
+    <!-- Network -->
+    <string name="settings_network">Network</string>
+    <string name="settings_local_name">Reach the phone by name</string>
+    <string name="settings_local_name_hint">Computers on the same Wi-Fi can use %1$s instead of an address that changes.</string>
+    <string name="settings_local_name_saved">Saved</string>
+    <string name="settings_local_name_saved_tls">Saved. The HTTPS certificate changes too, so send it to your computers again</string>
+    <string name="settings_local_name_active">Answering as %1$s</string>
+    <string name="settings_local_name_checking">Checking that %1$s is free…</string>
+    <string name="settings_local_name_in_use">Another device on this Wi-Fi is already %1$s. Pick another name.</string>
+    <!-- %2$s is a technical reason, in English. -->
+    <string name="settings_local_name_failed">Couldn\'t answer as %1$s: %2$s</string>
+    <string name="settings_local_name_usb_only">Not used while USB only is on</string>
+    <string name="settings_local_name_off">Starts with the server, on Wi-Fi</string>
+    <string name="settings_usb_only">USB only</string>
+    <string name="settings_usb_only_hint">Listens only for a computer connected by USB with adb forward. Nothing on Wi-Fi can reach the server.</string>
+    <string name="settings_trusted_wifi_only">Trusted Wi-Fi only</string>
+    <string name="settings_trusted_wifi_only_hint">Pauses the server on any other network, like a café or hotel Wi-Fi, and resumes at home.</string>
+    <string name="settings_networks_unencrypted">With HTTPS off, traffic isn\'t encrypted, so the server asks before it serves on a Wi-Fi not listed here.</string>
+    <string name="settings_network_trusted">Trusted</string>
+    <string name="settings_network_trusted_connected">Trusted · connected now</string>
+    <string name="settings_network_unnamed">Trusted · no name (wired, or hidden at the time)</string>
+    <string name="settings_network_stop_trusting">Stop trusting %1$s</string>
+    <string name="settings_network_stop_trusting_unnamed">Stop trusting this network</string>
+    <string name="settings_network_connected_untrusted">Connected now · not trusted</string>
+    <string name="settings_network_trust">Trust</string>
+    <string name="settings_network_name_hidden">Android hides the Wi-Fi name until droid-mcp has Wi-Fi details access and Location is on.</string>
+    <string name="settings_network_allow">Allow</string>
+    <!-- A trusted network without a name: "192.168.1.0/24 via 192.168.1.1". %1$s is the gateway address. -->
+    <string name="settings_network_via">via %1$s</string>
+
+    <!-- Shell tools -->
+    <string name="settings_shell">Shell tools</string>
+    <string name="settings_safe_shell">Safe shell policy</string>
+    <string name="settings_safe_shell_hint">Shizuku and root tools refuse sensitive settings and powerful permission grants. Turn off only if you know why.</string>
+
+    <!-- About -->
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version %1$s · Apache 2.0</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_check_hint">Once a day, asks GitHub whether a newer version is out. Nothing else is sent.</string>
+    <string name="update_check_now">Check now</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_available">Version %1$s is available. See Home.</string>
+    <string name="update_latest">You have the latest version</string>
+    <string name="settings_source_code">Source code</string>
+    <string name="settings_licences">Open source licences</string>
+    <string name="settings_licences_text">droid-mcp is Apache 2.0. It builds on Kotlin, Jetpack Compose and AndroidX, Ktor and Netty (Apache 2.0), BouncyCastle (MIT), Shizuku (Apache 2.0), libsu (Apache 2.0), ZXing (Apache 2.0) and Google ML Kit (ML Kit terms).</string>
+    <!-- %1$s is the app name. -->
+    <string name="settings_licences_font">%1$s uses JetBrains Mono:</string>
+    <string name="settings_language">Language</string>
+</resources>

@@ -1,6 +1,7 @@
 package io.droidmcp.app.feature.home
 
 import androidx.lifecycle.viewModelScope
+import io.droidmcp.app.R
 import io.droidmcp.app.core.mvi.MviViewModel
 import io.droidmcp.app.core.time.startOfDay
 import io.droidmcp.app.data.permissions.Capabilities
@@ -13,6 +14,7 @@ import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.SettingsStore
 import io.droidmcp.app.data.update.UpdateChecker
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.core.ToolCallAudit
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.Flow
@@ -71,7 +73,7 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             permissions.granted.collect { granted ->
-                setState { copy(missingEssentials = essentials.filterNot { it in granted }, examples = examplePrompts(granted)) }
+                setState { copy(missingEssentials = essentials.filterNot { it in granted }, examples = examplePromptIds(granted)) }
             }
         }
         viewModelScope.launch {
@@ -96,16 +98,25 @@ class HomeViewModel(
             is HomeIntent.SelectRoute -> setState { copy(route = intent.route, autoUsb = false) }
             HomeIntent.ToggleTokenVisible -> setState { copy(tokenVisible = !tokenVisible) }
             HomeIntent.CopyConfig -> currentState.configText?.let {
-                val what = if (currentState.client == ClientKind.ClaudeCode) "Command" else "Config"
-                emit(HomeEffect.Copy(it, what, sensitive = true))
+                val what = if (currentState.client == ClientKind.ClaudeCode) R.string.home_copied_command else R.string.home_copied_config
+                emit(HomeEffect.Copy(it, Strings.get(what), sensitive = true))
             }
-            HomeIntent.CopyUrl -> currentState.connection?.let { emit(HomeEffect.Copy(it.url, "Address", sensitive = false)) }
-            HomeIntent.CopyToken -> currentState.connection?.token?.let { emit(HomeEffect.Copy(it, "Token", sensitive = true)) }
+            HomeIntent.CopyUrl -> currentState.connection?.let {
+                emit(HomeEffect.Copy(it.url, Strings.get(R.string.home_copied_address), sensitive = false))
+            }
+            HomeIntent.CopyToken -> currentState.connection?.token?.let {
+                emit(HomeEffect.Copy(it, Strings.get(R.string.home_copied_token), sensitive = true))
+            }
             HomeIntent.CopyFingerprint -> currentState.tlsFingerprint?.let {
-                emit(HomeEffect.Copy(it, "Fingerprint", sensitive = false))
+                emit(HomeEffect.Copy(it, Strings.get(R.string.home_copied_fingerprint), sensitive = false))
             }
-            HomeIntent.CopyAdbForward ->
-                emit(HomeEffect.Copy(ConnectionInfo.adbForwardCommand(currentState.activePort), "adb command", sensitive = false))
+            HomeIntent.CopyAdbForward -> emit(
+                HomeEffect.Copy(
+                    ConnectionInfo.adbForwardCommand(currentState.activePort),
+                    Strings.get(R.string.home_copied_adb),
+                    sensitive = false,
+                ),
+            )
             HomeIntent.OpenPermissions -> emit(HomeEffect.NavigatePermissions)
             HomeIntent.OpenActivity -> emit(HomeEffect.NavigateActivity)
             HomeIntent.OpenUpdate -> emit(HomeEffect.OpenUrl(releasesUrl))
@@ -114,7 +125,7 @@ class HomeViewModel(
                 setState { copy(updateAvailable = null) }
                 viewModelScope.launch { settings.update { it.copy(dismissedUpdate = version) } }
             }
-            is HomeIntent.CopyExample -> emit(HomeEffect.Copy(intent.prompt, "Prompt", sensitive = false))
+            is HomeIntent.CopyExample -> emit(HomeEffect.Copy(intent.prompt, Strings.get(R.string.home_copied_prompt), sensitive = false))
             HomeIntent.OpenComputers -> emit(HomeEffect.NavigateComputers)
             HomeIntent.AllowBackgroundLocation -> {
                 server.dismissPausedWhileClosed()
@@ -124,7 +135,7 @@ class HomeViewModel(
             HomeIntent.ServeOnThisNetwork -> server.serveOnThisNetwork()
             is HomeIntent.SetPreferIp -> setState { copy(preferIp = intent.value) }
             HomeIntent.CopyCertificate -> currentState.tlsCertificate?.let {
-                emit(HomeEffect.Copy(it, "Certificate", sensitive = false))
+                emit(HomeEffect.Copy(it, Strings.get(R.string.home_copied_certificate), sensitive = false))
             }
             HomeIntent.ShareCertificate -> currentState.tlsCertificate?.let { emit(HomeEffect.ShareCertificate(it)) }
             is HomeIntent.CopyTrustCommand -> emit(
@@ -133,7 +144,7 @@ class HomeViewModel(
                         TrustShell.Posix -> ConnectionInfo.trustCommandPosix()
                         TrustShell.PowerShell -> ConnectionInfo.trustCommandPowerShell()
                     },
-                    "Command",
+                    Strings.get(R.string.home_copied_command),
                     sensitive = false,
                 ),
             )

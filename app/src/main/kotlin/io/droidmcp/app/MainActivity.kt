@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -155,7 +157,7 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        "${request.requester} is asking.",
+                        stringResource(R.string.main_requester_asking, request.requester),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -168,7 +170,7 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
                     )
                     if (request.clipped) {
                         TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 0.dp)) {
-                            Text(if (expanded) "Show less" else "Show all")
+                            Text(stringResource(if (expanded) R.string.main_show_less else R.string.main_show_all))
                         }
                     }
                     LinearProgressIndicator(
@@ -190,7 +192,7 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
                             enabled = armed,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 8.dp),
-                        ) { Text("Allow 1 hour", maxLines = 1) }
+                        ) { Text(stringResource(R.string.main_allow_one_hour), maxLines = 1) }
                         // Screen control reaches every app, so it never gets "Always".
                         if (!request.screenControl) {
                             OutlinedButton(
@@ -198,7 +200,7 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
                                 enabled = armed,
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 8.dp),
-                            ) { Text("Always allow", maxLines = 1) }
+                            ) { Text(stringResource(R.string.main_always_allow), maxLines = 1) }
                         }
                     }
                     if (request.screenControl) {
@@ -209,9 +211,14 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
+                    val seconds = ((remainingMs + 999) / 1000).toInt()
+                    val waiting = pending.size - 1
                     Text(
-                        "Declined automatically in ${(remainingMs + 999) / 1000} s" +
-                            if (pending.size > 1) " · ${pending.size - 1} more waiting" else "",
+                        if (waiting > 0) {
+                            pluralStringResource(R.plurals.main_declined_in_more, waiting, seconds, waiting)
+                        } else {
+                            stringResource(R.string.main_declined_in, seconds)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
@@ -219,10 +226,10 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { center.answer(request.id, allow = true) }, enabled = armed) { Text("Allow") }
+                TextButton(onClick = { center.answer(request.id, allow = true) }, enabled = armed) { Text(stringResource(R.string.common_allow)) }
             },
             dismissButton = {
-                TextButton(onClick = { center.answer(request.id, allow = false) }, enabled = armed) { Text("Deny") }
+                TextButton(onClick = { center.answer(request.id, allow = false) }, enabled = armed) { Text(stringResource(R.string.common_deny)) }
             },
         )
     }

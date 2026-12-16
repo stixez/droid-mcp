@@ -1,5 +1,6 @@
 package io.droidmcp.app.ui.navigation
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -45,6 +47,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import io.droidmcp.app.AppGraph
 import io.droidmcp.app.BuildConfig
+import io.droidmcp.app.R
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.feature.activity.ActivityLog
 import io.droidmcp.app.feature.computers.ComputersRoute
@@ -96,12 +99,12 @@ data class ComputerActivityKey(val name: String) : NavKey
 /** Rows Home reads to count today's calls; the card shows "500+" beyond it. */
 private const val RECENT_CALLS = 500
 
-private data class Tab(val key: NavKey, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
+private data class Tab(val key: NavKey, @StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector)
 
 private val tabs = listOf(
-    Tab(HomeKey, "Home", Icons.Outlined.Home, Icons.Filled.Home),
-    Tab(ToolsKey, "Tools", Icons.Outlined.Build, Icons.Filled.Build),
-    Tab(ActivityKey, "Activity", Icons.Outlined.History, Icons.Filled.History),
+    Tab(HomeKey, R.string.shell_tab_home, Icons.Outlined.Home, Icons.Filled.Home),
+    Tab(ToolsKey, R.string.shell_tab_tools, Icons.Outlined.Build, Icons.Filled.Build),
+    Tab(ActivityKey, R.string.shell_tab_activity, Icons.Outlined.History, Icons.Filled.History),
 )
 
 /** Bottom navigation + the screen stack. Home is always the root, so Back from a tab goes Home. */
@@ -127,7 +130,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                             selected = selected,
                             onClick = { backStack.selectTab(tab.key) },
                             icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.label)) },
                         )
                     }
                 }
@@ -144,7 +147,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                             selected = selected,
                             onClick = { backStack.selectTab(tab.key) },
                             icon = { Icon(if (selected) tab.selectedIcon else tab.icon, contentDescription = null) },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.label)) },
                         )
                     }
                     Spacer(Modifier.weight(1f))

@@ -11,6 +11,7 @@ import io.droidmcp.app.MainActivity
 import io.droidmcp.app.R
 import io.droidmcp.app.appGraph
 import io.droidmcp.app.data.server.ServerStatus
+import io.droidmcp.app.ui.text.Strings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -57,13 +58,15 @@ class ServerTileService : TileService() {
             else -> Tile.STATE_INACTIVE
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            tile.subtitle = when (status) {
-                is ServerStatus.Running -> "On"
-                ServerStatus.Starting -> "Starting"
-                is ServerStatus.Paused -> "Paused"
-                is ServerStatus.Failed -> "Error"
-                ServerStatus.Stopped -> "Off"
-            }
+            tile.subtitle = Strings.get(
+                when (status) {
+                    is ServerStatus.Running -> R.string.service_tile_on
+                    ServerStatus.Starting -> R.string.service_tile_starting
+                    is ServerStatus.Paused -> R.string.service_tile_paused
+                    is ServerStatus.Failed -> R.string.service_tile_error
+                    ServerStatus.Stopped -> R.string.service_tile_off
+                },
+            )
         }
         tile.updateTile()
     }

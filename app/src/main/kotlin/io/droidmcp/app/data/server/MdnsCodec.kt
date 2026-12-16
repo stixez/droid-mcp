@@ -1,5 +1,7 @@
 package io.droidmcp.app.data.server
 
+import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 import java.io.ByteArrayOutputStream
 
 /**
@@ -228,10 +230,10 @@ internal object MdnsCodec {
 
 /** Pure: null when [name] can be the phone's `.local` name, else why not. */
 fun validateLocalName(name: String): String? = when {
-    name.isEmpty() -> "Enter a name"
-    name.length > 63 -> "Keep it under 64 characters"
-    !name.all { it in 'a'..'z' || it in '0'..'9' || it == '-' } -> "Use lowercase letters, numbers and dashes"
-    name.startsWith('-') || name.endsWith('-') -> "Don't start or end with a dash"
+    name.isEmpty() -> Strings.get(R.string.localname_error_empty)
+    name.length > 63 -> Strings.get(R.string.localname_error_too_long)
+    !name.all { it in 'a'..'z' || it in '0'..'9' || it == '-' } -> Strings.get(R.string.localname_error_characters)
+    name.startsWith('-') || name.endsWith('-') -> Strings.get(R.string.localname_error_dash)
     else -> null
 }
 

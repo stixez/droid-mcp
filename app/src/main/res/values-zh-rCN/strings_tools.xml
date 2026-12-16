@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tools_title">工具</string>
+
+    <!-- Search -->
+    <plurals name="tools_search_placeholder">
+        <item quantity="other">搜索 %1$d 个工具</item>
+    </plurals>
+    <string name="tools_clear_search">清除搜索</string>
+    <string name="tools_no_match">没有与“%1$s”匹配的工具。</string>
+
+    <!-- Behaviour -->
+    <string name="tools_behaviour">行为</string>
+    <plurals name="tools_offered_count">
+        <item quantity="other">向客户端提供 %1$d 个工具</item>
+    </plurals>
+    <string name="tools_confirm_risky_title">执行有风险的操作前先询问</string>
+    <string name="tools_confirm_risky_subtitle">发送、删除、更改内容和网络请求都要等你在手机上确认。</string>
+    <string name="tools_read_only_title">只读模式</string>
+    <string name="tools_read_only_subtitle">客户端可以查看，但不能发送、更改或删除任何内容。</string>
+    <string name="tools_file_writes_title">允许更改文件</string>
+    <string name="tools_file_writes_subtitle">添加可在共享存储中写入、移动和删除文件的工具。</string>
+
+    <!-- Group cards -->
+    <plurals name="tools_group_needs_permission">
+        <item quantity="other">需要权限 · %1$d 个工具</item>
+    </plurals>
+    <plurals name="tools_group_count">
+        <item quantity="other">%1$d 个工具</item>
+    </plurals>
+    <string name="tools_group_enabled_of">已开启 %1$d/%2$d 个</string>
+    <string name="tools_collapse">收起</string>
+    <string name="tools_expand">展开</string>
+
+    <!-- Tool tags -->
+    <string name="tools_tag_read_only">只读</string>
+    <string name="tools_tag_asks_first">先询问你</string>
+    <string name="tools_tag_changes_things">会更改内容</string>
+    <string name="tools_tag_uses_internet">使用互联网</string>
+
+    <!-- Sections -->
+    <string name="tools_section_personal_data">你的数据</string>
+    <string name="tools_section_phone">手机和系统</string>
+    <string name="tools_section_control">应用和屏幕</string>
+    <string name="tools_section_notifications">通知和媒体</string>
+    <string name="tools_section_vision">相机、视觉和网络</string>
+    <string name="tools_section_advanced">高级</string>
+
+    <!-- Tool groups: your data -->
+    <string name="group_calendar">日历</string>
+    <string name="group_contacts">联系人</string>
+    <string name="group_sms">短信</string>
+    <string name="group_calllog">通话记录</string>
+    <string name="group_media">照片和视频</string>
+    <string name="group_files">文件</string>
+    <string name="group_downloads">下载内容</string>
+    <string name="group_location">位置信息</string>
+    <string name="group_health">运动</string>
+
+    <!-- Tool groups: phone and system -->
+    <string name="group_device">设备</string>
+    <string name="group_screen">显示</string>
+    <string name="group_settings">设置</string>
+    <string name="group_network">网络</string>
+    <string name="group_wifi">Wi-Fi</string>
+    <string name="group_bluetooth">蓝牙</string>
+    <string name="group_telephony">电话和 SIM 卡</string>
+    <string name="group_audio">音频设备</string>
+    <string name="group_sensors">传感器</string>
+    <string name="group_biometric">生物识别</string>
+    <string name="group_keyguard">锁屏</string>
+    <string name="group_flashlight">手电筒</string>
+    <string name="group_vibration">振动</string>
+    <string name="group_dnd">勿扰模式</string>
+    <string name="group_wallpaper">壁纸</string>
+    <string name="group_ringtone">铃声</string>
+
+    <!-- Tool groups: apps and screen -->
+    <string name="group_apps">应用</string>
+    <string name="group_intent">链接和分享</string>
+    <string name="group_alarms">闹钟和计时器</string>
+    <string name="group_clipboard">剪贴板</string>
+    <string name="group_accessibility">屏幕控制</string>
+    <string name="group_ime">键盘</string>
+    <string name="group_screenshot">屏幕截图</string>
+    <string name="group_print">打印</string>
+    <string name="group_guide">指示并等待</string>
+
+    <!-- Tool groups: notifications and media -->
+    <string name="group_notifications">自身通知</string>
+    <string name="group_notifications_reply">所有通知</string>
+    <string name="group_notification_watch">通知监听</string>
+    <string name="group_playback">媒体播放</string>
+
+    <!-- Tool groups: camera, vision and web -->
+    <string name="group_camera">相机</string>
+    <string name="group_qr">二维码和条形码</string>
+    <string name="group_mlkit">文字和图像识别</string>
+    <string name="group_web">网络</string>
+    <string name="group_tts">语音</string>
+
+    <!-- Tool groups: advanced -->
+    <string name="group_shell">Shell（Shizuku 或 root）</string>
+</resources>

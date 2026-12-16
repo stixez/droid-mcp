@@ -222,7 +222,8 @@ class SettingsLogicTest {
 
 class SetupSectionsTest {
     private fun cap(id: String, section: CapabilitySection) =
-        Capability(id, id, "", section, GrantMethod.Runtime(emptyList()), isGranted = { false })
+        // Titles are resource ids; sections never read them.
+        Capability(id, 0, 0, section, GrantMethod.Runtime(emptyList()), isGranted = { false })
 
     @Test fun `sections keep enum order and mark grants`() {
         val caps = listOf(

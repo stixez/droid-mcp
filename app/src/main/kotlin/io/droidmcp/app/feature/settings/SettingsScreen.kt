@@ -1,5 +1,8 @@
 package io.droidmcp.app.feature.settings
 
+import android.provider.Settings as AndroidSettings
+import androidx.compose.ui.platform.LocalConfiguration
+import android.os.Build
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Checkbox
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -66,6 +69,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.core.net.toUri
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
+import io.droidmcp.app.ui.text.Strings
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -115,7 +123,7 @@ fun SettingsRoute(
                 is SettingsEffect.OpenUrl -> context.startSafely(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
                 is SettingsEffect.Message -> snackbar.showSnackbar(effect.text)
                 is SettingsEffect.Copy -> if (context.copyText(effect.what, effect.text, sensitive = false)) {
-                    snackbar.showSnackbar("${effect.what} copied")
+                    snackbar.showSnackbar(Strings.get(R.string.common_copied, effect.what))
                 }
                 is SettingsEffect.PickBackupDestination -> context.launchSafely { saveBackup.launch(effect.fileName) }
                 SettingsEffect.PickBackupSource -> context.launchSafely { openBackup.launch(arrayOf("*/*")) }
@@ -124,10 +132,10 @@ fun SettingsRoute(
     }
 
     ScreenScaffold(
-        title = "Settings",
+        title = stringResource(R.string.common_settings),
         snackbarHostState = snackbar,
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.common_back)) }
         },
     ) { padding ->
         SettingsContent(state, viewModel::onIntent, padding)
@@ -136,10 +144,10 @@ fun SettingsRoute(
     if (state.confirmRotate) {
         AlertDialog(
             onDismissRequest = { viewModel.onIntent(SettingsIntent.CancelRotateToken) },
-            title = { Text("Create a new token?") },
-            text = { Text("Every connected client stops working until you copy the new command to it. Use this if the token leaked.") },
-            confirmButton = { TextButton(onClick = { viewModel.onIntent(SettingsIntent.ConfirmRotateToken) }) { Text("Create") } },
-            dismissButton = { TextButton(onClick = { viewModel.onIntent(SettingsIntent.CancelRotateToken) }) { Text("Cancel") } },
+            title = { Text(stringResource(R.string.settings_rotate_title)) },
+            text = { Text(stringResource(R.string.settings_rotate_text)) },
+            confirmButton = { TextButton(onClick = { viewModel.onIntent(SettingsIntent.ConfirmRotateToken) }) { Text(stringResource(R.string.settings_rotate_confirm)) } },
+            dismissButton = { TextButton(onClick = { viewModel.onIntent(SettingsIntent.CancelRotateToken) }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
     if (state.showLicenses) {
@@ -163,13 +171,13 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
             }
         }
 
-        item(key = "appearance-header") { SectionHeader("Appearance") }
+        item(key = "appearance-header") { SectionHeader(stringResource(R.string.settings_appearance)) }
         item(key = "appearance") {
             SettingsGroup {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Theme", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "System follows your phone's dark theme setting.",
+                        stringResource(R.string.settings_theme_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -194,33 +202,60 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                                         modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
                                     )
                                 },
-                            ) { Text(mode.name) }
+                            ) {
+                                Text(
+                                    stringResource(
+                                        when (mode) {
+                                            ThemeMode.System -> R.string.settings_theme_system
+                                            ThemeMode.Light -> R.string.settings_theme_light
+                                            ThemeMode.Dark -> R.string.settings_theme_dark
+                                        },
+                                    ),
+                                )
+                            }
                         }
                     }
+                }
+                // Android 13+ has a per-app language page; older versions follow the phone's language.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val context = LocalContext.current
+                    val locale = LocalConfiguration.current.locales[0]
+                    RowDivider()
+                    NavRow(
+                        title = stringResource(R.string.settings_language),
+                        subtitle = locale.getDisplayName(locale).replaceFirstChar { it.titlecase(locale) },
+                        external = true,
+                        onClick = {
+                            context.startSafely(
+                                Intent(AndroidSettings.ACTION_APP_LOCALE_SETTINGS, "package:${context.packageName}".toUri()),
+                            )
+                        },
+                    )
                 }
             }
         }
 
-        item(key = "access-header") { SectionHeader("Access") }
+        item(key = "access-header") { SectionHeader(stringResource(R.string.settings_access)) }
         item(key = "access") {
             SettingsGroup {
-                NavRow("Permissions", "What clients are allowed to use on this phone", onClick = { onIntent(SettingsIntent.OpenPermissions) })
+                NavRow(stringResource(R.string.settings_permissions), stringResource(R.string.settings_permissions_hint), onClick = { onIntent(SettingsIntent.OpenPermissions) })
                 RowDivider()
                 NavRow(
-                    "Computers",
+                    stringResource(R.string.settings_computers),
                     when (state.computerCount) {
-                        0 -> "Give each computer its own token"
-                        1 -> "1 computer with its own token"
-                        else -> "${state.computerCount} computers with their own tokens"
+                        0 -> stringResource(R.string.settings_computers_none)
+                        else -> pluralStringResource(R.plurals.settings_computers_count, state.computerCount, state.computerCount)
                     },
                     onClick = { onIntent(SettingsIntent.OpenComputers) },
                 )
                 RowDivider()
-                NavRow("Create a new token", "Disconnects every client using the shared token", onClick = { onIntent(SettingsIntent.AskRotateToken) })
+                NavRow(stringResource(R.string.settings_new_token), stringResource(R.string.settings_new_token_hint), onClick = { onIntent(SettingsIntent.AskRotateToken) })
             }
         }
 
-        item(key = "approvals-header") { SectionHeader("Approvals", subtitle = "Tools that run without asking you first") }
+        item(key = "approvals-header") {
+            SectionHeader(stringResource(R.string.settings_approvals), subtitle = stringResource(R.string.settings_approvals_subtitle))
+        }
         item(key = "approvals") {
             // Re-read the clock every 30 s, so expired 1-hour approvals drop off and "min left" stays
             // true, and at once when approvals change (one granted while this screen is open).
@@ -235,7 +270,7 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
             SettingsGroup {
                 if (state.alwaysAllowed.isEmpty() && temporary.isEmpty()) {
                     Text(
-                        "Nothing yet. When you tap \"Always allow\" on an approval, the tool shows up here.",
+                        stringResource(R.string.settings_approvals_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
@@ -245,9 +280,9 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     if (index > 0) RowDivider()
                     RemovableRow(
                         title = tool,
-                        subtitle = "Always allowed",
+                        subtitle = stringResource(R.string.settings_always_allowed),
                         mono = true,
-                        removeLabel = "Ask again for $tool",
+                        removeLabel = stringResource(R.string.settings_ask_again_for, tool),
                         onRemove = { onIntent(SettingsIntent.ForgetAlwaysAllowed(tool)) },
                     )
                 }
@@ -256,9 +291,9 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     val minutes = ((until - now + 59_999) / 60_000).coerceAtLeast(1)
                     RemovableRow(
                         title = tool,
-                        subtitle = if (minutes == 1L) "Allowed for 1 more minute" else "Allowed for $minutes more minutes",
+                        subtitle = pluralStringResource(R.plurals.settings_allowed_minutes, minutes.toInt(), minutes.toInt()),
                         mono = true,
-                        removeLabel = "Ask again for $tool",
+                        removeLabel = stringResource(R.string.settings_ask_again_for, tool),
                         onRemove = { onIntent(SettingsIntent.ForgetTemporaryApproval(tool)) },
                     )
                 }
@@ -267,18 +302,18 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     TextButton(
                         onClick = { onIntent(SettingsIntent.ForgetTemporaryApprovals) },
                         modifier = Modifier.padding(horizontal = 8.dp),
-                    ) { Text("Ask again for all ${temporary.size}") }
+                    ) { Text(stringResource(R.string.settings_ask_again_all, temporary.size)) }
                 }
             }
         }
 
-        item(key = "server-header") { SectionHeader("Server") }
+        item(key = "server-header") { SectionHeader(stringResource(R.string.settings_server)) }
         item(key = "server") {
             SettingsGroup {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Port", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.settings_port), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Clients connect to this port over Wi-Fi.",
+                        stringResource(R.string.settings_port_hint),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -299,13 +334,13 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                             onClick = { onIntent(SettingsIntent.SavePort) },
                             enabled = state.portChanged,
                             modifier = Modifier.padding(top = 4.dp),
-                        ) { Text("Save") }
+                        ) { Text(stringResource(R.string.common_save)) }
                     }
                 }
                 RowDivider()
                 SwitchRow(
                     title = "HTTPS",
-                    subtitle = "Encrypts traffic with the phone's own certificate on port 8443. Each computer trusts it once; Home shows how.",
+                    subtitle = stringResource(R.string.settings_https_hint),
                     checked = state.tls,
                     onChange = { onIntent(SettingsIntent.SetTls(it)) },
                 )
@@ -318,35 +353,35 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                 }
                 RowDivider()
                 SwitchRow(
-                    title = "Start when the phone starts",
-                    subtitle = "Turns the server on after a restart, so you never have to open the app.",
+                    title = stringResource(R.string.settings_start_on_boot),
+                    subtitle = stringResource(R.string.settings_start_on_boot_hint),
                     checked = state.startOnBoot,
                     onChange = { onIntent(SettingsIntent.SetStartOnBoot(it)) },
                 )
             }
         }
 
-        item(key = "network-header") { SectionHeader("Network") }
+        item(key = "network-header") { SectionHeader(stringResource(R.string.settings_network)) }
         item(key = "network") {
             SettingsGroup {
                 SwitchRow(
-                    title = "Reach the phone by name",
-                    subtitle = "Computers on the same Wi-Fi can use ${localHost(state.localName)} instead of an address that changes.",
+                    title = stringResource(R.string.settings_local_name),
+                    subtitle = stringResource(R.string.settings_local_name_hint, localHost(state.localName)),
                     checked = state.localNameEnabled,
                     onChange = { onIntent(SettingsIntent.SetLocalNameEnabled(it)) },
                 )
                 if (state.localNameEnabled) LocalNameEditor(state, onIntent)
                 RowDivider()
                 SwitchRow(
-                    title = "USB only",
-                    subtitle = "Listens only for a computer connected by USB with adb forward. Nothing on Wi-Fi can reach the server.",
+                    title = stringResource(R.string.settings_usb_only),
+                    subtitle = stringResource(R.string.settings_usb_only_hint),
                     checked = state.usbOnly,
                     onChange = { onIntent(SettingsIntent.SetUsbOnly(it)) },
                 )
                 RowDivider()
                 SwitchRow(
-                    title = "Trusted Wi-Fi only",
-                    subtitle = "Pauses the server on any other network, like a café or hotel Wi-Fi, and resumes at home.",
+                    title = stringResource(R.string.settings_trusted_wifi_only),
+                    subtitle = stringResource(R.string.settings_trusted_wifi_only_hint),
                     checked = state.trustedWifiOnly,
                     onChange = { onIntent(SettingsIntent.SetTrustedWifiOnly(it)) },
                 )
@@ -354,7 +389,7 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     if (!state.trustedWifiOnly) {
                         RowDivider()
                         Text(
-                            "With HTTPS off, traffic isn't encrypted, so the server asks before it serves on a Wi-Fi not listed here.",
+                            stringResource(R.string.settings_networks_unencrypted),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp),
@@ -364,8 +399,8 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                         RowDivider()
                         RemovableRow(
                             title = ssid,
-                            subtitle = if (ssid == state.currentSsid) "Trusted · connected now" else "Trusted",
-                            removeLabel = "Stop trusting $ssid",
+                            subtitle = stringResource(if (ssid == state.currentSsid) R.string.settings_network_trusted_connected else R.string.settings_network_trusted),
+                            removeLabel = stringResource(R.string.settings_network_stop_trusting, ssid),
                             onRemove = { onIntent(SettingsIntent.ForgetNetwork(ssid)) },
                         )
                     }
@@ -373,8 +408,8 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                         RowDivider()
                         RemovableRow(
                             title = describeFingerprint(fingerprint),
-                            subtitle = "Trusted · no name (wired, or hidden at the time)",
-                            removeLabel = "Stop trusting this network",
+                            subtitle = stringResource(R.string.settings_network_unnamed),
+                            removeLabel = stringResource(R.string.settings_network_stop_trusting_unnamed),
                             onRemove = { onIntent(SettingsIntent.ForgetUnnamedNetwork(fingerprint)) },
                         )
                     }
@@ -391,12 +426,12 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                                 Column(Modifier.weight(1f)) {
                                     Text(ssid, style = MaterialTheme.typography.bodyLarge)
                                     Text(
-                                        "Connected now · not trusted",
+                                        stringResource(R.string.settings_network_connected_untrusted),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
-                                TextButton(onClick = { onIntent(SettingsIntent.TrustCurrentNetwork) }) { Text("Trust") }
+                                TextButton(onClick = { onIntent(SettingsIntent.TrustCurrentNetwork) }) { Text(stringResource(R.string.settings_network_trust)) }
                             }
                         }
                         ssid == null && state.onWifi -> {
@@ -408,12 +443,12 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    "Android hides the Wi-Fi name until droid-mcp has Wi-Fi details access and Location is on.",
+                                    stringResource(R.string.settings_network_name_hidden),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = { onIntent(SettingsIntent.AllowWifiDetails) }) { Text("Allow") }
+                                TextButton(onClick = { onIntent(SettingsIntent.AllowWifiDetails) }) { Text(stringResource(R.string.settings_network_allow)) }
                             }
                         }
                     }
@@ -421,63 +456,65 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
             }
         }
 
-        item(key = "shell-header") { SectionHeader("Shell tools") }
+        item(key = "shell-header") { SectionHeader(stringResource(R.string.settings_shell)) }
         item(key = "shell") {
             SettingsGroup {
                 SwitchRow(
-                    title = "Safe shell policy",
-                    subtitle = "Shizuku and root tools refuse sensitive settings and powerful permission grants. Turn off only if you know why.",
+                    title = stringResource(R.string.settings_safe_shell),
+                    subtitle = stringResource(R.string.settings_safe_shell_hint),
                     checked = state.strictShellPolicy,
                     onChange = { onIntent(SettingsIntent.SetStrictShellPolicy(it)) },
                 )
             }
         }
 
-        item(key = "backup-header") { SectionHeader("Backup", subtitle = "For moving to a new phone") }
+        item(key = "backup-header") {
+            SectionHeader(stringResource(R.string.backup_section), subtitle = stringResource(R.string.backup_section_subtitle))
+        }
         item(key = "backup") {
             SettingsGroup {
                 NavRow(
-                    title = "Save settings to a file",
-                    subtitle = "Protected by a password you choose",
+                    title = stringResource(R.string.backup_save_row),
+                    subtitle = stringResource(R.string.backup_save_row_hint),
                     onClick = { onIntent(SettingsIntent.StartExport) },
                 )
                 RowDivider()
                 NavRow(
-                    title = "Restore from a file",
-                    subtitle = "Replaces the settings on this phone",
+                    title = stringResource(R.string.backup_restore_row),
+                    subtitle = stringResource(R.string.backup_restore_row_hint),
                     onClick = { onIntent(SettingsIntent.StartImport) },
                 )
             }
         }
 
-        item(key = "about-header") { SectionHeader("About") }
+        item(key = "about-header") { SectionHeader(stringResource(R.string.settings_about)) }
         item(key = "about") {
             SettingsGroup {
                 Column(Modifier.padding(16.dp)) {
-                    Text("droid-mcp", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Version ${state.versionName} · Apache 2.0",
+                        stringResource(R.string.settings_version, state.versionName),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 RowDivider()
                 SwitchRow(
-                    title = "Check for updates",
-                    subtitle = "Once a day, asks GitHub whether a newer version is out. Nothing else is sent.",
+                    title = stringResource(R.string.update_check),
+                    subtitle = stringResource(R.string.update_check_hint),
                     checked = state.checkForUpdates,
                     onChange = { onIntent(SettingsIntent.SetCheckForUpdates(it)) },
                 )
                 RowDivider()
                 NavRow(
-                    "Check now",
-                    if (state.checkingForUpdates) "Checking\u2026" else null,
+                    stringResource(R.string.update_check_now),
+                    if (state.checkingForUpdates) stringResource(R.string.update_checking) else null,
                     onClick = { onIntent(SettingsIntent.CheckForUpdatesNow) },
                 )
                 RowDivider()
-                NavRow("Source code", "github.com/stixez/droid-mcp", external = true, onClick = { onIntent(SettingsIntent.OpenSource) })
+                NavRow(stringResource(R.string.settings_source_code), "github.com/stixez/droid-mcp", external = true, onClick = { onIntent(SettingsIntent.OpenSource) })
                 RowDivider()
-                NavRow("Open source licences", null, onClick = { onIntent(SettingsIntent.ShowLicenses) })
+                NavRow(stringResource(R.string.settings_licences), null, onClick = { onIntent(SettingsIntent.ShowLicenses) })
             }
         }
     }
@@ -517,21 +554,19 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Open source licences") },
+        title = { Text(stringResource(R.string.settings_licences)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
-                    "droid-mcp is Apache 2.0. It builds on Kotlin, Jetpack Compose and AndroidX, Ktor and Netty (Apache 2.0), " +
-                        "BouncyCastle (MIT), Shizuku (Apache 2.0), libsu (Apache 2.0), ZXing (Apache 2.0) and Google ML Kit " +
-                        "(ML Kit terms).",
+                    stringResource(R.string.settings_licences_text),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.padding(top = 12.dp))
-                Text(stringResource(R.string.app_name) + " uses JetBrains Mono:", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.settings_licences_font, stringResource(R.string.app_name)), style = MaterialTheme.typography.titleSmall)
                 Text(ofl, style = AppTheme.code.small, modifier = Modifier.padding(top = 8.dp))
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_close)) } },
     )
 }
 
@@ -574,7 +609,7 @@ private fun LocalNameEditor(state: SettingsState, onIntent: (SettingsIntent) -> 
                 onClick = { onIntent(SettingsIntent.SaveLocalName) },
                 enabled = state.localNameChanged,
                 modifier = Modifier.padding(top = 4.dp),
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.common_save)) }
         }
         localNameStatusText(state)?.let { (text, problem) ->
             Text(
@@ -589,19 +624,20 @@ private fun LocalNameEditor(state: SettingsState, onIntent: (SettingsIntent) -> 
 
 /** Pure: a line about the responder for the saved name, and whether it's a problem; null to say nothing. */
 internal fun localNameStatusText(state: SettingsState): Pair<String, Boolean>? = when (val s = state.localNameStatus) {
-    is LocalNameState.Active -> "Answering as ${localHost(s.name)}" to false
-    is LocalNameState.Checking -> "Checking that ${localHost(s.name)} is free…" to false
-    is LocalNameState.InUse -> "Another device on this Wi-Fi is already ${localHost(s.name)}. Pick another name." to true
-    is LocalNameState.Failed -> "Couldn't answer as ${localHost(s.name)}: ${s.reason}" to true
-    LocalNameState.Off -> (if (state.usbOnly) "Not used while USB only is on" else "Starts with the server, on Wi-Fi") to false
+    is LocalNameState.Active -> Strings.get(R.string.settings_local_name_active, localHost(s.name)) to false
+    is LocalNameState.Checking -> Strings.get(R.string.settings_local_name_checking, localHost(s.name)) to false
+    is LocalNameState.InUse -> Strings.get(R.string.settings_local_name_in_use, localHost(s.name)) to true
+    is LocalNameState.Failed -> Strings.get(R.string.settings_local_name_failed, localHost(s.name), s.reason) to true
+    LocalNameState.Off ->
+        Strings.get(if (state.usbOnly) R.string.settings_local_name_usb_only else R.string.settings_local_name_off) to false
 }
 
 /** A picker that's missing (no Files app, or a locked-down profile) shouldn't crash the screen. */
-private fun android.content.Context.launchSafely(launch: () -> Unit) {
+private fun Context.launchSafely(launch: () -> Unit) {
     try {
         launch()
-    } catch (_: android.content.ActivityNotFoundException) {
-        android.widget.Toast.makeText(this, "No app on this phone can pick files", android.widget.Toast.LENGTH_LONG).show()
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(this, Strings.get(R.string.backup_no_file_picker), Toast.LENGTH_LONG).show()
     }
 }
 
@@ -611,17 +647,17 @@ private fun BackupDialogs(dialog: BackupDialog, onIntent: (SettingsIntent) -> Un
     when (dialog) {
         is BackupDialog.Export -> AlertDialog(
             onDismissRequest = { if (!dialog.working) cancel() },
-            title = { Text("Save settings") },
+            title = { Text(stringResource(R.string.backup_export_title)) },
             text = {
                 Column {
                     Text(
-                        "Choose a password for the file. You'll need it to restore; nobody can open the file without it.",
+                        stringResource(R.string.backup_export_text),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Spacer(Modifier.height(12.dp))
-                    PasswordField(dialog.password, "Password", enabled = !dialog.working) { onIntent(SettingsIntent.EditBackupPassword(it)) }
+                    PasswordField(dialog.password, stringResource(R.string.backup_password), enabled = !dialog.working) { onIntent(SettingsIntent.EditBackupPassword(it)) }
                     Spacer(Modifier.height(8.dp))
-                    PasswordField(dialog.confirm, "Password again", enabled = !dialog.working, error = dialog.error) {
+                    PasswordField(dialog.confirm, stringResource(R.string.backup_password_again), enabled = !dialog.working, error = dialog.error) {
                         onIntent(SettingsIntent.EditBackupConfirm(it))
                     }
                     Row(
@@ -639,10 +675,9 @@ private fun BackupDialogs(dialog: BackupDialog, onIntent: (SettingsIntent) -> Un
                         Checkbox(checked = dialog.withSecrets, onCheckedChange = null)
                         Spacer(Modifier.width(12.dp))
                         Column {
-                            Text("Include tokens and the HTTPS certificate", style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.backup_include_secrets), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "Your computers then connect to the new phone without pairing again. Anyone with the " +
-                                    "file and the password could connect too.",
+                                stringResource(R.string.backup_include_secrets_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -652,40 +687,40 @@ private fun BackupDialogs(dialog: BackupDialog, onIntent: (SettingsIntent) -> Un
             },
             confirmButton = {
                 TextButton(onClick = { onIntent(SettingsIntent.ConfirmExport) }, enabled = !dialog.working) {
-                    Text(if (dialog.working) "Saving…" else "Choose where to save")
+                    Text(stringResource(if (dialog.working) R.string.backup_saving else R.string.backup_choose_where))
                 }
             },
-            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text(stringResource(R.string.common_cancel)) } },
         )
         is BackupDialog.Unlock -> AlertDialog(
             onDismissRequest = { if (!dialog.working) cancel() },
-            title = { Text("Open backup") },
+            title = { Text(stringResource(R.string.backup_unlock_title)) },
             text = {
                 Column {
-                    Text("Enter the password the backup was saved with.", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.backup_unlock_text), style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(12.dp))
-                    PasswordField(dialog.password, "Password", enabled = !dialog.working, error = dialog.error) {
+                    PasswordField(dialog.password, stringResource(R.string.backup_password), enabled = !dialog.working, error = dialog.error) {
                         onIntent(SettingsIntent.EditBackupPassword(it))
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { onIntent(SettingsIntent.ConfirmUnlock) }, enabled = !dialog.working && dialog.password.isNotEmpty()) {
-                    Text(if (dialog.working) "Opening…" else "Open")
+                    Text(stringResource(if (dialog.working) R.string.backup_opening else R.string.common_open))
                 }
             },
-            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text(stringResource(R.string.common_cancel)) } },
         )
         is BackupDialog.ConfirmRestore -> AlertDialog(
             onDismissRequest = { if (!dialog.working) cancel() },
-            title = { Text("Restore these settings?") },
+            title = { Text(stringResource(R.string.backup_restore_title)) },
             text = { Text(describeRestore(dialog.contents)) },
             confirmButton = {
                 TextButton(onClick = { onIntent(SettingsIntent.ConfirmRestore) }, enabled = !dialog.working) {
-                    Text(if (dialog.working) "Restoring…" else "Restore")
+                    Text(stringResource(if (dialog.working) R.string.backup_restoring else R.string.backup_restore))
                 }
             },
-            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = cancel, enabled = !dialog.working) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

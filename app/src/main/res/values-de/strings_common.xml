@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_back">Zurück</string>
+    <string name="common_close">Schließen</string>
+    <string name="common_copy">Kopieren</string>
+    <string name="common_save">Speichern</string>
+    <string name="common_done">Fertig</string>
+    <string name="common_open">Öffnen</string>
+    <string name="common_retry">Erneut versuchen</string>
+    <string name="common_settings">Einstellungen</string>
+    <string name="common_copied">%1$s kopiert</string>
+    <string name="common_allow">Zulassen</string>
+    <string name="common_deny">Ablehnen</string>
+    <string name="common_not_now">Nicht jetzt</string>
+    <string name="common_just_now">gerade eben</string>
+</resources>

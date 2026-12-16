@@ -2,6 +2,8 @@ package io.droidmcp.app.feature.settings
 
 import androidx.lifecycle.viewModelScope
 import io.droidmcp.app.core.mvi.MviViewModel
+import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.app.confirm.ApprovalMemory
 import io.droidmcp.app.confirm.ApprovalPolicy
 import io.droidmcp.app.data.backup.BackupControl
@@ -99,7 +101,7 @@ class SettingsViewModel(
                 val port = currentState.portInput.toInt()
                 viewModelScope.launch {
                     settings.update { it.copy(port = port) }
-                    emit(SettingsEffect.Message("Port set to $port"))
+                    emit(SettingsEffect.Message(Strings.get(R.string.settings_port_set, port)))
                 }
             }
             is SettingsIntent.SetTls -> viewModelScope.launch { settings.update { it.copy(tlsEnabled = intent.value) } }
@@ -117,7 +119,7 @@ class SettingsViewModel(
                     settings.rotateToken()
                     // The old token must stop working now, not at the next manual restart.
                     server.restartIfRunning()
-                    emit(SettingsEffect.Message("New token created. Copy the new command to your clients."))
+                    emit(SettingsEffect.Message(Strings.get(R.string.settings_rotate_done)))
                 }
             }
             SettingsIntent.OpenPermissions -> emit(SettingsEffect.NavigatePermissions)
@@ -133,7 +135,7 @@ class SettingsViewModel(
                 viewModelScope.launch {
                     val newer = checkForUpdate()
                     setState { copy(checkingForUpdates = false) }
-                    emit(SettingsEffect.Message(newer?.let { "Version $it is available. See Home." } ?: "You have the latest version"))
+                    emit(SettingsEffect.Message(newer?.let { Strings.get(R.string.update_available, it) } ?: Strings.get(R.string.update_latest)))
                 }
             }
             is SettingsIntent.SetUsbOnly -> update { it.copy(usbOnly = intent.value) }
@@ -175,7 +177,7 @@ class SettingsViewModel(
                     setState { copy(backup = null) }
                     emit(
                         SettingsEffect.Message(
-                            if (result.isSuccess) "Backup saved. Keep the password: there's no way to open it without." else "Couldn't save the backup",
+                            Strings.get(if (result.isSuccess) R.string.backup_saved else R.string.backup_save_failed),
                         ),
                     )
                 }
@@ -187,7 +189,7 @@ class SettingsViewModel(
                 viewModelScope.launch {
                     val bytes = runCatching { documents.read(uri) }.getOrNull()
                     if (bytes == null) {
-                        emit(SettingsEffect.Message("Couldn't read that file"))
+                        emit(SettingsEffect.Message(Strings.get(R.string.backup_read_failed)))
                         return@launch
                     }
                     pendingBackup = bytes
@@ -205,7 +207,7 @@ class SettingsViewModel(
                         setState {
                             copy(
                                 backup = if (contents == null) {
-                                    dialog.copy(working = false, error = "Wrong password")
+                                    dialog.copy(working = false, error = Strings.get(R.string.backup_wrong_password))
                                 } else {
                                     BackupDialog.ConfirmRestore(contents)
                                 },
@@ -214,7 +216,7 @@ class SettingsViewModel(
                     } catch (e: NotABackupException) {
                         pendingBackup = null
                         setState { copy(backup = null) }
-                        emit(SettingsEffect.Message(e.message ?: "Not a droid-mcp backup"))
+                        emit(SettingsEffect.Message(e.message ?: Strings.get(R.string.backup_not_a_backup)))
                     }
                 }
             }
@@ -226,7 +228,7 @@ class SettingsViewModel(
                     val result = runCatching { backups.restore(dialog.contents) }
                     pendingBackup = null
                     setState { copy(backup = null) }
-                    emit(SettingsEffect.Message(if (result.isSuccess) "Settings restored" else "Couldn't restore the backup"))
+                    emit(SettingsEffect.Message(Strings.get(if (result.isSuccess) R.string.backup_restored else R.string.backup_restore_failed)))
                 }
             }
             SettingsIntent.CancelBackup -> {
@@ -246,7 +248,7 @@ class SettingsViewModel(
                 update { it.copy(localName = name) }
                 emit(
                     SettingsEffect.Message(
-                        if (currentState.tls) "Saved. The HTTPS certificate changes too, so send it to your computers again" else "Saved",
+                        Strings.get(if (currentState.tls) R.string.settings_local_name_saved_tls else R.string.settings_local_name_saved),
                     ),
                 )
             }
@@ -280,7 +282,7 @@ class SettingsViewModel(
             is SettingsIntent.ForgetAlwaysAllowed -> approvals?.forgetAlways(intent.tool)
             SettingsIntent.ForgetTemporaryApprovals -> approvals?.forgetTemporary()
             is SettingsIntent.ForgetTemporaryApproval -> approvals?.forgetTemporary(intent.tool)
-            SettingsIntent.CopyFingerprint -> currentState.tlsFingerprint?.let { emit(SettingsEffect.Copy(it, "Fingerprint")) }
+            SettingsIntent.CopyFingerprint -> currentState.tlsFingerprint?.let { emit(SettingsEffect.Copy(it, Strings.get(R.string.settings_fingerprint))) }
             SettingsIntent.OpenComputers -> emit(SettingsEffect.NavigateComputers)
         }
     }

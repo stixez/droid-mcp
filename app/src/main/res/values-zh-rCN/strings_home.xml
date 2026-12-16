@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Home: banners -->
+    <string name="home_paused_while_closed">应用关闭期间已暂停，因为 Android 隐藏了 Wi-Fi 名称。将位置权限设为“始终允许”，它就能自行检查。只会读取网络名称。</string>
+    <string name="home_essentials_hint">允许%1$s，充分发挥 droid-mcp 的作用。</string>
+    <string name="home_essentials_and">和</string>
+    <string name="home_update_available">droid-mcp %1$s 已发布。</string>
+    <string name="home_update_download">下载</string>
+    <string name="home_update_later">稍后</string>
+
+    <!-- Home: status card -->
+    <string name="home_status_on">已开启</string>
+    <string name="home_status_starting">正在启动</string>
+    <string name="home_status_paused">已暂停</string>
+    <string name="home_status_error">出错</string>
+    <string name="home_status_off">已关闭</string>
+    <string name="home_title_running">已准备好连接你的 AI</string>
+    <string name="home_title_starting">正在启动服务器</string>
+    <string name="home_title_serve_here">在此 Wi-Fi 上提供服务？</string>
+    <string name="home_title_waiting_trusted">正在等待受信任的 Wi-Fi</string>
+    <string name="home_title_failed">服务器无法启动</string>
+    <string name="home_title_stopped">服务器已关闭</string>
+    <string name="home_no_network">无网络</string>
+    <plurals name="home_address_tools">
+        <item quantity="other">%1$s · %2$d 个工具</item>
+    </plurals>
+    <string name="home_paused_serve_here">%1$s。没有 HTTPS 时，此 Wi-Fi 上的任何人都可能读取你的令牌。只有在你信任此网络上所有人时才在这里提供服务，或者在设置中开启 HTTPS 或“仅 USB”。</string>
+    <string name="home_paused_waiting">%1$s。连上受信任的网络后会自动重新启动。</string>
+    <string name="home_starting_hint">这需要一点时间，首次开启 HTTPS 时会更久。</string>
+    <string name="home_stopped_hint">开启后，从你的电脑连接。离开应用后它仍会继续运行。</string>
+    <string name="home_serve_on_network">在此网络上提供服务</string>
+    <string name="home_stop_server">停止服务器</string>
+    <string name="home_starting_cancel">正在启动 · 取消</string>
+    <string name="home_start_server">启动服务器</string>
+    <string name="home_waiting_first_call">正在等待来自你电脑的第一次调用</string>
+    <string name="home_connected_last_call">已连接 · 上次调用：%1$s</string>
+
+    <!-- Home: connect card -->
+    <string name="home_connect_title">连接客户端</string>
+    <string name="home_paused_until_serve_here">服务器已暂停，直到你选择在此 Wi-Fi 上提供服务。</string>
+    <string name="home_paused_until_trusted">服务器已暂停，直到手机连上受信任的 Wi-Fi。</string>
+    <string name="home_start_first">请先启动服务器。服务器开启后命令才能生效。</string>
+    <string name="home_instruction_claude_code">在你电脑的终端中运行此命令。之后 Claude Code 在任何会话中都能使用这部手机。</string>
+    <string name="home_instruction_codex">将此内容添加到你电脑上的 ~/.codex/config.toml。</string>
+    <string name="home_instruction_json">将此内容粘贴到客户端的 MCP 配置中，例如 Cursor 的 ~/.cursor/mcp.json。</string>
+    <string name="home_copy_command">复制命令</string>
+    <string name="home_copy_config">复制配置</string>
+    <string name="home_hide_token">隐藏令牌</string>
+    <string name="home_show_token">显示令牌</string>
+    <string name="home_no_wifi">请将手机连接到与电脑相同的 Wi-Fi，或改用 USB。</string>
+    <string name="home_off_wifi">手机没有连接 Wi-Fi，你的电脑可能无法访问此地址。请连接同一个 Wi-Fi 或使用 USB。</string>
+    <string name="home_usb_first_run">先在你的电脑上运行：</string>
+    <string name="home_copy_adb_command">复制 adb 命令</string>
+    <string name="home_own_tokens">为每台电脑分配单独的令牌</string>
+    <string name="home_address">地址</string>
+    <string name="home_token">令牌</string>
+    <string name="home_copy_detail">复制%1$s</string>
+    <string name="home_using_ip">正在使用 IP 地址，路由器给手机分配新地址时它会改变。</string>
+    <string name="home_using_name">正在使用 %1$s，手机地址改变后仍然有效。</string>
+    <string name="home_use_name">使用 %1$s</string>
+    <string name="home_use_ip">改用 IP 地址</string>
+
+    <!-- Home: HTTPS certificate -->
+    <string name="home_certificate_mismatch">证书中写的是手机的 .local 名称和 localhost，而不是它的 IP 地址，所以 Claude Code 和大多数客户端会拒绝此地址。请在设置中开启手机名称，或使用 USB。</string>
+    <string name="home_certificate_pending">服务器开启后证书才会就绪。</string>
+    <string name="home_certificate_claude_code">手机的 HTTPS 证书是它自己签发的，所以要让 Claude Code 信任它：将其保存到你的主文件夹，命名为 %1$s，然后按如下方式启动 Claude Code。</string>
+    <string name="home_copy_shell_command">复制 %1$s 命令</string>
+    <string name="home_certificate_other">手机的 HTTPS 证书是它自己签发的。请让客户端使用此证书文件，或固定下方的指纹。</string>
+    <string name="home_send_certificate">发送证书</string>
+    <string name="home_copy_certificate">复制证书</string>
+
+    <!-- Home: what was copied -->
+    <string name="home_copied_command">命令</string>
+    <string name="home_copied_config">配置</string>
+    <string name="home_copied_address">地址</string>
+    <string name="home_copied_token">令牌</string>
+    <string name="home_copied_fingerprint">指纹</string>
+    <string name="home_copied_adb">adb 命令</string>
+    <string name="home_copied_prompt">提示语</string>
+    <string name="home_copied_certificate">证书</string>
+
+    <!-- Home: activity card -->
+    <string name="home_activity_title">活动</string>
+    <string name="home_activity_empty">还没有调用。试着问你的 AI：“我今天的日程有什么？”</string>
+    <plurals name="home_calls_today">
+        <item quantity="other">今天 %1$s 次调用</item>
+    </plurals>
+    <string name="home_call_failed">失败</string>
+    <string name="home_call_did_not_run">未运行</string>
+
+    <!-- Home: example prompts -->
+    <string name="home_examples_title">试着问问</string>
+    <string name="home_examples_hint">点按一条即可复制，然后粘贴到你的 AI 聊天中。</string>
+    <string name="home_example_quoted">“%1$s”</string>
+    <string name="home_example_calendar">我今天的日程有什么？</string>
+    <string name="home_example_notifications">今天早上我错过了哪些通知？</string>
+    <string name="home_example_sms">总结一下我的未读短信。</string>
+    <string name="home_example_usage">这周我用得最多的是哪些应用？</string>
+    <string name="home_example_open_apps">在我的手机上打开“时钟”应用，告诉我在哪里添加闹钟。</string>
+    <string name="home_example_screen_control">在我的手机上打开设置，开启深色模式。</string>
+    <string name="home_example_contacts">Alex 的电话号码是多少？</string>
+    <string name="home_example_photos">找出我上周末拍的照片。</string>
+    <string name="home_example_location">我的手机现在在哪里？</string>
+    <string name="home_example_battery">我的手机还有多少电量和存储空间？</string>
+    <string name="home_example_timer">在我的手机上设一个 10 分钟的计时器。</string>
+
+    <!-- Bottom navigation -->
+    <string name="shell_tab_home">首页</string>
+    <string name="shell_tab_tools">工具</string>
+    <string name="shell_tab_activity">活动</string>
+
+    <!-- Shared components -->
+    <string name="components_fingerprint_label">证书指纹 (SHA-256)</string>
+    <string name="components_copy_fingerprint">复制指纹</string>
+    <string name="components_applying">正在应用你的更改。服务器会重启，已连接的电脑可能需要重新连接。</string>
+
+    <!-- Approval dialog -->
+    <string name="main_requester_asking">%1$s 正在请求。</string>
+    <string name="main_show_less">收起</string>
+    <string name="main_show_all">显示全部</string>
+    <string name="main_allow_one_hour">允许 1 小时</string>
+    <string name="main_always_allow">始终允许</string>
+    <string name="main_declined_in">%1$d 秒后自动拒绝</string>
+    <plurals name="main_declined_in_more">
+        <item quantity="other">%1$d 秒后自动拒绝 · 还有 %2$d 个在等待</item>
+    </plurals>
+</resources>

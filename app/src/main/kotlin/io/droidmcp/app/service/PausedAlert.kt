@@ -1,6 +1,5 @@
 package io.droidmcp.app.service
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -8,6 +7,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import io.droidmcp.app.MainActivity
 import io.droidmcp.app.R
+import io.droidmcp.app.ui.text.Strings
 
 /**
  * "Tap to resume" after a pause that only opening the app can end: Android hid the Wi-Fi name
@@ -22,13 +22,12 @@ object PausedAlert {
 
     fun show(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Server paused", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "When the server pauses until you open the app"
-                },
-            )
-        }
+        context.nameNotificationChannel(
+            CHANNEL_ID,
+            R.string.service_channel_paused_name,
+            R.string.service_channel_paused_description,
+            NotificationManager.IMPORTANCE_DEFAULT,
+        )
         val open = PendingIntent.getActivity(
             context,
             NOTIFICATION_ID,
@@ -37,14 +36,9 @@ object PausedAlert {
         )
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_server)
-            .setContentTitle("droid-mcp paused")
-            .setContentText("Tap to check this Wi-Fi and resume.")
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    "Android hid the Wi-Fi name while droid-mcp was in the background, so it can't tell " +
-                        "whether this network is trusted. Tap to check it; the server resumes on a trusted Wi-Fi.",
-                ),
-            )
+            .setContentTitle(Strings.get(R.string.service_paused_alert_title))
+            .setContentText(Strings.get(R.string.service_paused_alert_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(Strings.get(R.string.service_paused_alert_details)))
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)

@@ -1,17 +1,20 @@
 package io.droidmcp.app.service
 
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import io.droidmcp.app.MainActivity
 import io.droidmcp.app.R
 import io.droidmcp.app.appGraph
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.ServerStatus
+import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.core.DroidMcp
 import io.droidmcp.server.DroidMcpServerService
 import kotlinx.coroutines.CoroutineScope
@@ -57,6 +60,13 @@ class McpServerService : DroidMcpServerService() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Before the SDK's own channel setup, which then finds the channel and keeps its text.
+        nameNotificationChannel(
+            CHANNEL_ID,
+            R.string.service_channel_server_name,
+            R.string.service_channel_server_description,
+            NotificationManager.IMPORTANCE_MIN,
+        )
         val result = super.onStartCommand(intent, flags, startId)
         // START_NOT_STICKY means it couldn't enter the foreground and is stopping itself.
         if (result != START_NOT_STICKY) controller.onServiceForeground(this)
@@ -104,25 +114,40 @@ class McpServerService : DroidMcpServerService() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(smallIconRes)
-            .setContentTitle(if (status is ServerStatus.Paused) "droid-mcp is paused" else "droid-mcp is on")
+            .setContentTitle(
+                Strings.get(
+                    if (status is ServerStatus.Paused) R.string.service_notification_title_paused else R.string.service_notification_title_on,
+                ),
+            )
             .setContentText(
                 when {
-                    status is ServerStatus.Paused -> status.reason.removePrefix("Paused: ").replaceFirstChar { it.uppercase() }
-                    running == null -> "Starting the server"
+                    status is ServerStatus.Paused -> status.detail
+                    running == null -> Strings.get(R.string.service_notification_starting)
                     // Loopback only: the Wi-Fi address would look reachable but isn't.
-                    running.usbOnly -> "Listening over USB only, on port ${running.port}"
-                    address != null -> "Listening on $address:${running.port}"
-                    else -> "Running, but the phone has no network"
+                    running.usbOnly -> Strings.get(R.string.service_notification_usb_only, running.port)
+                    address != null -> Strings.get(R.string.service_notification_listening, address, running.port)
+                    else -> Strings.get(R.string.service_notification_no_network)
                 },
             )
             .setContentIntent(open)
-            .addAction(0, "Stop", stop)
+            .addAction(0, Strings.get(R.string.service_notification_stop), stop)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .build()
     }
+}
+
+/**
+ * Creates the notification channel [id], or renames it, in the current language. Android keeps
+ * the importance of a channel that exists, so this only changes its name and description.
+ */
+internal fun Context.nameNotificationChannel(id: String, @StringRes name: Int, @StringRes description: Int, importance: Int) {
+    val manager = getSystemService(NotificationManager::class.java) ?: return
+    manager.createNotificationChannel(
+        NotificationChannel(id, Strings.get(name), importance).apply { this.description = Strings.get(description) },
+    )
 }
 
 /** "Stop" action on the server notification. */

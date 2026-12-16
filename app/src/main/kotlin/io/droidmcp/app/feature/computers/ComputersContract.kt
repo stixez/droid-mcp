@@ -1,9 +1,11 @@
 package io.droidmcp.app.feature.computers
 
+import io.droidmcp.app.R
 import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.PairedComputer
+import io.droidmcp.app.ui.text.Strings
 
 data class ComputerUi(
     val name: String,
@@ -108,18 +110,18 @@ sealed interface ComputersEffect {
 fun validateComputerName(name: String, existing: List<String>): String? {
     val trimmed = name.trim()
     return when {
-        trimmed.isEmpty() -> "Give it a name, like \"Work laptop\""
-        trimmed.length > 40 -> "Keep it under 40 characters"
-        trimmed.equals("primary", ignoreCase = true) || trimmed.equals("anonymous", ignoreCase = true) -> "That name is reserved"
-        trimmed.any { it.isISOControl() } -> "Use letters, numbers and spaces"
-        existing.any { it.equals(trimmed, ignoreCase = true) } -> "You already have a computer with that name"
+        trimmed.isEmpty() -> Strings.get(R.string.computers_name_error_empty)
+        trimmed.length > 40 -> Strings.get(R.string.computers_name_error_too_long, 40)
+        trimmed.equals("primary", ignoreCase = true) || trimmed.equals("anonymous", ignoreCase = true) ->
+            Strings.get(R.string.computers_name_error_reserved)
+        trimmed.any { it.isISOControl() } -> Strings.get(R.string.computers_name_error_characters)
+        existing.any { it.equals(trimmed, ignoreCase = true) } -> Strings.get(R.string.computers_name_error_taken)
         else -> null
     }
 }
 
 /** Pure: the confirmation after saving a computer's chosen tools. */
 fun chosenToolsMessage(computer: String, count: Int): String = when (count) {
-    0 -> "$computer can't use any tools now"
-    1 -> "$computer can use 1 tool"
-    else -> "$computer can use $count tools"
+    0 -> Strings.get(R.string.computers_chosen_tools_none, computer)
+    else -> Strings.plural(R.plurals.computers_chosen_tools, count, computer, count)
 }

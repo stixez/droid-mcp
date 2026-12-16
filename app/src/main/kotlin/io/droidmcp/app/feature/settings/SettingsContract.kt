@@ -156,11 +156,11 @@ sealed interface SettingsEffect {
 
 /** Pure: null when [text] is a usable port, else what's wrong with it. */
 fun validatePort(text: String): String? {
-    val port = text.toIntOrNull() ?: return "Enter a number"
+    val port = text.toIntOrNull() ?: return Strings.get(R.string.settings_port_enter_number)
     return when {
-        port < 1024 -> "Use 1024 or higher; lower ports need root"
-        port > 65535 -> "The highest port is 65535"
-        port == 8443 -> "8443 is used for HTTPS"
+        port < 1024 -> Strings.get(R.string.settings_port_too_low)
+        port > 65535 -> Strings.get(R.string.settings_port_too_high)
+        port == 8443 -> Strings.get(R.string.settings_port_https)
         else -> null
     }
 }
@@ -169,5 +169,5 @@ fun validatePort(text: String): String? {
 fun describeFingerprint(fingerprint: String): String {
     val parts = fingerprint.split(';').associate { it.substringBefore('=') to it.substringAfter('=', "") }
     val net = parts["net"] ?: return fingerprint
-    return listOfNotNull(net, parts["gw"]?.let { "via $it" }, parts["dns"]).joinToString(" ")
+    return listOfNotNull(net, parts["gw"]?.let { Strings.get(R.string.settings_network_via, it) }, parts["dns"]).joinToString(" ")
 }

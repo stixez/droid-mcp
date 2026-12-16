@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The approval request: title, who asks, details -->
+    <string name="approval_title">%1$s erlauben?</string>
+    <string name="approval_requester_any">Ein verbundener Client</string>
+    <string name="approval_no_details">Keine Details</string>
+    <plurals name="approval_more_characters">
+        <item quantity="one">… (+%1$d weiteres Zeichen)</item>
+        <item quantity="other">… (+%1$d weitere Zeichen)</item>
+    </plurals>
+    <string name="approval_screen_control_warning">Wenn du es für 1 Stunde erlaubst, kann es in der nächsten Stunde in jeder App tippen und Text eingeben, auch Nachrichten senden.</string>
+
+    <!-- Approval notification -->
+    <string name="approval_open_to_read_all">Öffne die Anfrage, um alles zu lesen, bevor du sie erlaubst.</string>
+    <string name="approval_public_title">Ein Client wartet auf deine Freigabe</string>
+    <string name="approval_public_text">Entsperre, um zu sehen, was er tun möchte</string>
+    <string name="approval_action_allow">Erlauben</string>
+    <string name="approval_action_review">Prüfen</string>
+    <string name="approval_action_allow_hour">1 Std. erlauben</string>
+    <string name="approval_action_deny">Ablehnen</string>
+    <string name="approval_channel_name">Freigaben</string>
+    <string name="approval_channel_description">Fragt dich, bevor ein verbundener Client etwas sendet, löscht oder ändert</string>
+</resources>
