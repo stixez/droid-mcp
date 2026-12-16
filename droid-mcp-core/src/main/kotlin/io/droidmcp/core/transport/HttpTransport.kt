@@ -231,6 +231,9 @@ class HttpTransport(
         server = embeddedServer(
             factory = Netty,
             configure = {
+                // HTTP/1.1 only. With HTTP/2 on, Netty negotiates ALPN over HTTPS and drops clients
+                // that offer none (Node's https module, openssl s_client) right after the handshake.
+                enableHttp2 = false
                 if (tlsConfig == null) {
                     connector {
                         host = this@HttpTransport.host
