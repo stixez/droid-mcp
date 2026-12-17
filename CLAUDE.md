@@ -5,7 +5,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 ## Quick reference
 
 - Kotlin 2.4, Gradle 9.8, AGP 9 with built-in Kotlin (modules don't apply `kotlin.android`). minSdk 28; libraries compile against 36, `app` and `sample-app` against 37
-- Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). On Windows the qr, mlkit and files tests that need POSIX paths or symlinks are skipped; CI (Linux) runs them
+- Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). CI also runs `scripts/e2e/run.sh` on an emulator; run it locally against one with `ADB=<path to adb> scripts/e2e/run.sh` after `:app:assembleDebug`. On Windows the qr, mlkit and files tests that need POSIX paths or symlinks are skipped; CI (Linux) runs them
 - Opt-in modules, kept out of `droid-mcp-all` for their dependencies: `shizuku`, `root`, `audit`, `tls`, `server-service`
 - Module list: `settings.gradle.kts`; tools per module: `docs/TOOLS.md`
 - `sample-app` is a minimal one-screen SDK example (core, device, calendar); `app` is the product and the reference for services and special access
@@ -48,6 +48,9 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - **`.local` name:** `LocalNameResponder` answers mDNS for `<name>.local` while serving HTTPS on Wi-Fi, Android 14+ only (`localNameTarget` says why); the certificate names it, so renaming regenerates the certificate and Home flags the change
 - **Trusted Wi-Fi:** off a trusted network the listener pauses but the service stays up, because Android won't start a foreground service from the background. The network flow (`AppGraph.networkUpdates`) also re-reads on Wi-Fi permission and Location changes and when the app comes to the front. `NetworkAddress` keeps a network's name once read, since Android hides it from background apps and callbacks fire often. After a reconnect in the background the name stays hidden, so the server pauses until the app opens, unless the user granted "All the time" location (offered only by a Home banner after such a pause, never in Setup)
 - **Permissions:** `Capabilities.kt` maps plain names ("Calendar", "Screen control") to permissions or Settings pages; `ToolCatalog` gates tool groups on them
+- **Pauses and stops:** a paused server keeps its service up (trusted Wi-Fi, active hours: `TrustVerdict`). Active hours wake the phone at each boundary with an inexact allow-while-idle alarm (`ActiveHoursAlarm`). "Stop when unused" really stops the server and Home says so
+- **VPNs:** `acceptConnectionsOn` refuses requests that arrive on a VPN or Tailscale address unless Settings > Tailscale and VPNs is on. The Tailscale address (stable) goes in the certificate; other VPN addresses don't
+- **Live resources:** `ServerController` sends `notifyResourceUpdated` for the notifications and SMS resources from `NotificationListenerBus.changes` and `SmsTools.observeInbox`
 - **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`)
 - **Per-computer tokens:** saved as `PairedComputer`s and restored on every build with `DroidMcp.restoreClient`
 - **Design:** Material 3, fixed palette (no dynamic color), JetBrains Mono for technical text (`AppTheme.code`), shared pieces in `ui/components`
@@ -55,7 +58,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 
 ## Testing on a device
 
-- Use a dedicated emulator. `adb install -g` grants runtime permissions; special access: `settings put secure enabled_accessibility_services …`, `cmd notification allow_listener …`, `ime enable/set …`, `appops set … SYSTEM_ALERT_WINDOW allow`
+- Use a dedicated emulator. Debug builds have `E2eReceiver` (shell-only, via `DUMP`) to set a token and start the server from adb; see `scripts/e2e/run.sh`. `adb install -g` grants runtime permissions; special access: `settings put secure enabled_accessibility_services …`, `cmd notification allow_listener …`, `ime enable/set …`, `appops set … SYSTEM_ALERT_WINDOW allow`
 - `uiautomator dump` (and any UiAutomation client) unbinds accessibility services while it runs, so the app briefly sees Screen control as off. It also fails silently during animations and leaves the old dump file behind. Prefer screenshots and coordinates
 - Android hides app overlays over system Settings and permission dialogs; test `guide_user` over a normal app
 - The SSID (trusted Wi-Fi) needs precise location, and Android hides it from a background app (after boot or a network change) unless something keeps the process in use, such as the bound accessibility service, or the app has "All the time" location. Opening the app reads it again. `pm revoke ... ACCESS_BACKGROUND_LOCATION` resets the Home banner test

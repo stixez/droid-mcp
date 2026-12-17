@@ -2,3 +2,6 @@
 # ToolContractTest, so keep them LF on every platform (a CRLF checkout fails both).
 *.api text eol=lf
 droid-mcp-all/api/tool-contract.txt text eol=lf
+
+# Shell scripts run on Linux CI; a CRLF checkout breaks them.
+*.sh text eol=lf
