@@ -214,6 +214,86 @@ class HttpTransportStreamingTest {
         assertThat(events.next()).contains("notifications/resources/list_changed")
     }
 
+    /** A provider for `phone://inbox`, readable while the `ask` tool is visible. */
+    private val inbox = object : ResourceProvider {
+        override val requiredTools = setOf("ask")
+        override fun handles(uri: String) = uri == "phone://inbox"
+        override suspend fun read(uri: String): List<ResourceContents> = listOf(ResourceContents.Text(uri, "hi"))
+    }
+
+    private fun rpc(body: String, session: String): String =
+        http.send(post(body, session), HttpResponse.BodyHandlers.ofString()).body()
+
+    private fun registerLateTool(name: String) = registry.register(object : McpTool {
+        override val name = name
+        override val description = "registered after start"
+        override val parameters = emptyList<ToolParameter>()
+        override suspend fun execute(params: Map<String, Any>) = ToolResult.success(emptyMap())
+    })
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `initialize offers resource subscriptions`() {
+        val init = http.send(
+            post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"""),
+            HttpResponse.BodyHandlers.ofString(),
+        ).body()
+        assertThat(init).contains("\"subscribe\":true")
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `a subscribed session hears resources updated, others and other URIs don't`() {
+        resources.register(inbox)
+        val subscribed = initSession()
+        val bystander = initSession()
+        val events = openServerStream(subscribed)
+        val otherEvents = openServerStream(bystander)
+
+        assertThat(rpc("""{"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"phone://inbox"}}""", subscribed))
+            .contains("\"result\":{}")
+        resources.notifyUpdated("phone://elsewhere")
+        resources.notifyUpdated("phone://inbox")
+        val update = Json.parseToJsonElement(events.next()).jsonObject
+        assertThat(update["method"]!!.jsonPrimitive.content).isEqualTo("notifications/resources/updated")
+        assertThat(update["params"]!!.jsonObject["uri"]!!.jsonPrimitive.content).isEqualTo("phone://inbox")
+
+        // The bystander's next event is the tool change: no update reached it.
+        registerLateTool("late")
+        assertThat(otherEvents.next()).contains("notifications/tools/list_changed")
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `unsubscribing or gating the tool off stops the updates`() {
+        resources.register(inbox)
+        val session = initSession()
+        val events = openServerStream(session)
+        rpc("""{"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"phone://inbox"}}""", session)
+
+        rpc("""{"jsonrpc":"2.0","id":3,"method":"resources/unsubscribe","params":{"uri":"phone://inbox"}}""", session)
+        resources.notifyUpdated("phone://inbox")
+        registerLateTool("late")
+        assertThat(events.next()).contains("notifications/tools/list_changed")
+        events.next() // resources/list_changed that follows a tool change
+
+        rpc("""{"jsonrpc":"2.0","id":4,"method":"resources/subscribe","params":{"uri":"phone://inbox"}}""", session)
+        registry.setToolEnabled("ask", false)
+        events.next()
+        events.next()
+        resources.notifyUpdated("phone://inbox")
+        registerLateTool("later")
+        assertThat(events.next()).contains("notifications/tools/list_changed")
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `subscribing to a resource nobody serves is resource not found`() {
+        val session = initSession()
+        val reply = rpc("""{"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"phone://nothing"}}""", session)
+        assertThat(reply).contains("-32002")
+    }
+
     @Test
     @Timeout(20, unit = TimeUnit.SECONDS)
     fun `deleting the session ends its server stream`() {

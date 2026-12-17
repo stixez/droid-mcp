@@ -124,6 +124,12 @@ class McpProtocolImpl(
      */
     private val elicitationSessions: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /**
+     * Resource URIs each session subscribed to (`resources/subscribe`). Like [elicitationSessions],
+     * entries live as long as the transport's session.
+     */
+    private val subscriptions = ConcurrentHashMap<String, MutableSet<String>>()
+
     /** A server-to-client request awaiting the client's response, which must come from [owner]'s scope. */
     private class PendingRequest(val owner: String?, val response: CompletableDeferred<JsonObject>)
 
@@ -215,6 +221,8 @@ class McpProtocolImpl(
                 "resources/list" -> handleResourcesList(id, params, clientLabel, sessionId ?: clientLabel)
                 "resources/templates/list" -> handleResourceTemplatesList(id, clientLabel)
                 "resources/read" -> handleResourcesRead(id, params, clientLabel)
+                "resources/subscribe" -> handleSubscribe(id, params, clientLabel, sessionId, subscribe = true)
+                "resources/unsubscribe" -> handleSubscribe(id, params, clientLabel, sessionId, subscribe = false)
                 "prompts/list" -> handlePromptsList(id, clientLabel)
                 "prompts/get" -> handlePromptsGet(id, params, clientLabel)
                 "completion/complete" -> handleComplete(id, params, clientLabel, sessionId)
@@ -235,6 +243,7 @@ class McpProtocolImpl(
     /** Forget per-session state (the HTTP transport calls this when a session ends). */
     internal fun endSession(sessionId: String) {
         elicitationSessions.remove(sessionId)
+        subscriptions.remove(sessionId)
         // Unblock elicitations still waiting on this session; the tool sees a cancel.
         pending.values.filter { it.owner == sessionId }.forEach { it.response.complete(JsonObject(emptyMap())) }
     }
@@ -251,7 +260,7 @@ class McpProtocolImpl(
             putJsonObject("capabilities") {
                 putJsonObject("tools") { put("listChanged", notifiesListChanged) }
                 putJsonObject("resources") {
-                    put("subscribe", false)
+                    put("subscribe", notifiesListChanged)
                     put("listChanged", notifiesListChanged)
                 }
                 putJsonObject("prompts") { put("listChanged", notifiesListChanged) }
@@ -328,6 +337,50 @@ class McpProtocolImpl(
                 }
             }
             if (nextId != null) put("nextCursor", "$nextId:${offset + PAGE_SIZE}")
+        })
+    }
+
+    /**
+     * `resources/subscribe` and `resources/unsubscribe`. Needs a session (the updates go out on its
+     * server stream), so only over HTTP. Subscribing needs a provider this client can read [uri]
+     * from; unsubscribing never fails.
+     */
+    private fun handleSubscribe(
+        id: JsonElement?,
+        params: JsonObject,
+        clientLabel: String?,
+        sessionId: String?,
+        subscribe: Boolean,
+    ): String {
+        if (!notifiesListChanged || sessionId == null) {
+            return jsonRpcError(id, -32601, "Method not found: resources/${if (subscribe) "subscribe" else "unsubscribe"}")
+        }
+        val uri = (params["uri"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?: throw InvalidParamsException("missing or non-string uri")
+        if (!subscribe) {
+            subscriptions[sessionId]?.remove(uri)
+            return jsonRpcResponse(id, JsonObject(emptyMap()))
+        }
+        resources.providerFor(uri, visibleToolNames(clientLabel)) ?: throw ResourceNotFoundException(uri)
+        val uris = subscriptions.computeIfAbsent(sessionId) { ConcurrentHashMap.newKeySet() }
+        if (uri !in uris && uris.size >= MAX_SUBSCRIPTIONS) {
+            throw InvalidParamsException("at most $MAX_SUBSCRIPTIONS subscriptions per session")
+        }
+        uris += uri
+        return jsonRpcResponse(id, JsonObject(emptyMap()))
+    }
+
+    /**
+     * The `notifications/resources/updated` message for [sessionId], or null when it didn't
+     * subscribe to [uri] or [clientLabel] can't read it any more (the tool behind it was gated off).
+     */
+    internal fun resourceUpdatedNotification(sessionId: String, clientLabel: String?, uri: String): String? {
+        if (subscriptions[sessionId]?.contains(uri) != true) return null
+        resources.providerFor(uri, visibleToolNames(clientLabel)) ?: return null
+        return Json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("method", "notifications/resources/updated")
+            putJsonObject("params") { put("uri", uri) }
         })
     }
 
@@ -516,7 +569,7 @@ class McpProtocolImpl(
     /** [CompletionContext.callTool]: only visible, read-only tools that need no confirmation. */
     private suspend fun completionToolCall(name: String, params: Map<String, Any>, clientLabel: String?): ToolResult? {
         val tool = visibleTools(clientLabel).firstOrNull { it.name == name } ?: return null
-        if (!tool.annotations.readOnlyHint || registry.needsConfirmation(tool)) return null
+        if (!tool.annotations.readOnlyHint || registry.needsConfirmation(tool, clientLabel)) return null
         val startedAt = System.nanoTime()
         val argumentsJson = buildJsonObject {
             put("tool", name)
@@ -833,5 +886,8 @@ class McpProtocolImpl(
 
         /** Items per `resources/list` page. */
         private const val PAGE_SIZE = 100
+
+        /** Most resources one session may subscribe to. */
+        private const val MAX_SUBSCRIPTIONS = 100
     }
 }

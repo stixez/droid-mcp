@@ -62,7 +62,8 @@ import java.util.concurrent.ConcurrentHashMap
  * client accepts `text/event-stream`); every other reply is plain JSON. `GET /mcp` opens the
  * session's standalone SSE stream (one per session; a new one replaces the old), which carries
  * `notifications/{tools,resources,prompts}/list_changed` whenever [registry], [resources] or
- * [prompts] change, plus a keep-alive comment every [KEEPALIVE_MS] ms.
+ * [prompts] change, `notifications/resources/updated` for resources the session subscribed to
+ * ([ResourceRegistry.notifyUpdated]), plus a keep-alive comment every [KEEPALIVE_MS] ms.
  *
  * @param registry Tools to serve.
  * @param port Plaintext port; overridden by [TlsConfig.httpsPort] when [tls] is set.
@@ -82,6 +83,9 @@ import java.util.concurrent.ConcurrentHashMap
  *   accepts only connections from the phone itself, such as `adb forward` over USB, and skips mDNS.
  * @param clientPolicy Which tools each client (by its token's label) may see and call; null
  *   allows every client every tool.
+ * @param acceptLocalAddress Which of the phone's own addresses may take requests, checked on every
+ *   request with the address it arrived on (e.g. `"100.101.102.103"`). Others get 403. Use it to
+ *   serve a VPN such as Tailscale only when the user wants that. Null accepts every address.
  */
 class HttpTransport(
     private val registry: ToolRegistry,
@@ -98,12 +102,35 @@ class HttpTransport(
     private val prompts: PromptRegistry = PromptRegistry(),
     private val host: String = ALL_INTERFACES,
     clientPolicy: ClientToolPolicy? = null,
+    private val acceptLocalAddress: ((String) -> Boolean)? = null,
 ) {
     init {
         require(bearerToken == null || bearerToken.length >= MIN_TOKEN_LENGTH) {
             "bearerToken must be at least $MIN_TOKEN_LENGTH characters"
         }
     }
+
+    /** The constructor before [acceptLocalAddress] was added, kept for binary compatibility. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        registry: ToolRegistry,
+        port: Int = 8080,
+        bearerToken: String? = null,
+        requireAuth: Boolean = true,
+        readOnly: Boolean = false,
+        context: Context? = null,
+        serverVersion: String = DROID_MCP_VERSION,
+        auditSink: AuditSink? = null,
+        tls: TlsConfig? = null,
+        allowedOrigins: Set<String> = emptySet(),
+        resources: ResourceRegistry = ResourceRegistry(),
+        prompts: PromptRegistry = PromptRegistry(),
+        host: String = ALL_INTERFACES,
+        clientPolicy: ClientToolPolicy? = null,
+    ) : this(
+        registry, port, bearerToken, requireAuth, readOnly, context, serverVersion, auditSink, tls,
+        allowedOrigins, resources, prompts, host, clientPolicy, null,
+    )
 
     /** The constructor before `clientPolicy` was added, kept for binary compatibility. */
     @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
@@ -123,7 +150,7 @@ class HttpTransport(
         host: String = ALL_INTERFACES,
     ) : this(
         registry, port, bearerToken, requireAuth, readOnly, context, serverVersion, auditSink, tls,
-        allowedOrigins, resources, prompts, host, null,
+        allowedOrigins, resources, prompts, host, null, null,
     )
 
     /** The constructor before [host] was added, kept for binary compatibility. */
@@ -143,7 +170,7 @@ class HttpTransport(
         prompts: PromptRegistry = PromptRegistry(),
     ) : this(
         registry, port, bearerToken, requireAuth, readOnly, context, serverVersion, auditSink, tls,
-        allowedOrigins, resources, prompts, ALL_INTERFACES, null,
+        allowedOrigins, resources, prompts, ALL_INTERFACES, null, null,
     )
 
     /**
@@ -199,10 +226,19 @@ class HttpTransport(
     private val resourcesChanged = { broadcast(protocol.listChangedNotification(McpProtocolImpl.ListKind.RESOURCES)) }
     private val promptsChanged = { broadcast(protocol.listChangedNotification(McpProtocolImpl.ListKind.PROMPTS)) }
 
+    /** Sent only to sessions that subscribed to the URI and can still read it. */
+    private val resourceUpdated: (String) -> Unit = { uri ->
+        streams.forEach { (sessionId, stream) ->
+            val label = sessions[sessionId] ?: return@forEach
+            protocol.resourceUpdatedNotification(sessionId, label, uri)?.let { stream.trySend(it) }
+        }
+    }
+
     init {
         // For the transport's lifetime; with no open stream a change is simply not sent.
         registry.addChangeListener(toolsChanged)
         resources.addChangeListener(resourcesChanged)
+        resources.addUpdateListener(resourceUpdated)
         prompts.addChangeListener(promptsChanged)
     }
 
@@ -397,8 +433,16 @@ class HttpTransport(
         }
     }
 
-    /** 403 unless the request has no `Origin` or one listed in [allowedOrigins]. */
+    /**
+     * 403 unless the request arrived on an address [acceptLocalAddress] accepts and has no `Origin`
+     * or one listed in [allowedOrigins].
+     */
     private suspend fun checkOrigin(call: ApplicationCall): Boolean {
+        val accepts = acceptLocalAddress
+        if (accepts != null && !runCatching { accepts(call.request.local.localAddress) }.getOrDefault(false)) {
+            call.respond(HttpStatusCode.Forbidden, """{"error":"Not served on this network"}""")
+            return false
+        }
         val origin = call.request.header(HttpHeaders.Origin) ?: return true
         if (origin in allowedOrigins) return true
         call.respond(HttpStatusCode.Forbidden, """{"error":"Origin not allowed"}""")

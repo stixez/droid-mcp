@@ -124,6 +124,7 @@ internal suspend fun <T> runProvider(timeoutMs: Long, block: suspend () -> T): R
 class ResourceRegistry {
     private val providers = CopyOnWriteArrayList<ResourceProvider>()
     private val listeners = ChangeListeners()
+    private val updateListeners = CopyOnWriteArrayList<(String) -> Unit>()
 
     fun register(provider: ResourceProvider) {
         providers += provider
@@ -164,4 +165,22 @@ class ResourceRegistry {
 
     /** Tell subscribers the advertised resources changed. A failing listener can't affect the others. */
     fun notifyChanged() = listeners.notifyChanged()
+
+    /** Called with a URI whenever [notifyUpdated] reports that its contents changed. */
+    fun addUpdateListener(listener: (uri: String) -> Unit) {
+        updateListeners += listener
+    }
+
+    fun removeUpdateListener(listener: (uri: String) -> Unit) {
+        updateListeners -= listener
+    }
+
+    /**
+     * Tell subscribers the contents at [uri] changed (e.g. a new message arrived). The HTTP
+     * transport sends `notifications/resources/updated` to every session that subscribed to it
+     * and can still read it. A failing listener can't affect the others.
+     */
+    fun notifyUpdated(uri: String) {
+        updateListeners.forEach { runCatching { it(uri) } }
+    }
 }

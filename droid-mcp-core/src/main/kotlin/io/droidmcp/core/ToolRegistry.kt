@@ -40,6 +40,15 @@ class ToolRegistry(
     private val tools = ConcurrentHashMap<String, McpTool>()
 
     /**
+     * Set by [DroidMcp.Builder.confirmClientToolCalls]: decides per client instead of
+     * [requiresConfirmation]. Set once, before the registry serves anything.
+     */
+    internal var clientRule: ((McpTool, String?) -> Boolean)? = null
+
+    private fun asks(tool: McpTool, clientLabel: String?): Boolean =
+        clientRule?.invoke(tool, clientLabel) ?: requiresConfirmation(tool)
+
+    /**
      * Names the host has gated off at runtime. A disabled tool is hidden from
      * [listEnabledTools] (and therefore `tools/list`) and rejected by
      * [executeTool] (and therefore `tools/call`) without being unregistered, so
@@ -152,7 +161,7 @@ class ToolRegistry(
         }
         val tool = tools[name]
             ?: return ToolResult.error("Unknown tool: $name")
-        if (confirmer != null && requiresConfirmation(tool)) {
+        if (confirmer != null && asks(tool, clientLabel)) {
             confirm(confirmer, ToolCallRequest(name, params, tool.annotations, clientLabel))?.let { return it }
         }
         return try {
@@ -171,8 +180,8 @@ class ToolRegistry(
         }
     }
 
-    /** True when calling [tool] would ask the host's confirmer first. */
-    internal fun needsConfirmation(tool: McpTool): Boolean = confirmer != null && requiresConfirmation(tool)
+    /** True when [clientLabel] calling [tool] would ask the host's confirmer first. */
+    internal fun needsConfirmation(tool: McpTool, clientLabel: String?): Boolean = confirmer != null && asks(tool, clientLabel)
 
     /**
      * Ask the [confirmer] before serving data that [toolNames] also expose — e.g. a resource read
@@ -183,7 +192,7 @@ class ToolRegistry(
         val confirmer = confirmer ?: return null
         for (name in toolNames) {
             val tool = tools[name] ?: continue
-            if (!requiresConfirmation(tool)) continue
+            if (!asks(tool, clientLabel)) continue
             confirm(confirmer, ToolCallRequest(name, arguments, tool.annotations, clientLabel))?.let { return it }
         }
         return null
