@@ -9,6 +9,8 @@ import io.mockk.unmockkAll
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.io.File
 import java.nio.file.Files
 
@@ -81,6 +83,7 @@ class PathValidatorTest {
         assertDenied("Download/a.txt", "../sdcard/Download")
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Creating symlinks needs Developer Mode on Windows")
     fun `symlink inside the root pointing outside is denied`() {
         val link = File(root, "escape")
         Files.deleteIfExists(link.toPath())
@@ -93,6 +96,7 @@ class PathValidatorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Creating symlinks needs Developer Mode on Windows")
     fun `symlink outside pointing into the root is allowed`() {
         val link = File(base, "into-root")
         Files.deleteIfExists(link.toPath())

@@ -15,6 +15,8 @@ import io.mockk.unmockkAll
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.io.File
 import java.net.URLDecoder
 import java.nio.file.Files
@@ -112,6 +114,7 @@ class ImageUriValidatorTest {
     // ---- file:// and bare paths ---------------------------------------------------------------
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `file uri inside the external root is accepted and canonicalized`() {
         val result = validate("file://${root.path}/DCIM/qr.png")
         assertThat(result.isSuccess).isTrue()
@@ -119,18 +122,21 @@ class ImageUriValidatorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `bare absolute path inside the external root is accepted`() {
         assertThat(validate("${root.path}/DCIM/qr.png").isSuccess).isTrue()
         assertThat(validate("${root.path}/DCIM/qr.png  ").isSuccess).isTrue()
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `uppercase FILE scheme is treated like file`() {
         assertThat(validate("FILE://${root.path}/DCIM/qr.png").isSuccess).isTrue()
         assertDenied("FILE://${outside.path}/secret.png", "outside allowed storage")
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `paths outside the root are denied for both forms`() {
         assertDenied("file://${outside.path}/secret.png", "outside allowed storage")
         assertDenied("${outside.path}/secret.png", "outside allowed storage")
@@ -138,6 +144,7 @@ class ImageUriValidatorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `dot-dot traversal out of the root is denied`() {
         assertDenied("file://${root.path}/../private/secret.png", "outside allowed storage")
         assertDenied("${root.path}/DCIM/../../private/secret.png", "outside allowed storage")
@@ -146,11 +153,13 @@ class ImageUriValidatorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `dot-dot that stays inside the root is fine`() {
         assertThat(validate("file://${root.path}/DCIM/../DCIM/qr.png").isSuccess).isTrue()
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `sibling directory sharing the root prefix is denied`() {
         // /tmp/x/sdcard2/qr.png starts with "/tmp/x/sdcard" as a string but is not inside it.
         assertDenied("file://${sibling.path}/qr.png", "outside allowed storage")
@@ -158,6 +167,7 @@ class ImageUriValidatorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Creating symlinks needs Developer Mode on Windows")
     fun `symlink inside the root pointing outside is denied`() {
         val link = File(root, "escape.png")
         Files.deleteIfExists(link.toPath())
@@ -170,6 +180,7 @@ class ImageUriValidatorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `missing file and directories inside the root are reported as not found`() {
         assertDenied("file://${root.path}/DCIM/missing.png", "Image file not found")
         assertDenied("file://${root.path}/DCIM", "Image file not found")
@@ -188,6 +199,7 @@ class ImageUriValidatorTest {
     }
 
     @Test
+    @DisabledOnOs(OS.WINDOWS, disabledReason = "Android paths have no drive letter; a Windows temp path reads as a URI scheme")
     fun `bare path with leading whitespace is handled like the trimmed path`() {
         assertThat(validate("  ${root.path}/DCIM/qr.png").isSuccess).isTrue()
     }

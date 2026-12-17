@@ -5,7 +5,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 ## Quick reference
 
 - Kotlin 2.4, Gradle 9.8, AGP 9 with built-in Kotlin (modules don't apply `kotlin.android`). minSdk 28; libraries compile against 36, `app` and `sample-app` against 37
-- Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). On Windows the qr, mlkit and files path tests fail (drive letters, symlinks); CI is Linux
+- Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). On Windows the qr, mlkit and files tests that need POSIX paths or symlinks are skipped; CI (Linux) runs them
 - Opt-in modules, kept out of `droid-mcp-all` for their dependencies: `shizuku`, `root`, `audit`, `tls`, `server-service`
 - Module list: `settings.gradle.kts`; tools per module: `docs/TOOLS.md`
 - `sample-app` is a minimal one-screen SDK example (core, device, calendar); `app` is the product and the reference for services and special access
