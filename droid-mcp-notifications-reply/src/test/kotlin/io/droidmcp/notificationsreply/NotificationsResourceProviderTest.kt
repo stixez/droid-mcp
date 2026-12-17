@@ -16,17 +16,15 @@ class NotificationsResourceProviderTest {
     fun reset() = NotificationListenerHolder.clear()
 
     @Test
-    fun `one subscribable resource, gated on list_notifications`() = runTest {
+    fun `one resource, gated on list_notifications`() = runTest {
         assertThat(provider.requiredTools).containsExactly("list_notifications")
-        val resource = provider.list().single()
-        assertThat(resource.uri).isEqualTo(NotificationsResourceProvider.URI)
-        assertThat(resource.mimeType).isEqualTo("application/json")
         assertThat(provider.handles(NotificationsResourceProvider.URI)).isTrue()
         assertThat(provider.handles("droidmcp://notifications/other")).isFalse()
     }
 
     @Test
-    fun `unreadable without the listener, instead of throwing`() = runTest {
+    fun `neither listed nor readable without the listener, instead of throwing`() = runTest {
+        assertThat(provider.list()).isEmpty()
         assertThat(provider.read(NotificationsResourceProvider.URI)).isNull()
         assertThat(provider.read("droidmcp://elsewhere")).isNull()
     }

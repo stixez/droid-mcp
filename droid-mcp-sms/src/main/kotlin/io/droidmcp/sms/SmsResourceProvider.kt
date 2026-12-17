@@ -13,13 +13,13 @@ import io.droidmcp.core.ResourceProvider
  * The newest inbox messages as one JSON resource, [URI]: what `read_messages` returns for the
  * inbox (up to 20). Clients can subscribe to it; pair it with [SmsTools.observeInbox] to call
  * `DroidMcp.notifyResourceUpdated(URI)` when a message arrives. Hidden unless `read_messages` is
- * visible to the client; unreadable without `READ_SMS`.
+ * visible to the client; neither listed nor readable without `READ_SMS`.
  */
 class SmsResourceProvider(private val context: Context) : ResourceProvider {
 
     override val requiredTools = setOf("read_messages")
 
-    override suspend fun list(): List<McpResource> = listOf(
+    override suspend fun list(): List<McpResource> = if (!SmsTools.hasReadPermission(context)) emptyList() else listOf(
         McpResource(
             uri = URI,
             name = "sms-inbox",

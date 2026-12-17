@@ -10,13 +10,15 @@ import io.droidmcp.core.ResourceProvider
  * returns (up to 50, ongoing ones left out). Clients can subscribe to it; the host calls
  * `DroidMcp.notifyResourceUpdated(URI)` when
  * [NotificationListenerBus.changes][io.droidmcp.notification.NotificationListenerBus.changes]
- * emits. Hidden unless `list_notifications` is visible to the client; empty without access.
+ * emits. Hidden unless `list_notifications` is visible to the client; neither listed nor readable
+ * without notification access.
  */
 class NotificationsResourceProvider(private val context: Context) : ResourceProvider {
 
     override val requiredTools = setOf("list_notifications")
 
-    override suspend fun list(): List<McpResource> = listOf(
+    // Nothing without notification access, like the other providers without their permissions.
+    override suspend fun list(): List<McpResource> = if (listenerUnavailable(context) != null) emptyList() else listOf(
         McpResource(
             uri = URI,
             name = "notifications",

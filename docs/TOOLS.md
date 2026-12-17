@@ -618,6 +618,10 @@ Both are opt-in on the builder.
 | `FilesTools.resources()` | `file://<storage root>/{+path}` | Nothing | UTF-8 text files up to 1 MB as exact text; anything else, including larger text, as a blob up to 10 MB. Same sandbox as the file tools. The path may be raw (`#`, `?` and spaces are part of the name) or percent-encoded. |
 | `ContactsTools.resources(context)` | `droidmcp://contacts/{id}` | Nothing | JSON, the shape `read_contact` returns |
 | `CalendarTools.resources(context)` | `droidmcp://calendar/{date}` (`yyyy-MM-dd` or `today`) | `droidmcp://calendar/today` | JSON, the shape `read_calendar` returns, up to 100 events |
+| `NotificationsReplyTools.resources(context)` | `droidmcp://notifications/active` | That URI, while notification access is on | JSON, the shape `list_notifications` returns, up to 50 |
+| `SmsTools.resources(context)` | `droidmcp://sms/inbox` | That URI, with `READ_SMS` | JSON, the shape `read_messages` returns for the inbox, up to 20 |
+
+Clients can subscribe to the last two and hear when they change; the host sends the updates ([Live resources](PAIRING.md#live-resources)).
 
 **Prompts.** `addBuiltInPrompts()` adds the prompts below. Each is listed only while every tool it needs is registered and enabled, so read-only mode hides `message_contact`.
 

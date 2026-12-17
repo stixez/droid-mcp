@@ -23,7 +23,7 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import android.text.format.DateFormat
 import java.time.format.TextStyle
-import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 import io.droidmcp.app.data.server.localNameSupported
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.LocalNameState
@@ -185,7 +185,7 @@ internal fun idleStopLabel(minutes: Int): String = when {
 
 @Composable
 private fun ActiveHoursEditor(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { onIntent(SettingsIntent.EditTime(HoursEnd.From)) }) {

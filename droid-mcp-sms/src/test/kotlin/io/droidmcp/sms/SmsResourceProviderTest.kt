@@ -17,16 +17,15 @@ class SmsResourceProviderTest {
     private val provider = SmsResourceProvider(context)
 
     @Test
-    fun `one subscribable resource, gated on read_messages`() = runBlocking {
+    fun `one resource, gated on read_messages`() = runBlocking {
         assertThat(provider.requiredTools).containsExactly("read_messages")
-        val resource = provider.list().single()
-        assertThat(resource.uri).isEqualTo(SmsResourceProvider.URI)
         assertThat(provider.handles(SmsResourceProvider.URI)).isTrue()
         assertThat(provider.handles("droidmcp://sms/sent")).isFalse()
     }
 
     @Test
-    fun `unreadable without READ_SMS, instead of throwing`() = runBlocking {
+    fun `neither listed nor readable without READ_SMS, instead of throwing`() = runBlocking {
+        assertThat(provider.list()).isEmpty()
         assertThat(provider.read(SmsResourceProvider.URI)).isNull()
     }
 }
