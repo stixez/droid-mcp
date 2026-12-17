@@ -644,4 +644,4 @@ Add your own by implementing `McpPrompt` and calling `addPrompt(...)`.
 
 Add your own by overriding `McpPrompt.complete(...)` or `ResourceProvider.complete(...)`. `CompletionContext.callTool` may only use visible, read-only tools that need no confirmation, so a suggestion never changes anything. A completion that takes over 5 s answers empty.
 
-**Change notifications.** Registering or removing tools or providers, or changing gating, sends `list_changed` to clients listening on `GET /mcp`. See [PAIRING.md](PAIRING.md#endpoint).
+**Change notifications.** Registering or removing tools or providers, or changing gating, sends `list_changed` to clients that asked for it on a `subscriptions/listen` stream. See [PAIRING.md](PAIRING.md#endpoint).

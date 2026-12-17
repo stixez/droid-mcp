@@ -51,20 +51,21 @@ class McpProtocolTest {
     }
 
     @Test
-    fun `handleInitialize returns server info`() = runTest {
-        val request = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}"""
-        val response = protocol.handleMessage(request)
+    fun `server-discover returns server info`() = runTest {
+        val request = """{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{}}"""
+        val response = protocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         assertThat(json["id"]?.jsonPrimitive?.content).isEqualTo("1")
         val result = json["result"]?.jsonObject
         assertThat(result).isNotNull()
-        assertThat(result!!["serverInfo"]?.jsonObject?.get("name")?.jsonPrimitive?.content).isEqualTo("droid-mcp")
+        val serverInfo = result!!["_meta"]?.jsonObject?.get("io.modelcontextprotocol/serverInfo")?.jsonObject
+        assertThat(serverInfo?.get("name")?.jsonPrimitive?.content).isEqualTo("droid-mcp")
     }
 
     @Test
     fun `handleToolsList returns registered tools`() = runTest {
         val request = """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"""
-        val response = protocol.handleMessage(request)
+        val response = protocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         val result = json["result"]?.jsonObject
         assertThat(result).isNotNull()
@@ -74,7 +75,7 @@ class McpProtocolTest {
     @Test
     fun `handleToolsCall executes tool and returns result`() = runTest {
         val request = """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hello"}}}"""
-        val response = protocol.handleMessage(request)
+        val response = protocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         val result = json["result"]?.jsonObject
         assertThat(result).isNotNull()
@@ -92,7 +93,7 @@ class McpProtocolTest {
             "int_arg":5,"double_arg":2.5,"true_arg":true,"false_arg":false,
             "string_arg":"hello","array_arg":[1,2,3],"object_arg":{"nested":1},"null_arg":null
         }}}"""
-        val response = protocol.handleMessage(request)
+        val response = protocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         val text = json["result"]?.jsonObject
             ?.get("content")?.jsonArray?.get(0)?.jsonObject
@@ -114,7 +115,7 @@ class McpProtocolTest {
     @Test
     fun `handleToolsCall returns error for unknown tool`() = runTest {
         val request = """{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"nonexistent","arguments":{}}}"""
-        val response = protocol.handleMessage(request)
+        val response = protocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         // Unknown tool errors flow as MCP content errors (isError: true), not JSON-RPC level errors
         val result = json["result"]?.jsonObject
@@ -126,7 +127,7 @@ class McpProtocolTest {
     @Test
     fun `handleToolsList omits annotations when tool uses defaults`() = runTest {
         val request = """{"jsonrpc":"2.0","id":10,"method":"tools/list","params":{}}"""
-        val response = protocol.handleMessage(request)
+        val response = protocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         val toolEntry = json["result"]?.jsonObject?.get("tools")?.jsonArray?.first()?.jsonObject
         assertThat(toolEntry).isNotNull()
@@ -151,7 +152,7 @@ class McpProtocolTest {
         val annotatedProtocol = McpProtocolImpl(annotatedRegistry)
 
         val request = """{"jsonrpc":"2.0","id":11,"method":"tools/list","params":{}}"""
-        val response = annotatedProtocol.handleMessage(request)
+        val response = annotatedProtocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         val toolEntry = json["result"]?.jsonObject?.get("tools")?.jsonArray?.first()?.jsonObject
         val annotations = toolEntry?.get("annotations")?.jsonObject
@@ -171,7 +172,7 @@ class McpProtocolTest {
         val readOnlyProtocol = McpProtocolImpl(mixedRegistry, readOnly = true)
 
         val request = """{"jsonrpc":"2.0","id":20,"method":"tools/list","params":{}}"""
-        val response = readOnlyProtocol.handleMessage(request)
+        val response = readOnlyProtocol.send(request)
         val tools = Json.parseToJsonElement(response).jsonObject["result"]?.jsonObject
             ?.get("tools")?.jsonArray ?: error("missing tools array")
         val names = tools.map { it.jsonObject["name"]?.jsonPrimitive?.content }
@@ -187,7 +188,7 @@ class McpProtocolTest {
         val readOnlyProtocol = McpProtocolImpl(mixedRegistry, readOnly = true)
 
         val request = """{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"send_thing","arguments":{}}}"""
-        val response = readOnlyProtocol.handleMessage(request)
+        val response = readOnlyProtocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         val result = json["result"]?.jsonObject
         assertThat(result).isNotNull()
@@ -202,7 +203,7 @@ class McpProtocolTest {
         val readOnlyProtocol = McpProtocolImpl(mixedRegistry, readOnly = true)
 
         val request = """{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"read_thing","arguments":{}}}"""
-        val response = readOnlyProtocol.handleMessage(request)
+        val response = readOnlyProtocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         val result = json["result"]?.jsonObject
         assertThat(result).isNotNull()
@@ -246,7 +247,7 @@ class McpProtocolTest {
         val nestedProtocol = McpProtocolImpl(nestedRegistry)
 
         val request = """{"jsonrpc":"2.0","id":30,"method":"tools/call","params":{"name":"nested","arguments":{}}}"""
-        val response = nestedProtocol.handleMessage(request)
+        val response = nestedProtocol.send(request)
         val text = Json.parseToJsonElement(response).jsonObject["result"]
             ?.jsonObject?.get("content")?.jsonArray?.first()?.jsonObject
             ?.get("text")?.jsonPrimitive?.content
@@ -266,7 +267,7 @@ class McpProtocolTest {
     @Test
     fun `handleUnknownMethod returns method not found error`() = runTest {
         val request = """{"jsonrpc":"2.0","id":5,"method":"unknown/method","params":{}}"""
-        val response = protocol.handleMessage(request)
+        val response = protocol.send(request)
         val json = Json.parseToJsonElement(response).jsonObject
         assertThat(json["error"]).isNotNull()
     }
@@ -277,7 +278,7 @@ class McpProtocolTest {
         val auditedProtocol = McpProtocolImpl(registry, auditSink = { recorded.add(it) })
 
         val request = """{"jsonrpc":"2.0","id":40,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi"}}}"""
-        auditedProtocol.handleMessage(request, clientLabel = "laptop")
+        auditedProtocol.send(request, clientLabel = "laptop")
 
         assertThat(recorded).hasSize(1)
         val entry = recorded.single()
@@ -294,7 +295,7 @@ class McpProtocolTest {
         val auditedProtocol = McpProtocolImpl(registry, auditSink = { recorded.add(it) })
 
         val request = """{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"missing_tool","arguments":{}}}"""
-        auditedProtocol.handleMessage(request, clientLabel = "primary")
+        auditedProtocol.send(request, clientLabel = "primary")
 
         val entry = recorded.single()
         assertThat(entry.toolName).isEqualTo("missing_tool")
@@ -306,7 +307,7 @@ class McpProtocolTest {
     fun `a throwing audit sink never fails the call`() = runTest {
         val auditedProtocol = McpProtocolImpl(registry, auditSink = { error("audit backend down") })
         val request = """{"jsonrpc":"2.0","id":42,"method":"tools/call","params":{"name":"echo","arguments":{"message":"ok"}}}"""
-        val response = auditedProtocol.handleMessage(request, clientLabel = "primary")
+        val response = auditedProtocol.send(request, clientLabel = "primary")
         val result = Json.parseToJsonElement(response).jsonObject["result"]?.jsonObject
         assertThat(result!!["isError"].toString()).isEqualTo("false")
     }
@@ -315,14 +316,14 @@ class McpProtocolTest {
     fun `tools-list and tools-call are not recorded twice`() = runTest {
         val recorded = mutableListOf<ToolCallAudit>()
         val auditedProtocol = McpProtocolImpl(registry, auditSink = { recorded.add(it) })
-        auditedProtocol.handleMessage("""{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""", null)
+        auditedProtocol.send("""{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}""", null)
         assertThat(recorded).isEmpty()
     }
 
     @Test
     fun `tools-list hides a disabled tool at the protocol layer`() = runTest {
         registry.setToolEnabled("echo", false)
-        val response = protocol.handleMessage("""{"jsonrpc":"2.0","id":50,"method":"tools/list","params":{}}""")
+        val response = protocol.send("""{"jsonrpc":"2.0","id":50,"method":"tools/list","params":{}}""")
         val names = Json.parseToJsonElement(response).jsonObject["result"]?.jsonObject
             ?.get("tools")?.jsonArray?.map { it.jsonObject["name"]?.jsonPrimitive?.content } ?: emptyList()
         assertThat(names).doesNotContain("echo")
@@ -332,7 +333,7 @@ class McpProtocolTest {
     fun `tools-call rejects a disabled tool at the protocol layer`() = runTest {
         registry.setToolEnabled("echo", false)
         val request = """{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi"}}}"""
-        val result = Json.parseToJsonElement(protocol.handleMessage(request)).jsonObject["result"]?.jsonObject
+        val result = Json.parseToJsonElement(protocol.send(request)).jsonObject["result"]?.jsonObject
         assertThat(result!!["isError"].toString()).isEqualTo("true")
         assertThat(result.toString()).contains("tool_disabled")
     }
@@ -345,7 +346,7 @@ class McpProtocolTest {
         val readOnlyProtocol = McpProtocolImpl(mixedRegistry, readOnly = true)
 
         val request = """{"jsonrpc":"2.0","id":52,"method":"tools/call","params":{"name":"read_thing","arguments":{}}}"""
-        val result = Json.parseToJsonElement(readOnlyProtocol.handleMessage(request)).jsonObject["result"]?.jsonObject
+        val result = Json.parseToJsonElement(readOnlyProtocol.send(request)).jsonObject["result"]?.jsonObject
         assertThat(result!!["isError"].toString()).isEqualTo("true")
         assertThat(result.toString()).contains("tool_disabled")
     }

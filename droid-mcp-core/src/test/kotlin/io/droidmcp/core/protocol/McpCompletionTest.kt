@@ -81,7 +81,7 @@ class McpCompletionTest {
     )
 
     private suspend fun McpProtocolImpl.call(method: String, params: String = "{}"): JsonObject =
-        Json.parseToJsonElement(handleMessage("""{"jsonrpc":"2.0","id":3,"method":"$method","params":$params}""")).jsonObject
+        Json.parseToJsonElement(send("""{"jsonrpc":"2.0","id":3,"method":"$method","params":$params}""")).jsonObject
 
     private suspend fun McpProtocolImpl.complete(ref: String, name: String, value: String, extra: String = ""): JsonObject =
         call("completion/complete", """{"ref":$ref,"argument":{"name":"$name","value":"$value"}$extra}""")
@@ -92,8 +92,8 @@ class McpCompletionTest {
     private val fruitRef = """{"type":"ref/prompt","name":"fruit"}"""
 
     @Test
-    fun `initialize advertises completions`() = runTest {
-        val caps = protocol().call("initialize", """{"protocolVersion":"2025-06-18"}""")["result"]!!.jsonObject["capabilities"]!!.jsonObject
+    fun `server-discover advertises completions`() = runTest {
+        val caps = protocol().call("server/discover")["result"]!!.jsonObject["capabilities"]!!.jsonObject
         assertThat(caps).containsKey("completions")
     }
 
@@ -189,10 +189,10 @@ class McpCompletionTest {
         }
         val p = protocol(prompts = listOf(blocking))
         val reply = async {
-            p.handleMessage("""{"jsonrpc":"2.0","id":9,"method":"completion/complete","params":{"ref":{"type":"ref/prompt","name":"blocking"},"argument":{"name":"x","value":""}}}""")
+            p.send("""{"jsonrpc":"2.0","id":9,"method":"completion/complete","params":{"ref":{"type":"ref/prompt","name":"blocking"},"argument":{"name":"x","value":""}}}""")
         }
         started.await()
-        p.handleMessage("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}""")
+        p.send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}""")
         assertThat(withTimeout(2_000) { reply.await() }).isEmpty()
     }
 
@@ -212,10 +212,10 @@ class McpCompletionTest {
         }
         val p = protocol(tools = listOf(slowReader), audits = audits)
         val reply = async {
-            p.handleMessage("""{"jsonrpc":"2.0","id":4,"method":"completion/complete","params":{"ref":$fruitRef,"argument":{"name":"tool","value":"slow_reader"}}}""")
+            p.send("""{"jsonrpc":"2.0","id":4,"method":"completion/complete","params":{"ref":$fruitRef,"argument":{"name":"tool","value":"slow_reader"}}}""")
         }
         reading.await()
-        p.handleMessage("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":4}}""")
+        p.send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":4}}""")
         withTimeout(2_000) { reply.await() }
         assertThat(audits.single().toolName).isEqualTo(McpProtocolImpl.COMPLETION_COMPLETE)
         assertThat(audits.single().success).isFalse()

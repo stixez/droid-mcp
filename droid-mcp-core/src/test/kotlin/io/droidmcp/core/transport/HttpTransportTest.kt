@@ -6,7 +6,12 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolRegistry
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.elicit
+import io.droidmcp.core.protocol.TEST_PROTOCOL_VERSION
+import io.droidmcp.core.protocol.withEnvelope
+import io.droidmcp.core.reportProgress
 import io.ktor.client.HttpClient
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -20,15 +25,16 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
-import io.droidmcp.core.reportProgress
-import io.droidmcp.core.elicit
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.util.Base64
 
-/** Route-level behaviour of [HttpTransport]: auth, origin, sessions, limits. */
+/** Route-level behaviour of [HttpTransport]: auth, origin, the 2026-07-28 headers, limits. */
 class HttpTransportTest {
 
     private val token = "test-token-0123456789"
@@ -78,53 +84,67 @@ class HttpTransportTest {
         block()
     }
 
+    /**
+     * POSTs [body] the way a 2026-07-28 client does: with the `_meta` envelope and the
+     * `MCP-Protocol-Version`, `Mcp-Method` and `Mcp-Name` headers matching it, unless [raw].
+     */
     private suspend fun HttpClient.rpc(
         body: String,
-        session: String? = null,
         auth: String? = "Bearer $token",
-        configure: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {},
+        raw: Boolean = false,
+        capabilities: String = "{}",
+        configure: HttpRequestBuilder.() -> Unit = {},
     ): HttpResponse = post("/mcp") {
         auth?.let { header(HttpHeaders.Authorization, it) }
-        session?.let { header("Mcp-Session-Id", it) }
         contentType(ContentType.Application.Json)
-        setBody(body)
+        if (raw) {
+            setBody(body)
+        } else {
+            val message = Json.parseToJsonElement(body).jsonObject
+            val method = message["method"]!!.jsonPrimitive.content
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            header("Mcp-Method", method)
+            val params = message["params"] as? JsonObject
+            val name = when (method) {
+                "tools/call", "prompts/get" -> params?.get("name")
+                "resources/read" -> params?.get("uri")
+                else -> null
+            }
+            name?.let { header("Mcp-Name", it.jsonPrimitive.content) }
+            setBody(withEnvelope(body, capabilities))
+        }
         configure()
     }
 
-    private suspend fun HttpClient.initialize(): String {
-        val response = rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")
-        assertThat(response.status).isEqualTo(HttpStatusCode.OK)
-        return response.headers["Mcp-Session-Id"]!!
-    }
+    private suspend fun HttpResponse.errorCode(): Int? =
+        Json.parseToJsonElement(bodyAsText()).jsonObject["error"]?.jsonObject?.get("code")?.jsonPrimitive?.int
+
+    private val list = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}"""
 
     @Test
     fun `missing token is 401 with WWW-Authenticate`() = mcpTest {
-        val response = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize"}""", auth = null)
+        val response = client.rpc(list, auth = null)
         assertThat(response.status).isEqualTo(HttpStatusCode.Unauthorized)
         assertThat(response.headers[HttpHeaders.WWWAuthenticate]).contains("Bearer")
     }
 
     @Test
     fun `bearer scheme is case-insensitive but required`() = mcpTest {
-        val lower = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize"}""", auth = "bearer $token")
+        val lower = client.rpc(list, auth = "bearer $token")
         assertThat(lower.status).isEqualTo(HttpStatusCode.OK)
-        val bare = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize"}""", auth = token)
+        val bare = client.rpc(list, auth = token)
         assertThat(bare.status).isEqualTo(HttpStatusCode.Unauthorized)
     }
 
     @Test
     fun `foreign origin is rejected before auth`() = mcpTest {
-        val response = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize"}""") {
-            header(HttpHeaders.Origin, "https://evil.example")
-        }
+        val response = client.rpc(list) { header(HttpHeaders.Origin, "https://evil.example") }
         assertThat(response.status).isEqualTo(HttpStatusCode.Forbidden)
     }
 
     @Test
     fun `allowlisted origin is accepted`() = mcpTest(transport(setOf("http://localhost:6274"))) {
-        val response = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize"}""") {
-            header(HttpHeaders.Origin, "http://localhost:6274")
-        }
+        val response = client.rpc(list) { header(HttpHeaders.Origin, "http://localhost:6274") }
         assertThat(response.status).isEqualTo(HttpStatusCode.OK)
     }
 
@@ -133,7 +153,7 @@ class HttpTransportTest {
         val response = client.post("/mcp") {
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Text.Plain)
-            setBody("""{"jsonrpc":"2.0","id":1,"method":"initialize"}""")
+            setBody(list)
         }
         assertThat(response.status).isEqualTo(HttpStatusCode.UnsupportedMediaType)
     }
@@ -141,118 +161,165 @@ class HttpTransportTest {
     @Test
     fun `oversized body is 413`() = mcpTest {
         val huge = "x".repeat(HttpTransport.MAX_BODY_BYTES + 10)
-        val response = client.rpc(huge)
+        val response = client.rpc(huge, raw = true)
         assertThat(response.status).isEqualTo(HttpStatusCode.PayloadTooLarge)
     }
 
     @Test
-    fun `unsupported protocol version header is 400`() = mcpTest {
-        val response = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize"}""") {
-            header("MCP-Protocol-Version", "1999-01-01")
+    fun `a round trip with the 2026-07-28 headers`() = mcpTest {
+        val discovered = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"server/discover"}""")
+        assertThat(discovered.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(discovered.bodyAsText()).contains("\"supportedVersions\":[\"2026-07-28\"]")
+        assertThat(discovered.headers["Mcp-Session-Id"]).isNull()
+
+        val called = client.rpc("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi"}}}""")
+        assertThat(called.status).isEqualTo(HttpStatusCode.OK)
+        assertThat(called.bodyAsText()).contains("hi")
+    }
+
+    @Test
+    fun `a missing protocol version or method header is 400 with -32020`() = mcpTest {
+        val noVersion = client.rpc(list, raw = true) {
+            setBody(withEnvelope(list))
+            header("Mcp-Method", "tools/list")
+        }
+        assertThat(noVersion.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(noVersion.errorCode()).isEqualTo(-32020)
+
+        val noMethod = client.rpc(list, raw = true) {
+            setBody(withEnvelope(list))
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+        }
+        assertThat(noMethod.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(noMethod.errorCode()).isEqualTo(-32020)
+    }
+
+    @Test
+    fun `headers that disagree with the body are 400 with -32020`() = mcpTest {
+        val call = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"message":"x"}}}"""
+        val wrongMethod = client.rpc(list, raw = true) {
+            setBody(withEnvelope(list))
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            header("Mcp-Method", "tools/call")
+        }
+        assertThat(wrongMethod.errorCode()).isEqualTo(-32020)
+
+        val noName = client.rpc(call, raw = true) {
+            setBody(withEnvelope(call))
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            header("Mcp-Method", "tools/call")
+        }
+        assertThat(noName.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(noName.errorCode()).isEqualTo(-32020)
+
+        // A proxy routing on Mcp-Name must not see a different tool than the one that runs.
+        val wrongName = client.rpc(call, raw = true) {
+            setBody(withEnvelope(call))
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            header("Mcp-Method", "tools/call")
+            header("Mcp-Name", "slow")
+        }
+        assertThat(wrongName.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(wrongName.errorCode()).isEqualTo(-32020)
+    }
+
+    @Test
+    fun `a base64 header value is decoded before comparing`() = mcpTest {
+        val call = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"message":"x"}}}"""
+        val encoded = "=?base64?" + Base64.getEncoder().encodeToString("echo".toByteArray()) + "?="
+        val response = client.rpc(call, raw = true) {
+            setBody(withEnvelope(call))
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            header("Mcp-Method", "tools/call")
+            header("Mcp-Name", encoded)
+        }
+        assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+    }
+
+    @Test
+    fun `the header version must match the body's`() = mcpTest {
+        val body = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2027-03-30","io.modelcontextprotocol/clientCapabilities":{}}}}"""
+        val mismatched = client.rpc(body, raw = true) {
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            header("Mcp-Method", "tools/list")
+        }
+        assertThat(mismatched.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(mismatched.errorCode()).isEqualTo(-32020)
+    }
+
+    @Test
+    fun `an unsupported protocol version is 400 with -32022`() = mcpTest {
+        val response = client.rpc(list) {
+            headers.remove("MCP-Protocol-Version")
+            header("MCP-Protocol-Version", "2025-11-25")
         }
         assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
+        val error = Json.parseToJsonElement(response.bodyAsText()).jsonObject["error"]!!.jsonObject
+        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32022)
+        assertThat(error["data"].toString()).contains("2026-07-28")
     }
 
     @Test
-    fun `DELETE with an unsupported protocol version header is 400`() = mcpTest {
-        val response = client.delete("/mcp") {
-            header(HttpHeaders.Authorization, "Bearer $token")
-            header("Mcp-Session-Id", "whatever")
-            header("MCP-Protocol-Version", "1999-01-01")
+    fun `a request without the _meta envelope is 400 with -32602`() = mcpTest {
+        val response = client.rpc(list, raw = true) {
+            header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            header("Mcp-Method", "tools/list")
         }
         assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(response.errorCode()).isEqualTo(-32602)
     }
 
     @Test
-    fun `requests after initialize require a session`() = mcpTest {
-        val response = client.rpc("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")
-        assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
-    }
-
-    @Test
-    fun `unknown session is 404`() = mcpTest {
-        val response = client.rpc("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", session = "nope")
-        assertThat(response.status).isEqualTo(HttpStatusCode.NotFound)
-    }
-
-    @Test
-    fun `a tool call smuggling an initialize string does not mint a session`() = mcpTest {
+    fun `a legacy initialize is 400 naming the supported versions`() = mcpTest {
         val response = client.rpc(
-            """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"method":"initialize"}}}"""
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}""",
+            raw = true,
         )
         assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(response.errorCode()).isEqualTo(-32022)
+        assertThat(response.bodyAsText()).contains("2026-07-28")
         assertThat(response.headers["Mcp-Session-Id"]).isNull()
     }
 
     @Test
-    fun `full session round trip`() = mcpTest {
-        val session = client.initialize()
-        val notified = client.rpc("""{"jsonrpc":"2.0","method":"notifications/initialized"}""", session = session)
-        assertThat(notified.status).isEqualTo(HttpStatusCode.Accepted)
-
-        val called = client.rpc(
-            """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi"}}}""",
-            session = session,
-        )
-        assertThat(called.status).isEqualTo(HttpStatusCode.OK)
-        assertThat(called.bodyAsText()).contains("hi")
-
-        val deleted = client.delete("/mcp") {
-            header(HttpHeaders.Authorization, "Bearer $token")
-            header("Mcp-Session-Id", session)
-        }
-        assertThat(deleted.status).isEqualTo(HttpStatusCode.OK)
-        val after = client.rpc("""{"jsonrpc":"2.0","id":4,"method":"tools/list"}""", session = session)
-        assertThat(after.status).isEqualTo(HttpStatusCode.NotFound)
+    fun `an unknown method is 404 with -32601`() = mcpTest {
+        val response = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"ping"}""")
+        assertThat(response.status).isEqualTo(HttpStatusCode.NotFound)
+        assertThat(response.errorCode()).isEqualTo(-32601)
     }
 
     @Test
-    fun `a session cannot be used by another client`() {
-        val t = transport()
-        val laptopToken = t.pairClient("laptop")!!
-        mcpTest(t) {
-            val session = client.initialize()
-            val response = client.rpc("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""", session = session, auth = "Bearer $laptopToken")
-            assertThat(response.status).isEqualTo(HttpStatusCode.NotFound)
-        }
+    fun `a notification is 202`() = mcpTest {
+        val response = client.rpc("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":5}}""", raw = true)
+        assertThat(response.status).isEqualTo(HttpStatusCode.Accepted)
     }
 
     @Test
-    fun `GET mcp without an event-stream Accept is 406`() = mcpTest {
-        val session = client.initialize()
-        val response = client.get("/mcp") {
-            header(HttpHeaders.Authorization, "Bearer $token")
-            header("Mcp-Session-Id", session)
-        }
-        assertThat(response.status).isEqualTo(HttpStatusCode.NotAcceptable)
+    fun `a session id is ignored`() = mcpTest {
+        val response = client.rpc(list) { header("Mcp-Session-Id", "left-over-from-2025") }
+        assertThat(response.status).isEqualTo(HttpStatusCode.OK)
     }
 
     @Test
-    fun `GET mcp requires auth and a known session`() = mcpTest {
-        val unauthenticated = client.get("/mcp") { sseAccept() }
-        assertThat(unauthenticated.status).isEqualTo(HttpStatusCode.Unauthorized)
-
-        val noSession = client.get("/mcp") {
+    fun `GET and DELETE are 405`() = mcpTest {
+        val get = client.get("/mcp") {
             header(HttpHeaders.Authorization, "Bearer $token")
-            sseAccept()
+            header(HttpHeaders.Accept, "text/event-stream")
         }
-        assertThat(noSession.status).isEqualTo(HttpStatusCode.BadRequest)
-
-        val unknown = client.get("/mcp") {
-            header(HttpHeaders.Authorization, "Bearer $token")
-            header("Mcp-Session-Id", "not-a-session")
-            sseAccept()
-        }
-        assertThat(unknown.status).isEqualTo(HttpStatusCode.NotFound)
+        assertThat(get.status).isEqualTo(HttpStatusCode.MethodNotAllowed)
+        assertThat(get.headers[HttpHeaders.Allow]).isEqualTo("POST")
+        val delete = client.delete("/mcp") { header(HttpHeaders.Authorization, "Bearer $token") }
+        assertThat(delete.status).isEqualTo(HttpStatusCode.MethodNotAllowed)
     }
 
     @Test
-    fun `initialize advertises listChanged for tools, resources and prompts`() = mcpTest {
-        val response = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")
+    fun `server-discover advertises listChanged for tools, resources and prompts`() = mcpTest {
+        val response = client.rpc("""{"jsonrpc":"2.0","id":1,"method":"server/discover"}""")
         val capabilities = Json.parseToJsonElement(response.bodyAsText()).jsonObject["result"]!!.jsonObject["capabilities"]!!.jsonObject
         for (kind in listOf("tools", "resources", "prompts")) {
             assertThat(capabilities[kind]!!.jsonObject["listChanged"]!!.jsonPrimitive.content).isEqualTo("true")
         }
+        assertThat(capabilities["resources"]!!.jsonObject["subscribe"]!!.jsonPrimitive.content).isEqualTo("true")
     }
 
     @Test
@@ -262,18 +329,17 @@ class HttpTransportTest {
         }
     }
 
-    private val sseAccept: io.ktor.client.request.HttpRequestBuilder.() -> Unit =
+    private val sseAccept: HttpRequestBuilder.() -> Unit =
         { header(HttpHeaders.Accept, "application/json, text/event-stream") }
 
     @Test
     fun `progress upgrades a tools-call reply to an SSE stream ending with the result`() = mcpTest {
-        val session = client.initialize()
         val response = client.rpc(
             """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"slow","_meta":{"progressToken":"p1"}}}""",
-            session = session,
             configure = sseAccept,
         )
         assertThat(response.contentType()?.withoutParameters()).isEqualTo(ContentType.Text.EventStream)
+        assertThat(response.headers["X-Accel-Buffering"]).isEqualTo("no")
         val events = response.bodyAsText().lines().filter { it.startsWith("data: ") }.map { it.removePrefix("data: ") }
         assertThat(events).hasSize(3)
         assertThat(events[0]).contains("notifications/progress")
@@ -285,17 +351,14 @@ class HttpTransportTest {
 
     @Test
     fun `without SSE in Accept or without a progress token the reply stays plain JSON`() = mcpTest {
-        val session = client.initialize()
         val noAccept = client.rpc(
             """{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"slow","_meta":{"progressToken":"p1"}}}""",
-            session = session,
         )
         assertThat(noAccept.contentType()?.withoutParameters()).isEqualTo(ContentType.Application.Json)
         assertThat(noAccept.bodyAsText()).doesNotContain("notifications/progress")
 
         val noToken = client.rpc(
             """{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"slow"}}""",
-            session = session,
             configure = sseAccept,
         )
         assertThat(noToken.contentType()?.withoutParameters()).isEqualTo(ContentType.Application.Json)
@@ -303,12 +366,53 @@ class HttpTransportTest {
 
     @Test
     fun `elicit returns null for a client without the capability`() = mcpTest {
-        val session = client.initialize()
-        val response = client.rpc(
-            """{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"ask"}}""",
-            session = session,
-            configure = sseAccept,
-        )
+        val response = client.rpc("""{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"ask"}}""", configure = sseAccept)
         assertThat(response.bodyAsText()).contains("unsupported")
+    }
+
+    @Test
+    fun `an elicitation round trip over plain requests`() = mcpTest {
+        val elicitation = """{"elicitation":{"form":{}}}"""
+        val first = client.rpc("""{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"ask"}}""", capabilities = elicitation)
+        assertThat(first.contentType()?.withoutParameters()).isEqualTo(ContentType.Application.Json)
+        val result = Json.parseToJsonElement(first.bodyAsText()).jsonObject["result"]!!.jsonObject
+        assertThat(result["resultType"]!!.jsonPrimitive.content).isEqualTo("input_required")
+        val state = result["requestState"]!!.jsonPrimitive.content
+
+        val retry = """{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"ask","requestState":"$state",""" +
+            """"inputResponses":{"elicitation":{"action":"accept","content":{"colour":"teal"}}}}}"""
+        val done = client.rpc(retry, capabilities = elicitation)
+        assertThat(done.bodyAsText()).contains("teal")
+    }
+
+    @Test
+    fun `replacing a client's token drops its pending questions`() {
+        val t = transport()
+        val oldToken = t.pairClient("laptop")!!
+        mcpTest(t) {
+            val elicitation = """{"elicitation":{}}"""
+            val first = client.rpc("""{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"ask"}}""", auth = "Bearer $oldToken", capabilities = elicitation)
+            val state = Json.parseToJsonElement(first.bodyAsText()).jsonObject["result"]!!.jsonObject["requestState"]!!.jsonPrimitive.content
+            val newToken = t.pairClient("laptop")!!
+            val retry = """{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"ask","requestState":"$state",""" +
+                """"inputResponses":{"elicitation":{"action":"accept","content":{"colour":"red"}}}}}"""
+            assertThat(client.rpc(retry, auth = "Bearer $newToken", capabilities = elicitation).errorCode()).isEqualTo(-32602)
+        }
+    }
+
+    @Test
+    fun `another client can't answer a pending question`() {
+        val t = transport()
+        val laptopToken = t.pairClient("laptop")!!
+        mcpTest(t) {
+            val elicitation = """{"elicitation":{}}"""
+            val first = client.rpc("""{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"ask"}}""", capabilities = elicitation)
+            val state = Json.parseToJsonElement(first.bodyAsText()).jsonObject["result"]!!.jsonObject["requestState"]!!.jsonPrimitive.content
+            val retry = """{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"ask","requestState":"$state",""" +
+                """"inputResponses":{"elicitation":{"action":"accept","content":{"colour":"red"}}}}}"""
+            val stolen = client.rpc(retry, auth = "Bearer $laptopToken", capabilities = elicitation)
+            assertThat(stolen.errorCode()).isEqualTo(-32602)
+            assertThat(client.rpc(retry, capabilities = elicitation).bodyAsText()).contains("red")
+        }
     }
 }

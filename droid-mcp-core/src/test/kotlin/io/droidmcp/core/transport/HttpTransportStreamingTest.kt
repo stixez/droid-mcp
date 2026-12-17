@@ -1,6 +1,7 @@
 package io.droidmcp.core.transport
 
 import com.google.common.truth.Truth.assertThat
+import io.droidmcp.core.ElicitationResult
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.ResourceContents
 import io.droidmcp.core.ResourceProvider
@@ -9,7 +10,14 @@ import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolRegistry
 import io.droidmcp.core.ToolResult
 import io.droidmcp.core.elicit
+import io.droidmcp.core.protocol.TEST_PROTOCOL_VERSION
+import io.droidmcp.core.protocol.withEnvelope
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.AfterEach
@@ -23,8 +31,8 @@ import java.net.http.HttpResponse
 import java.util.concurrent.TimeUnit
 
 /**
- * End-to-end streaming over a real Netty server. Ktor's test engine buffers a streamed body until
- * it completes, so a round trip that has to happen *mid*-stream (elicitation) can't be tested there.
+ * `subscriptions/listen` over a real Netty server. Ktor's test engine buffers a streamed body
+ * until it completes, so a stream that stays open can't be tested there.
  */
 class HttpTransportStreamingTest {
 
@@ -33,18 +41,27 @@ class HttpTransportStreamingTest {
 
     private val askTool = object : McpTool {
         override val name = "ask"
+        override val description = "a tool the inbox depends on"
+        override val parameters = emptyList<ToolParameter>()
+        override suspend fun execute(params: Map<String, Any>) = ToolResult.success(emptyMap())
+    }
+
+    /** Asks the user something and reports what it got back. */
+    private val answered = CompletableDeferred<ElicitationResult?>()
+    private val questionTool = object : McpTool {
+        override val name = "question"
         override val description = "asks the user"
         override val parameters = emptyList<ToolParameter>()
         override suspend fun execute(params: Map<String, Any>): ToolResult {
-            val answer = elicit(
-                "Pick a colour",
-                mapOf("type" to "object", "properties" to mapOf("colour" to mapOf("type" to "string"))),
-            ) ?: return ToolResult.success(mapOf("action" to "unsupported"))
-            return ToolResult.success(mapOf("action" to answer.action.name, "colour" to answer.content["colour"]))
+            answered.complete(elicit("Sure?", mapOf("type" to "object", "properties" to emptyMap<String, Any>())))
+            return ToolResult.success(emptyMap())
         }
     }
 
-    private val registry = ToolRegistry().apply { register(askTool) }
+    private val registry = ToolRegistry().apply {
+        register(askTool)
+        register(questionTool)
+    }
     private val resources = ResourceRegistry()
 
     private val transport = HttpTransport(
@@ -59,170 +76,35 @@ class HttpTransportStreamingTest {
     @AfterEach
     fun tearDown() = transport.stop()
 
-    private fun post(body: String, session: String? = null, sse: Boolean = false): HttpRequest =
+    /** A `subscriptions/listen` request with the headers and envelope a 2026-07-28 client sends. */
+    private fun listenRequest(id: Int, notifications: String, auth: String = token, sse: Boolean = true): HttpRequest =
         HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp"))
-            .header("Authorization", "Bearer $token")
+            .header("Authorization", "Bearer $auth")
             .header("Content-Type", "application/json")
             .apply { if (sse) header("Accept", "application/json, text/event-stream") }
-            .apply { session?.let { header("Mcp-Session-Id", it) } }
-            .POST(HttpRequest.BodyPublishers.ofString(body))
+            .header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            .header("Mcp-Method", "subscriptions/listen")
+            .POST(HttpRequest.BodyPublishers.ofString(
+                withEnvelope("""{"jsonrpc":"2.0","id":$id,"method":"subscriptions/listen","params":{"notifications":$notifications}}""")
+            ))
             .build()
 
-    @Test
-    @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `elicitation round trip over the call's SSE stream`() {
-        val init = http.send(
-            post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"elicitation":{}}}}"""),
-            HttpResponse.BodyHandlers.ofString(),
-        )
-        val session = init.headers().firstValue("Mcp-Session-Id").get()
-
-        val call = http.send(
-            post("""{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"ask"}}""", session, sse = true),
-            HttpResponse.BodyHandlers.ofLines(),
-        )
-        assertThat(call.headers().firstValue("Content-Type").get()).startsWith("text/event-stream")
-        val data = call.body().iterator().asSequence().filter { it.startsWith("data: ") }.map { it.removePrefix("data: ") }.iterator()
-
-        val request = Json.parseToJsonElement(data.next()).jsonObject
-        assertThat(request["method"]!!.jsonPrimitive.content).isEqualTo("elicitation/create")
-        val requestId = request["id"]!!.jsonPrimitive.content
-
-        val answered = http.send(
-            post("""{"jsonrpc":"2.0","id":"$requestId","result":{"action":"accept","content":{"colour":"teal"}}}""", session),
-            HttpResponse.BodyHandlers.discarding(),
-        )
-        assertThat(answered.statusCode()).isEqualTo(202)
-
-        val result = data.next()
-        assertThat(result).contains("\"id\":10")
-        assertThat(result).contains("ACCEPT")
-        assertThat(result).contains("teal")
+    /** Opens a subscription; the first message (the acknowledgement) is already checked and taken. */
+    private fun listen(id: Int, notifications: String, auth: String = token): Pair<JsonObject, Iterator<String>> {
+        val response = http.send(listenRequest(id, notifications, auth), HttpResponse.BodyHandlers.ofLines())
+        assertThat(response.statusCode()).isEqualTo(200)
+        assertThat(response.headers().firstValue("Content-Type").get()).startsWith("text/event-stream")
+        val events = response.body().iterator().asSequence().filter { it.startsWith("data: ") }.map { it.removePrefix("data: ") }.iterator()
+        val ack = Json.parseToJsonElement(events.next()).jsonObject
+        assertThat(ack["method"]!!.jsonPrimitive.content).isEqualTo("notifications/subscriptions/acknowledged")
+        assertThat(ack.subscriptionId()).isEqualTo(id.toString())
+        return ack to events
     }
 
-    @Test
-    @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `another client's session can't answer the elicitation`() {
-        val initA = http.send(
-            post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"elicitation":{}}}}"""),
-            HttpResponse.BodyHandlers.ofString(),
-        )
-        val sessionA = initA.headers().firstValue("Mcp-Session-Id").get()
-        val otherToken = transport.pairClient("intruder")
-        val call = http.send(
-            post("""{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"ask"}}""", sessionA, sse = true),
-            HttpResponse.BodyHandlers.ofLines(),
-        )
-        val data = call.body().iterator().asSequence().filter { it.startsWith("data: ") }.map { it.removePrefix("data: ") }.iterator()
-        val requestId = Json.parseToJsonElement(data.next()).jsonObject["id"]!!.jsonPrimitive.content
+    private fun JsonObject.subscriptionId(): String =
+        this["params"]!!.jsonObject["_meta"]!!.jsonObject["io.modelcontextprotocol/subscriptionId"]!!.jsonPrimitive.content
 
-        // The intruder opens its own session and posts an answer to A's request id.
-        val initB = http.send(
-            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp"))
-                .header("Authorization", "Bearer $otherToken").header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")).build(),
-            HttpResponse.BodyHandlers.ofString(),
-        )
-        val sessionB = initB.headers().firstValue("Mcp-Session-Id").get()
-        http.send(
-            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp"))
-                .header("Authorization", "Bearer $otherToken").header("Content-Type", "application/json")
-                .header("Mcp-Session-Id", sessionB)
-                .POST(HttpRequest.BodyPublishers.ofString("""{"jsonrpc":"2.0","id":"$requestId","result":{"action":"accept","content":{"colour":"hacked"}}}""")).build(),
-            HttpResponse.BodyHandlers.discarding(),
-        )
-        // The real client then declines; the tool must see A's answer, not the intruder's.
-        http.send(
-            post("""{"jsonrpc":"2.0","id":"$requestId","result":{"action":"decline"}}""", sessionA),
-            HttpResponse.BodyHandlers.discarding(),
-        )
-        val result = data.next()
-        assertThat(result).contains("DECLINE")
-        assertThat(result).doesNotContain("hacked")
-    }
-
-    @Test
-    @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `a second session on the same token can't answer the elicitation`() {
-        val initBody = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{"elicitation":{}}}}"""
-        val sessionA = http.send(post(initBody), HttpResponse.BodyHandlers.ofString()).headers().firstValue("Mcp-Session-Id").get()
-        val sessionB = http.send(post(initBody), HttpResponse.BodyHandlers.ofString()).headers().firstValue("Mcp-Session-Id").get()
-        assertThat(sessionB).isNotEqualTo(sessionA)
-
-        val call = http.send(
-            post("""{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"ask"}}""", sessionA, sse = true),
-            HttpResponse.BodyHandlers.ofLines(),
-        )
-        val data = call.body().iterator().asSequence().filter { it.startsWith("data: ") }.map { it.removePrefix("data: ") }.iterator()
-        val requestId = Json.parseToJsonElement(data.next()).jsonObject["id"]!!.jsonPrimitive.content
-        assertThat(requestId).doesNotMatch("droidmcp-[0-9]+")
-
-        // Same token (label "primary"), different session: must be ignored.
-        http.send(
-            post("""{"jsonrpc":"2.0","id":"$requestId","result":{"action":"accept","content":{"colour":"hacked"}}}""", sessionB),
-            HttpResponse.BodyHandlers.discarding(),
-        )
-        http.send(
-            post("""{"jsonrpc":"2.0","id":"$requestId","result":{"action":"decline"}}""", sessionA),
-            HttpResponse.BodyHandlers.discarding(),
-        )
-        val result = data.next()
-        assertThat(result).contains("DECLINE")
-        assertThat(result).doesNotContain("hacked")
-    }
-
-    private fun openServerStream(session: String): Iterator<String> {
-        val stream = http.send(
-            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp"))
-                .header("Authorization", "Bearer $token")
-                .header("Accept", "text/event-stream")
-                .header("Mcp-Session-Id", session)
-                .GET().build(),
-            HttpResponse.BodyHandlers.ofLines(),
-        )
-        assertThat(stream.statusCode()).isEqualTo(200)
-        assertThat(stream.headers().firstValue("Content-Type").get()).startsWith("text/event-stream")
-        return stream.body().iterator().asSequence().filter { it.startsWith("data: ") }.map { it.removePrefix("data: ") }.iterator()
-    }
-
-    private fun initSession(): String =
-        http.send(post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"""), HttpResponse.BodyHandlers.ofString())
-            .headers().firstValue("Mcp-Session-Id").get()
-
-    @Test
-    @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `server stream carries list_changed for tools, resources and gate edits`() {
-        val events = openServerStream(initSession())
-
-        registry.register(object : McpTool {
-            override val name = "late"
-            override val description = "registered after start"
-            override val parameters = emptyList<ToolParameter>()
-            override suspend fun execute(params: Map<String, Any>) = ToolResult.success(emptyMap())
-        })
-        assertThat(events.next()).contains("notifications/tools/list_changed")
-
-        resources.register(object : ResourceProvider {
-            override fun handles(uri: String) = false
-            override suspend fun read(uri: String): List<ResourceContents>? = null
-        })
-        assertThat(events.next()).contains("notifications/resources/list_changed")
-
-        // Provider visibility follows tool visibility, so a tool change now refreshes resources too.
-        registry.setToolEnabled("ask", false)
-        assertThat(events.next()).contains("notifications/tools/list_changed")
-        assertThat(events.next()).contains("notifications/resources/list_changed")
-    }
-
-    /** A provider for `phone://inbox`, readable while the `ask` tool is visible. */
-    private val inbox = object : ResourceProvider {
-        override val requiredTools = setOf("ask")
-        override fun handles(uri: String) = uri == "phone://inbox"
-        override suspend fun read(uri: String): List<ResourceContents> = listOf(ResourceContents.Text(uri, "hi"))
-    }
-
-    private fun rpc(body: String, session: String): String =
-        http.send(post(body, session), HttpResponse.BodyHandlers.ofString()).body()
+    private fun Iterator<String>.nextMessage(): JsonObject = Json.parseToJsonElement(next()).jsonObject
 
     private fun registerLateTool(name: String) = registry.register(object : McpTool {
         override val name = name
@@ -231,56 +113,78 @@ class HttpTransportStreamingTest {
         override suspend fun execute(params: Map<String, Any>) = ToolResult.success(emptyMap())
     })
 
-    @Test
-    @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `initialize offers resource subscriptions`() {
-        val init = http.send(
-            post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}"""),
-            HttpResponse.BodyHandlers.ofString(),
-        ).body()
-        assertThat(init).contains("\"subscribe\":true")
+    /** A provider for `phone://inbox`, readable while the `ask` tool is visible. */
+    private val inbox = object : ResourceProvider {
+        override val requiredTools = setOf("ask")
+        override fun handles(uri: String) = uri == "phone://inbox"
+        override suspend fun read(uri: String): List<ResourceContents> = listOf(ResourceContents.Text(uri, "hi"))
     }
 
     @Test
     @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `a subscribed session hears resources updated, others and other URIs don't`() {
-        resources.register(inbox)
-        val subscribed = initSession()
-        val bystander = initSession()
-        val events = openServerStream(subscribed)
-        val otherEvents = openServerStream(bystander)
+    fun `a subscription hears the list changes it asked for, tagged with its id`() {
+        val (ack, events) = listen(5, """{"toolsListChanged":true,"resourcesListChanged":true}""")
+        val agreed = ack["params"]!!.jsonObject["notifications"]!!.jsonObject
+        assertThat(agreed.keys).containsExactly("toolsListChanged", "resourcesListChanged")
 
-        assertThat(rpc("""{"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"phone://inbox"}}""", subscribed))
-            .contains("\"result\":{}")
+        registerLateTool("late")
+        val toolsChanged = events.nextMessage()
+        assertThat(toolsChanged["method"]!!.jsonPrimitive.content).isEqualTo("notifications/tools/list_changed")
+        assertThat(toolsChanged.subscriptionId()).isEqualTo("5")
+
+        resources.register(object : ResourceProvider {
+            override fun handles(uri: String) = false
+            override suspend fun read(uri: String): List<ResourceContents>? = null
+        })
+        assertThat(events.nextMessage()["method"]!!.jsonPrimitive.content).isEqualTo("notifications/resources/list_changed")
+
+        // Provider visibility follows tool visibility, so a tool change now refreshes resources too.
+        registry.setToolEnabled("ask", false)
+        assertThat(events.next()).contains("notifications/tools/list_changed")
+        assertThat(events.next()).contains("notifications/resources/list_changed")
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `a subscription gets nothing it didn't ask for`() {
+        resources.register(inbox)
+        val (_, resourcesOnly) = listen(1, """{"resourcesListChanged":true}""")
+        registerLateTool("late")
+        // The tool change also changes the resource list (providers follow tools); only that arrives.
+        assertThat(resourcesOnly.next()).contains("notifications/resources/list_changed")
+        registerLateTool("later")
+        assertThat(resourcesOnly.next()).contains("notifications/resources/list_changed")
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `a subscriber hears updates to its URIs, others and other URIs don't`() {
+        resources.register(inbox)
+        val (ack, events) = listen(1, """{"toolsListChanged":true,"resourceSubscriptions":["phone://inbox","phone://nothing"]}""")
+        // A URI nobody serves is left out of what the server agreed to.
+        val agreed = ack["params"]!!.jsonObject["notifications"]!!.jsonObject["resourceSubscriptions"]!!.jsonArray
+        assertThat(agreed.map { it.jsonPrimitive.content }).containsExactly("phone://inbox")
+        val (_, bystander) = listen(2, """{"toolsListChanged":true}""")
+
         resources.notifyUpdated("phone://elsewhere")
         resources.notifyUpdated("phone://inbox")
-        val update = Json.parseToJsonElement(events.next()).jsonObject
+        val update = events.nextMessage()
         assertThat(update["method"]!!.jsonPrimitive.content).isEqualTo("notifications/resources/updated")
         assertThat(update["params"]!!.jsonObject["uri"]!!.jsonPrimitive.content).isEqualTo("phone://inbox")
+        assertThat(update.subscriptionId()).isEqualTo("1")
 
         // The bystander's next event is the tool change: no update reached it.
         registerLateTool("late")
-        assertThat(otherEvents.next()).contains("notifications/tools/list_changed")
+        assertThat(bystander.next()).contains("notifications/tools/list_changed")
     }
 
     @Test
     @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `unsubscribing or gating the tool off stops the updates`() {
+    fun `gating the tool off stops the updates`() {
         resources.register(inbox)
-        val session = initSession()
-        val events = openServerStream(session)
-        rpc("""{"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"phone://inbox"}}""", session)
-
-        rpc("""{"jsonrpc":"2.0","id":3,"method":"resources/unsubscribe","params":{"uri":"phone://inbox"}}""", session)
-        resources.notifyUpdated("phone://inbox")
-        registerLateTool("late")
-        assertThat(events.next()).contains("notifications/tools/list_changed")
-        events.next() // resources/list_changed that follows a tool change
-
-        rpc("""{"jsonrpc":"2.0","id":4,"method":"resources/subscribe","params":{"uri":"phone://inbox"}}""", session)
+        val (_, events) = listen(1, """{"toolsListChanged":true,"resourceSubscriptions":["phone://inbox"]}""")
         registry.setToolEnabled("ask", false)
-        events.next()
-        events.next()
+        assertThat(events.next()).contains("notifications/tools/list_changed")
         resources.notifyUpdated("phone://inbox")
         registerLateTool("later")
         assertThat(events.next()).contains("notifications/tools/list_changed")
@@ -288,24 +192,82 @@ class HttpTransportStreamingTest {
 
     @Test
     @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `subscribing to a resource nobody serves is resource not found`() {
-        val session = initSession()
-        val reply = rpc("""{"jsonrpc":"2.0","id":2,"method":"resources/subscribe","params":{"uri":"phone://nothing"}}""", session)
-        assertThat(reply).contains("-32002")
+    fun `stopping the server ends the subscription with a final response`() {
+        val (_, events) = listen(9, """{"toolsListChanged":true}""")
+        transport.stop()
+        val last = events.nextMessage()
+        assertThat(last["id"]!!.jsonPrimitive.content).isEqualTo("9")
+        val result = last["result"]!!.jsonObject
+        assertThat(result["resultType"]!!.jsonPrimitive.content).isEqualTo("complete")
+        assertThat(result["_meta"]!!.jsonObject["io.modelcontextprotocol/subscriptionId"]!!.jsonPrimitive.content).isEqualTo("9")
+        assertThat(events.hasNext()).isFalse()
     }
 
     @Test
     @Timeout(20, unit = TimeUnit.SECONDS)
-    fun `deleting the session ends its server stream`() {
-        val session = initSession()
-        val events = openServerStream(session)
-        http.send(
-            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp"))
-                .header("Authorization", "Bearer $token")
-                .header("Mcp-Session-Id", session)
-                .DELETE().build(),
-            HttpResponse.BodyHandlers.discarding(),
-        )
-        assertThat(events.hasNext()).isFalse()
+    fun `stopping the server cancels a question waiting for its answer`() {
+        val call = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/mcp"))
+            .header("Authorization", "Bearer $token")
+            .header("Content-Type", "application/json")
+            .header("MCP-Protocol-Version", TEST_PROTOCOL_VERSION)
+            .header("Mcp-Method", "tools/call")
+            .header("Mcp-Name", "question")
+            .POST(HttpRequest.BodyPublishers.ofString(
+                withEnvelope("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"question"}}""", """{"elicitation":{}}""")
+            ))
+            .build()
+        val reply = http.send(call, HttpResponse.BodyHandlers.ofString()).body()
+        assertThat(reply).contains("input_required")
+        transport.stop()
+        assertThat(runBlocking { withTimeout(5_000) { answered.await() } }!!.action).isEqualTo(ElicitationResult.Action.CANCEL)
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `revoking a client's token ends its subscriptions only`() {
+        val laptopToken = transport.pairClient("laptop")!!
+        val (_, laptop) = listen(1, """{"toolsListChanged":true}""", auth = laptopToken)
+        val (_, primary) = listen(2, """{"toolsListChanged":true}""")
+        transport.revokeClient("laptop")
+        assertThat(laptop.nextMessage()).containsKey("result")
+        assertThat(laptop.hasNext()).isFalse()
+        registerLateTool("late")
+        assertThat(primary.next()).contains("notifications/tools/list_changed")
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `restoring a client with a new token ends the old token's subscriptions`() {
+        val oldToken = "laptop-token-0123456789"
+        transport.restoreClient(TokenStore.PairedClient("laptop", oldToken, createdAt = 0L))
+        val (_, laptop) = listen(1, """{"toolsListChanged":true}""", auth = oldToken)
+        // Restoring the same token (a server rebuild) changes nothing.
+        transport.restoreClient(TokenStore.PairedClient("laptop", oldToken, createdAt = 0L))
+        registerLateTool("late")
+        assertThat(laptop.next()).contains("notifications/tools/list_changed")
+        // A new token for the label (the app's "Replace token") ends it.
+        transport.restoreClient(TokenStore.PairedClient("laptop", "laptop-token-new-0123456789", createdAt = 0L))
+        assertThat(laptop.nextMessage()).containsKey("result")
+        assertThat(laptop.hasNext()).isFalse()
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `a client opening too many subscriptions loses its oldest`() {
+        val (_, oldest) = listen(1, """{"toolsListChanged":true}""")
+        val newer = (2..9).map { listen(it, """{"toolsListChanged":true}""").second }
+        assertThat(oldest.nextMessage()["id"]!!.jsonPrimitive.content).isEqualTo("1")
+        assertThat(oldest.hasNext()).isFalse()
+        registerLateTool("late")
+        newer.forEach { assertThat(it.next()).contains("notifications/tools/list_changed") }
+    }
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `listen needs an event-stream Accept and a well-formed filter`() {
+        val noSse = http.send(listenRequest(1, "{}", sse = false), HttpResponse.BodyHandlers.ofString())
+        assertThat(noSse.statusCode()).isEqualTo(406)
+        val badFilter = http.send(listenRequest(2, """{"toolsListChanged":"yes"}"""), HttpResponse.BodyHandlers.ofString())
+        assertThat(badFilter.body()).contains("-32602")
     }
 }

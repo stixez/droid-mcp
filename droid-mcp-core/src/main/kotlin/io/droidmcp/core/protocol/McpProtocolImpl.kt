@@ -23,34 +23,61 @@ import io.droidmcp.core.missingArguments
 import io.droidmcp.core.runProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.DisposableHandle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.serialization.json.*
 
 /**
- * The default [McpProtocol] implementation: a JSON-RPC 2.0 handler over a [ToolRegistry].
- * Services `initialize`, `tools/list`, `tools/call`, `resources/list`, `resources/templates/list`,
- * `resources/read`, `prompts/list`, `prompts/get`, `completion/complete` and `ping`. Messages without an `id` are
- * notifications: they are accepted silently and never answered (the transport replies 202).
- * `notifications/cancelled` cancels the caller's own in-flight `tools/call` with that
- * `requestId`; the cancelled request then gets no response.
+ * The default [McpProtocol] implementation: a JSON-RPC 2.0 handler over a [ToolRegistry], speaking
+ * MCP 2026-07-28. Services `server/discover`, `tools/list`, `tools/call`, `resources/list`,
+ * `resources/templates/list`, `resources/read`, `prompts/list`, `prompts/get` and
+ * `completion/complete`; the HTTP transport adds `subscriptions/listen`. Messages without an `id`
+ * are notifications: they are accepted silently and never answered (the transport replies 202).
+ * `notifications/cancelled` cancels the caller's own in-flight `tools/call` or
+ * `completion/complete` with that `requestId`; the cancelled request then gets no response.
  *
- * `initialize` negotiates the protocol version: the client's requested version is echoed when
- * it is in [SUPPORTED_PROTOCOL_VERSIONS], otherwise the newest supported version is offered.
+ * There is no handshake and no session: every request carries its protocol version and the
+ * client's capabilities in `params._meta` (`io.modelcontextprotocol/protocolVersion`,
+ * `io.modelcontextprotocol/clientCapabilities`). A request without them is `-32602`; a version
+ * outside [SUPPORTED_PROTOCOL_VERSIONS] is `-32022`, naming the supported ones. A legacy
+ * `initialize` gets the same `-32022`, so an older client learns which version to speak.
+ *
+ * Every result carries `resultType` and the server's identity in
+ * `_meta["io.modelcontextprotocol/serverInfo"]`; lists, `resources/read` and `server/discover` also
+ * carry `ttlMs` and `cacheScope` (always `private`: what a client sees depends on its token).
+ *
+ * A tool that calls [elicit][io.droidmcp.core.elicit] while the client declared form elicitation
+ * gets a multi round-trip request: the `tools/call` answers `resultType: "input_required"` with the
+ * question and an opaque `requestState`, the tool stays suspended on the phone, and the client's
+ * retry (same name and arguments, plus `inputResponses` and that `requestState`) resumes it. A
+ * `requestState` is random, works once, only for the client it was issued to, and lapses when
+ * the tool's timeout ends it ([ToolRegistry.toolTimeoutMs]) or after [INPUT_WAIT_MS], whichever
+ * comes first; the tool then sees a cancel and stops.
  *
  * Errors follow JSON-RPC 2.0: `-32700` only for unparseable JSON, `-32600` for a structurally
  * invalid request (non-object, batch array, wrong `jsonrpc`, missing `method`), `-32601` for an
- * unknown method, `-32602` for malformed params (keeping the request `id`), and `-32603` for an
- * unexpected internal failure. Error responses always carry `id` (`null` when unknown). The
- * handler never throws back to the transport.
+ * unknown method, `-32602` for malformed params and unknown resources (keeping the request `id`),
+ * and `-32603` for an unexpected internal failure. Error responses always carry `id` (`null` when
+ * unknown). The handler never throws back to the transport.
  *
  * Honours [readOnly] mode (filters `tools/list` to read-only tools and rejects mutating
  * `tools/call`s with an `isError` content payload) and emits a [ToolCallAudit] to [auditSink]
@@ -61,15 +88,15 @@ import kotlinx.serialization.json.*
  * gating and read-only mode apply to the same data served as resources.
  *
  * @property registry Source of registered tools and the executor for `tools/call`.
- * @property serverName Server name reported in the `initialize` handshake.
- * @property serverVersion Server version reported in `initialize`; defaults to [DROID_MCP_VERSION].
+ * @property serverName Server name reported in `serverInfo`.
+ * @property serverVersion Server version reported in `serverInfo`; defaults to [DROID_MCP_VERSION].
  * @property readOnly When true, only [ToolAnnotations.readOnlyHint] tools are visible/callable.
  * @property auditSink Optional hook invoked once per `tools/call` with timing and outcome; null disables auditing.
  * @property resources Resource providers served by the `resources/...` methods.
  * @property prompts Prompts served by the `prompts/...` methods; a prompt is listed only while its
  *   [McpPrompt.requiredTools] are all visible.
- * @property notifiesListChanged Whether the transport delivers `notifications/…/list_changed`
- *   (advertised as `listChanged` in the `initialize` capabilities).
+ * @property notifiesListChanged Whether the transport delivers list changes and resource updates
+ *   on `subscriptions/listen` (advertised as `listChanged` and `subscribe` in the capabilities).
  * @property clientPolicy Which tools each client may see and call; null allows every client
  *   everything. Not applied to requests without a client label (in-process).
  */
@@ -111,62 +138,72 @@ class McpProtocolImpl(
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    /**
-     * Running `tools/call`s keyed by (scope, JSON request id), so `notifications/cancelled` can stop
-     * the right one. The scope is the MCP session (the client label when there is none), so one
-     * session can't cancel another's call — even when both use the same token.
-     */
-    private val inFlight = ConcurrentHashMap<Pair<String?, String>, Job>()
+    /** `_meta` with this server's identity, added to every result. */
+    private val serverInfoMeta: JsonObject = buildJsonObject {
+        putJsonObject(McpEnvelope.SERVER_INFO) {
+            put("name", serverName)
+            put("version", serverVersion)
+        }
+    }
 
     /**
-     * Sessions whose client declared the `elicitation` capability at `initialize`. Entries live
-     * exactly as long as the transport's session: it calls [endSession] on DELETE, eviction and stop.
+     * Running `tools/call`s and completions keyed by (client, JSON request id), so
+     * `notifications/cancelled` can stop the right one, and only the caller's own. Two computers
+     * sharing a token can use the same id at once; a key held by more than one call is ambiguous
+     * and cancels nothing (over HTTP, closing the stream still cancels each one).
      */
-    private val elicitationSessions: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val inFlight = ConcurrentHashMap<Pair<String?, String>, List<Job>>()
+
+    private fun trackInFlight(key: Pair<String?, String>, job: Job) {
+        inFlight.merge(key, listOf(job)) { old, new -> old + new }
+    }
+
+    private fun untrackInFlight(key: Pair<String?, String>, job: Job) {
+        inFlight.computeIfPresent(key) { _, jobs -> (jobs - job).ifEmpty { null } }
+    }
+
+    private fun cancelInFlight(key: Pair<String?, String>) {
+        inFlight[key]?.singleOrNull()?.cancel(CancellationException("Cancelled by client"))
+    }
 
     /**
-     * Resource URIs each session subscribed to (`resources/subscribe`). Like [elicitationSessions],
-     * entries live as long as the transport's session.
+     * Where tool calls run. Not the request's own scope: a call waiting for the user's input
+     * outlives the request that started it, and the client's retry picks it up.
      */
-    private val subscriptions = ConcurrentHashMap<String, MutableSet<String>>()
+    private val callScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** A server-to-client request awaiting the client's response, which must come from [owner]'s scope. */
-    private class PendingRequest(val owner: String?, val response: CompletableDeferred<JsonObject>)
-
-    /** Keyed by random ids, so another client can't guess one it never received. */
-    private val pending = ConcurrentHashMap<String, PendingRequest>()
+    /** Tool calls waiting for the client's input, by the `requestState` handed out for them. */
+    private val waiting = ConcurrentHashMap<String, WaitingCall>()
 
     override suspend fun handleMessage(jsonRequest: String): String =
         handleMessage(jsonRequest, clientLabel = null)
 
     override suspend fun handleMessage(jsonRequest: String, clientLabel: String?): String =
-        handleMessage(jsonRequest, clientLabel, sessionId = null, outbound = null)
+        handleMessage(jsonRequest, clientLabel, outbound = null)
 
     /**
-     * Full form used by the HTTP transport. [sessionId] identifies the MCP session (for
-     * capabilities declared at `initialize`); [outbound] carries progress notifications and
-     * elicitation requests for a `tools/call` while it runs. With a null [outbound] both are off.
+     * Full form used by the HTTP transport. [outbound] carries progress notifications for a
+     * `tools/call` while it runs; with a null [outbound] progress is off.
      */
-    internal suspend fun handleMessage(
-        jsonRequest: String,
-        clientLabel: String?,
-        sessionId: String?,
-        outbound: McpOutbound?,
-    ): String {
+    internal suspend fun handleMessage(jsonRequest: String, clientLabel: String?, outbound: McpOutbound?): String {
         val element = try {
             json.parseToJsonElement(jsonRequest)
         } catch (_: Exception) {
             return jsonRpcError(null, -32700, "Parse error")
         }
-        return handleParsed(element, clientLabel, sessionId, outbound)
+        return handleParsed(element, clientLabel, outbound)
     }
 
-    /** As [handleMessage], for a body the transport already parsed (it needs `method` first). */
+    /**
+     * As [handleMessage], for a body the transport already parsed (it needs `method` first).
+     * [clientStillValid] says whether the token that authenticated this request still works; a
+     * tool's question is only parked for the client while it does.
+     */
     internal suspend fun handleParsed(
         element: JsonElement,
         clientLabel: String?,
-        sessionId: String?,
         outbound: McpOutbound?,
+        clientStillValid: () -> Boolean = { true },
     ): String {
         if (element is JsonArray) {
             return jsonRpcError(null, -32600, "Batch requests are not supported")
@@ -183,50 +220,46 @@ class McpProtocolImpl(
         if ((request["jsonrpc"] as? JsonPrimitive)?.contentOrNull != "2.0") {
             return if (id == null) "" else jsonRpcError(id, -32600, "Invalid Request: jsonrpc must be \"2.0\"")
         }
+        // This server sends clients no requests, so a message without a method is never valid.
         val method = (request["method"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-        if (method == null) {
-            // A client-side response (result/error, no method): route it to the waiting server
-            // request, if it's ours and came from the same client. It never gets a reply.
-            if ("result" in request || "error" in request) {
-                val key = (id as? JsonPrimitive)?.contentOrNull
-                val waiting = key?.let { pending[it] }
-                if (waiting != null && waiting.owner == (sessionId ?: clientLabel)) waiting.response.complete(request)
-                return ""
-            }
-            return jsonRpcError(id, -32600, "Invalid Request: missing method")
-        }
+            ?: return jsonRpcError(id, -32600, "Invalid Request: missing method")
 
         // Notifications (no id) must never be answered. notifications/cancelled stops the named
-        // in-flight tools/call; unknown ones (e.g. notifications/roots/list_changed) are ignored.
+        // in-flight request; unknown ones are ignored.
         if (rawId == null) {
             if (method == "notifications/cancelled") {
                 val requestId = ((request["params"] as? JsonObject)?.get("requestId") as? JsonPrimitive)
-                requestId?.let { inFlight[(sessionId ?: clientLabel) to it.toString()]?.cancel(CancellationException("Cancelled by client")) }
+                requestId?.let { cancelInFlight(clientLabel to it.toString()) }
             }
             return ""
         }
 
-        val rawParams = request["params"]
-        val params = when (rawParams) {
+        val params = when (val rawParams = request["params"]) {
             null, is JsonNull -> JsonObject(emptyMap())
             is JsonObject -> rawParams
             else -> return jsonRpcError(id, -32602, "Invalid params: expected an object")
         }
 
+        // A client from before 2026-07-28 opens with initialize; the error names the versions we speak.
+        if (method == "initialize") {
+            return rejection(id, McpEnvelope.unsupportedVersion((params["protocolVersion"] as? JsonPrimitive)?.contentOrNull))
+        }
+        val envelope = when (val check = McpEnvelope.read(params)) {
+            is McpEnvelope.Rejection -> return rejection(id, check)
+            is McpEnvelope.Request -> check
+        }
+
         return try {
             when (method) {
-                "initialize" -> handleInitialize(id, params, sessionId)
+                "server/discover" -> handleDiscover(id)
                 "tools/list" -> handleToolsList(id, clientLabel)
-                "tools/call" -> handleToolsCall(id, params, clientLabel, sessionId, outbound)
-                "resources/list" -> handleResourcesList(id, params, clientLabel, sessionId ?: clientLabel)
+                "tools/call" -> handleToolsCall(id, params, clientLabel, envelope, outbound, clientStillValid)
+                "resources/list" -> handleResourcesList(id, params, clientLabel)
                 "resources/templates/list" -> handleResourceTemplatesList(id, clientLabel)
                 "resources/read" -> handleResourcesRead(id, params, clientLabel)
-                "resources/subscribe" -> handleSubscribe(id, params, clientLabel, sessionId, subscribe = true)
-                "resources/unsubscribe" -> handleSubscribe(id, params, clientLabel, sessionId, subscribe = false)
                 "prompts/list" -> handlePromptsList(id, clientLabel)
                 "prompts/get" -> handlePromptsGet(id, params, clientLabel)
-                "completion/complete" -> handleComplete(id, params, clientLabel, sessionId)
-                "ping" -> jsonRpcResponse(id, JsonObject(emptyMap()))
+                "completion/complete" -> handleComplete(id, params, clientLabel)
                 else -> jsonRpcError(id, -32601, "Method not found: $method")
             }
         } catch (e: CancellationException) {
@@ -234,29 +267,18 @@ class McpProtocolImpl(
         } catch (e: InvalidParamsException) {
             jsonRpcError(id, -32602, "Invalid params: ${e.message}")
         } catch (e: ResourceNotFoundException) {
-            jsonRpcError(id, RESOURCE_NOT_FOUND, "Resource not found", buildJsonObject { put("uri", e.uri) })
+            jsonRpcError(id, -32602, "Resource not found", buildJsonObject { put("uri", e.uri) })
         } catch (_: Exception) {
             jsonRpcError(id, -32603, "Internal error")
         }
     }
 
-    /** Forget per-session state (the HTTP transport calls this when a session ends). */
-    internal fun endSession(sessionId: String) {
-        elicitationSessions.remove(sessionId)
-        subscriptions.remove(sessionId)
-        // Unblock elicitations still waiting on this session; the tool sees a cancel.
-        pending.values.filter { it.owner == sessionId }.forEach { it.response.complete(JsonObject(emptyMap())) }
-    }
+    private fun rejection(id: JsonElement?, rejection: McpEnvelope.Rejection): String =
+        jsonRpcError(id, rejection.code, rejection.message, rejection.data)
 
-    private fun handleInitialize(id: JsonElement?, params: JsonObject, sessionId: String?): String {
-        if (sessionId != null && (params["capabilities"] as? JsonObject)?.get("elicitation") is JsonObject) {
-            elicitationSessions.add(sessionId)
-        }
-        val requested = (params["protocolVersion"] as? JsonPrimitive)?.contentOrNull
-        val negotiated = requested?.takeIf { it in SUPPORTED_PROTOCOL_VERSIONS }
-            ?: SUPPORTED_PROTOCOL_VERSIONS.first()
-        val result = buildJsonObject {
-            put("protocolVersion", negotiated)
+    private fun handleDiscover(id: JsonElement?): String =
+        complete(id, LIST_TTL_MS) {
+            putJsonArray("supportedVersions") { SUPPORTED_PROTOCOL_VERSIONS.forEach { add(JsonPrimitive(it)) } }
             putJsonObject("capabilities") {
                 putJsonObject("tools") { put("listChanged", notifiesListChanged) }
                 putJsonObject("resources") {
@@ -266,39 +288,33 @@ class McpProtocolImpl(
                 putJsonObject("prompts") { put("listChanged", notifiesListChanged) }
                 putJsonObject("completions") {}
             }
-            putJsonObject("serverInfo") {
-                put("name", serverName)
-                put("version", serverVersion)
-            }
         }
-        return jsonRpcResponse(id, result)
-    }
 
-    private fun handleToolsList(id: JsonElement?, clientLabel: String?): String {
-        val tools = visibleTools(clientLabel).map { tool ->
-            buildJsonObject {
-                put("name", tool.name)
-                tool.annotations.title?.let { put("title", it) }
-                put("description", tool.description)
-                put("inputSchema", ToolSchemas.inputSchema(tool))
-                tool.outputSchema?.let { put("outputSchema", ToolSchemas.toJsonElement(it)) }
-                ToolSchemas.annotations(tool.annotations)?.let { put("annotations", it) }
+    private fun handleToolsList(id: JsonElement?, clientLabel: String?): String =
+        complete(id, LIST_TTL_MS) {
+            putJsonArray("tools") {
+                // Same order every time, so a cached list and a fresh one compare equal.
+                visibleTools(clientLabel).sortedBy { it.name }.forEach { tool ->
+                    addJsonObject {
+                        put("name", tool.name)
+                        tool.annotations.title?.let { put("title", it) }
+                        put("description", tool.description)
+                        put("inputSchema", ToolSchemas.inputSchema(tool))
+                        tool.outputSchema?.let { put("outputSchema", ToolSchemas.toJsonElement(it)) }
+                        ToolSchemas.annotations(tool.annotations)?.let { put("annotations", it) }
+                    }
+                }
             }
         }
-        val result = buildJsonObject {
-            putJsonArray("tools") { tools.forEach { add(it) } }
-        }
-        return jsonRpcResponse(id, result)
-    }
 
     private fun visibleToolNames(clientLabel: String?): Set<String> = visibleTools(clientLabel).mapTo(HashSet()) { it.name }
 
     /**
-     * Listings that span several pages, keyed by `<owner>|<snapshot id>`, so later pages come from
+     * Listings that span several pages, keyed by `<client>|<snapshot id>`, so later pages come from
      * the same listing instead of re-querying every provider (and can't shift between pages). The
-     * owner (session, else client) scopes a cursor to whoever got it. Each page drops entries whose
-     * provider has since been hidden, so gating applies mid-pagination. LRU-bounded; an evicted
-     * snapshot falls back to a fresh listing.
+     * client scopes a cursor to whoever got it. Each page drops entries whose provider has since
+     * been hidden, so gating applies mid-pagination. LRU-bounded; an evicted snapshot falls back
+     * to a fresh listing.
      */
     private val listSnapshots: MutableMap<String, List<Pair<ResourceProvider, McpResource>>> = Collections.synchronizedMap(
         object : LinkedHashMap<String, List<Pair<ResourceProvider, McpResource>>>(16, 0.75f, true) {
@@ -307,23 +323,23 @@ class McpProtocolImpl(
         }
     )
 
-    private suspend fun handleResourcesList(id: JsonElement?, params: JsonObject, clientLabel: String?, owner: String?): String {
+    private suspend fun handleResourcesList(id: JsonElement?, params: JsonObject, clientLabel: String?): String {
         val (snapshotId, offset) = parseCursor(params)
         val visibleTools = visibleToolNames(clientLabel)
-        val snapshot = snapshotId?.let { listSnapshots["$owner|$it"] }
+        val snapshot = snapshotId?.let { listSnapshots["$clientLabel|$it"] }
         val listing = snapshot ?: resources.listVisible(visibleTools, registry.toolTimeoutMs)
         if (offset > listing.size) throw InvalidParamsException("cursor is out of range")
         val more = offset + PAGE_SIZE < listing.size
         val nextId = when {
             !more -> null
             snapshot != null -> snapshotId
-            else -> UUID.randomUUID().toString().also { listSnapshots["$owner|$it"] = listing }
+            else -> UUID.randomUUID().toString().also { listSnapshots["$clientLabel|$it"] = listing }
         }
         val stillVisible = resources.visibleProviders(visibleTools).toSet()
         val page = listing.subList(offset, minOf(offset + PAGE_SIZE, listing.size))
             .filter { (provider, _) -> provider in stillVisible }
             .map { it.second }
-        return jsonRpcResponse(id, buildJsonObject {
+        return complete(id, LIST_TTL_MS) {
             putJsonArray("resources") {
                 page.forEach { r ->
                     addJsonObject {
@@ -337,55 +353,119 @@ class McpProtocolImpl(
                 }
             }
             if (nextId != null) put("nextCursor", "$nextId:${offset + PAGE_SIZE}")
+        }
+    }
+
+    /** What a `subscriptions/listen` stream carries, as the server agreed to it. */
+    internal class SubscriptionFilter(
+        val toolsListChanged: Boolean,
+        val promptsListChanged: Boolean,
+        val resourcesListChanged: Boolean,
+        val resourceUris: Set<String>,
+    )
+
+    /** The outcome of [openSubscription]. */
+    internal sealed interface Listen {
+        /** Stream [acknowledgement] first, then the notifications [filter] allows. */
+        class Open(val subscriptionId: JsonElement, val filter: SubscriptionFilter, val acknowledgement: String) : Listen
+
+        /** Answer with [response] instead of a stream. */
+        class Refused(val response: String) : Listen
+    }
+
+    /**
+     * Opens a `subscriptions/listen` for [clientLabel] from its parsed request. The subscription
+     * id is the request's id. The server honours the list-change flags as asked and, of the first
+     * [MAX_SUBSCRIPTIONS] distinct resource URIs, those this client can read now; the
+     * acknowledgement says which.
+     */
+    internal fun openSubscription(request: JsonObject, clientLabel: String?): Listen {
+        val id = request["id"] as? JsonPrimitive
+        if (id == null || id is JsonNull) return Listen.Refused(jsonRpcError(null, -32600, "Invalid Request: subscriptions/listen needs an id"))
+        val params = request["params"] as? JsonObject ?: JsonObject(emptyMap())
+        when (val check = McpEnvelope.read(params)) {
+            is McpEnvelope.Rejection -> return Listen.Refused(rejection(id, check))
+            is McpEnvelope.Request -> Unit
+        }
+        if (!notifiesListChanged) return Listen.Refused(jsonRpcError(id, -32601, "Method not found: subscriptions/listen"))
+        val requested = when (val raw = params["notifications"]) {
+            null, is JsonNull -> JsonObject(emptyMap())
+            is JsonObject -> raw
+            else -> return Listen.Refused(jsonRpcError(id, -32602, "Invalid params: notifications must be an object"))
+        }
+        fun flag(name: String): Boolean? = when (val v = requested[name]) {
+            null, is JsonNull -> false
+            is JsonPrimitive -> v.booleanOrNull
+            else -> null
+        }
+        val tools = flag("toolsListChanged")
+        val promptsFlag = flag("promptsListChanged")
+        val resourcesFlag = flag("resourcesListChanged")
+        if (tools == null || promptsFlag == null || resourcesFlag == null) {
+            return Listen.Refused(jsonRpcError(id, -32602, "Invalid params: list-change flags must be booleans"))
+        }
+        val uris = when (val raw = requested["resourceSubscriptions"]) {
+            null, is JsonNull -> emptyList()
+            is JsonArray -> raw.map {
+                (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content
+                    ?: return Listen.Refused(jsonRpcError(id, -32602, "Invalid params: resourceSubscriptions must be strings"))
+            }
+            else -> return Listen.Refused(jsonRpcError(id, -32602, "Invalid params: resourceSubscriptions must be an array"))
+        }
+        // Only the first MAX_SUBSCRIPTIONS distinct URIs are considered, so a huge list costs nothing extra.
+        val visible = visibleToolNames(clientLabel)
+        val readable = uris.asSequence().distinct().take(MAX_SUBSCRIPTIONS)
+            .filter { resources.providerFor(it, visible) != null }
+            .toSet()
+        val filter = SubscriptionFilter(tools, promptsFlag, resourcesFlag, readable)
+        val acknowledgement = notification("notifications/subscriptions/acknowledged", id) {
+            putJsonObject("notifications") {
+                if (filter.toolsListChanged) put("toolsListChanged", true)
+                if (filter.promptsListChanged) put("promptsListChanged", true)
+                if (filter.resourcesListChanged) put("resourcesListChanged", true)
+                if (filter.resourceUris.isNotEmpty()) putJsonArray("resourceSubscriptions") { filter.resourceUris.forEach { add(JsonPrimitive(it)) } }
+            }
+        }
+        return Listen.Open(id, filter, acknowledgement)
+    }
+
+    /** Whether [clientLabel] can read [uri] now (its provider is visible to it). */
+    internal fun canRead(clientLabel: String?, uri: String): Boolean =
+        resources.providerFor(uri, visibleToolNames(clientLabel)) != null
+
+    /** A `notifications/<kind>/list_changed` for the subscription [subscriptionId]. */
+    internal fun listChangedNotification(kind: ListKind, subscriptionId: JsonElement): String =
+        notification("notifications/${kind.wireName}/list_changed", subscriptionId) {}
+
+    /** A `notifications/resources/updated` for [uri] on the subscription [subscriptionId]. */
+    internal fun resourceUpdatedNotification(uri: String, subscriptionId: JsonElement): String =
+        notification("notifications/resources/updated", subscriptionId) { put("uri", uri) }
+
+    /** The response that ends the subscription [subscriptionId] when the server closes it. */
+    internal fun subscriptionEnded(subscriptionId: JsonElement): String =
+        jsonRpcResponse(subscriptionId, buildJsonObject {
+            put("resultType", "complete")
+            putJsonObject("_meta") {
+                put(McpEnvelope.SUBSCRIPTION_ID, subscriptionId)
+                serverInfoMeta.forEach { (k, v) -> put(k, v) }
+            }
         })
-    }
 
-    /**
-     * `resources/subscribe` and `resources/unsubscribe`. Needs a session (the updates go out on its
-     * server stream), so only over HTTP. Subscribing needs a provider this client can read [uri]
-     * from; unsubscribing never fails.
-     */
-    private fun handleSubscribe(
-        id: JsonElement?,
-        params: JsonObject,
-        clientLabel: String?,
-        sessionId: String?,
-        subscribe: Boolean,
-    ): String {
-        if (!notifiesListChanged || sessionId == null) {
-            return jsonRpcError(id, -32601, "Method not found: resources/${if (subscribe) "subscribe" else "unsubscribe"}")
-        }
-        val uri = (params["uri"] as? JsonPrimitive)?.takeIf { it.isString }?.content
-            ?: throw InvalidParamsException("missing or non-string uri")
-        if (!subscribe) {
-            subscriptions[sessionId]?.remove(uri)
-            return jsonRpcResponse(id, JsonObject(emptyMap()))
-        }
-        resources.providerFor(uri, visibleToolNames(clientLabel)) ?: throw ResourceNotFoundException(uri)
-        val uris = subscriptions.computeIfAbsent(sessionId) { ConcurrentHashMap.newKeySet() }
-        if (uri !in uris && uris.size >= MAX_SUBSCRIPTIONS) {
-            throw InvalidParamsException("at most $MAX_SUBSCRIPTIONS subscriptions per session")
-        }
-        uris += uri
-        return jsonRpcResponse(id, JsonObject(emptyMap()))
-    }
-
-    /**
-     * The `notifications/resources/updated` message for [sessionId], or null when it didn't
-     * subscribe to [uri] or [clientLabel] can't read it any more (the tool behind it was gated off).
-     */
-    internal fun resourceUpdatedNotification(sessionId: String, clientLabel: String?, uri: String): String? {
-        if (subscriptions[sessionId]?.contains(uri) != true) return null
-        resources.providerFor(uri, visibleToolNames(clientLabel)) ?: return null
-        return Json.encodeToString(JsonObject.serializer(), buildJsonObject {
+    private fun notification(method: String, subscriptionId: JsonElement, params: JsonObjectBuilder.() -> Unit): String =
+        Json.encodeToString(JsonObject.serializer(), buildJsonObject {
             put("jsonrpc", "2.0")
-            put("method", "notifications/resources/updated")
-            putJsonObject("params") { put("uri", uri) }
+            put("method", method)
+            putJsonObject("params") {
+                putJsonObject("_meta") { put(McpEnvelope.SUBSCRIPTION_ID, subscriptionId) }
+                params()
+            }
         })
-    }
+
+    /** Which catalogue changed, for [listChangedNotification]. */
+    internal enum class ListKind(val wireName: String) { TOOLS("tools"), RESOURCES("resources"), PROMPTS("prompts") }
 
     private fun handleResourceTemplatesList(id: JsonElement?, clientLabel: String?): String =
-        jsonRpcResponse(id, buildJsonObject {
+        complete(id, LIST_TTL_MS) {
             putJsonArray("resourceTemplates") {
                 resources.visibleProviders(visibleToolNames(clientLabel)).flatMap { it.templates }.forEach { t ->
                     addJsonObject {
@@ -397,7 +477,7 @@ class McpProtocolImpl(
                     }
                 }
             }
-        })
+        }
 
     private suspend fun handleResourcesRead(id: JsonElement?, params: JsonObject, clientLabel: String?): String {
         val uri = (params["uri"] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -425,7 +505,8 @@ class McpProtocolImpl(
             throw ResourceNotFoundException(uri)
         }
         audit(ToolResult.success(mapOf("uri" to uri)))
-        return jsonRpcResponse(id, buildJsonObject {
+        // Live data (notifications, messages): stale as soon as it's read.
+        return complete(id, cacheTtlMs = 0) {
             putJsonArray("contents") {
                 contents.forEach { c ->
                     addJsonObject {
@@ -438,13 +519,13 @@ class McpProtocolImpl(
                     }
                 }
             }
-        })
+        }
     }
 
     private fun visiblePrompts(clientLabel: String?): List<McpPrompt> = prompts.visiblePrompts(visibleToolNames(clientLabel))
 
     private fun handlePromptsList(id: JsonElement?, clientLabel: String?): String =
-        jsonRpcResponse(id, buildJsonObject {
+        complete(id, LIST_TTL_MS) {
             putJsonArray("prompts") {
                 visiblePrompts(clientLabel).forEach { prompt ->
                     addJsonObject {
@@ -463,7 +544,7 @@ class McpProtocolImpl(
                     }
                 }
             }
-        })
+        }
 
     private suspend fun handlePromptsGet(id: JsonElement?, params: JsonObject, clientLabel: String?): String {
         val name = (params["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -485,7 +566,7 @@ class McpProtocolImpl(
         } catch (e: IllegalArgumentException) {
             throw InvalidParamsException(e.message ?: "invalid arguments")
         }
-        return jsonRpcResponse(id, buildJsonObject {
+        return complete(id) {
             result.description?.let { put("description", it) }
             putJsonArray("messages") {
                 result.messages.forEach { message ->
@@ -498,7 +579,7 @@ class McpProtocolImpl(
                     }
                 }
             }
-        })
+        }
     }
 
     /**
@@ -508,7 +589,7 @@ class McpProtocolImpl(
      * yields no values. Clients send one per keystroke, so `notifications/cancelled` stops a
      * superseded one like a `tools/call` (and it gets no response).
      */
-    private suspend fun handleComplete(id: JsonElement?, params: JsonObject, clientLabel: String?, sessionId: String?): String {
+    private suspend fun handleComplete(id: JsonElement?, params: JsonObject, clientLabel: String?): String {
         val ref = params["ref"] as? JsonObject ?: throw InvalidParamsException("missing ref")
         val argument = params["argument"] as? JsonObject ?: throw InvalidParamsException("missing argument")
         val argName = (argument["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -540,15 +621,15 @@ class McpProtocolImpl(
             }
             else -> throw InvalidParamsException("ref.type must be ref/prompt or ref/resource")
         }
-        val key = (sessionId ?: clientLabel) to id.toString()
+        val key = clientLabel to id.toString()
         val outcome = try {
             coroutineScope {
                 val call = async { runProvider(minOf(registry.toolTimeoutMs, COMPLETION_TIMEOUT_MS), completer) }
-                inFlight[key] = call
+                trackInFlight(key, call)
                 try {
                     call.await()
                 } finally {
-                    inFlight.remove(key, call)
+                    untrackInFlight(key, call)
                 }
             }
         } catch (e: CancellationException) {
@@ -557,13 +638,13 @@ class McpProtocolImpl(
             return ""
         }
         val values = outcome?.getOrNull().orEmpty().distinct()
-        return jsonRpcResponse(id, buildJsonObject {
+        return complete(id) {
             putJsonObject("completion") {
                 putJsonArray("values") { values.take(MAX_COMPLETIONS).forEach { add(it) } }
                 put("total", values.size)
                 put("hasMore", values.size > MAX_COMPLETIONS)
             }
-        })
+        }
     }
 
     /** [CompletionContext.callTool]: only visible, read-only tools that need no confirmation. */
@@ -601,31 +682,73 @@ class McpProtocolImpl(
     /** Provider code, bounded like a tool call; see [runProvider]. */
     private suspend fun <T> onIo(block: suspend () -> T): Result<T>? = runProvider(registry.toolTimeoutMs, block)
 
-    /** A `notifications/<kind>/list_changed` message for the transport to push. */
-    internal fun listChangedNotification(kind: ListKind): String =
-        Json.encodeToString(JsonObject.serializer(), buildJsonObject {
-            put("jsonrpc", "2.0")
-            put("method", "notifications/${kind.wireName}/list_changed")
-        })
+    /** A question a running tool asked through [elicit][io.droidmcp.core.elicit]; null answer means cancel. */
+    private class InputRequest(val message: String, val schema: Map<String, Any>) {
+        val answer = CompletableDeferred<JsonObject?>()
+    }
 
-    /** Which catalogue changed, for [listChangedNotification]. */
-    internal enum class ListKind(val wireName: String) { TOOLS("tools"), RESOURCES("resources"), PROMPTS("prompts") }
+    /**
+     * One `tools/call`, which may span several requests when the tool asks the user for input.
+     * [progress] routes [reportProgress][io.droidmcp.core.reportProgress] to whichever request is
+     * serving the call now.
+     */
+    private class ToolCall(
+        val clientLabel: String?,
+        val toolName: String,
+        val arguments: JsonObject,
+        val argumentsJson: String?,
+        val clientStillValid: () -> Boolean,
+        val startedAt: Long = System.nanoTime(),
+    ) {
+        lateinit var job: Deferred<ToolResult>
+        val questions = Channel<InputRequest>(Channel.UNLIMITED)
+        @Volatile var progress: (suspend (ProgressUpdate) -> Unit)? = null
+
+        /** Set when the client stopped answering: any further question is cancelled at once. */
+        @Volatile var abandoned = false
+
+        suspend fun ask(message: String, schema: Map<String, Any>): ElicitationResult {
+            if (abandoned) return ElicitationResult(ElicitationResult.Action.CANCEL)
+            val question = InputRequest(message, schema)
+            questions.send(question)
+            val result = question.answer.await() ?: return ElicitationResult(ElicitationResult.Action.CANCEL)
+            val action = when ((result["action"] as? JsonPrimitive)?.contentOrNull) {
+                "accept" -> ElicitationResult.Action.ACCEPT
+                "decline" -> ElicitationResult.Action.DECLINE
+                else -> ElicitationResult.Action.CANCEL
+            }
+            val content = (result["content"] as? JsonObject)
+                ?.entries?.associate { (k, v) -> k to v.toNativeValue() }
+                .orEmpty()
+            return ElicitationResult(action, if (action == ElicitationResult.Action.ACCEPT) content else emptyMap())
+        }
+    }
+
+    /**
+     * A [ToolCall] parked until the client answers [question]; [expiry] abandons it, and so does
+     * the tool ending first (its timeout ran out), through [onToolEnd].
+     */
+    private class WaitingCall(val call: ToolCall, val question: InputRequest, val expiry: Job) {
+        @Volatile var onToolEnd: DisposableHandle? = null
+    }
 
     private suspend fun handleToolsCall(
         id: JsonElement?,
         params: JsonObject,
         clientLabel: String?,
-        sessionId: String?,
+        envelope: McpEnvelope.Request,
         outbound: McpOutbound?,
+        clientStillValid: () -> Boolean,
     ): String {
         val toolName = (params["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?: throw InvalidParamsException("missing or non-string tool name")
-        val rawArguments = params["arguments"]
-        val argumentsObject = when (rawArguments) {
+        val argumentsObject = when (val rawArguments = params["arguments"]) {
             null, is JsonNull -> null
             is JsonObject -> rawArguments
             else -> throw InvalidParamsException("arguments must be an object")
         }
+        if (params["requestState"] != null) return resumeToolCall(id, params, toolName, argumentsObject, clientLabel, outbound)
+        if (params["inputResponses"] != null) throw InvalidParamsException("inputResponses without requestState")
         val argumentsJson = argumentsObject?.toString()
 
         if (readOnly) {
@@ -633,13 +756,13 @@ class McpProtocolImpl(
             if (tool != null && !tool.annotations.readOnlyHint) {
                 val message = "Tool '$toolName' is not available in read-only mode"
                 recordAudit(toolName, clientLabel, argumentsJson, ToolResult.error(message), 0)
-                return jsonRpcResponse(id, errorContent(message))
+                return complete(id, content = errorContent(message))
             }
         }
         registry.getTool(toolName)?.takeUnless { allowedFor(clientLabel, it) }?.let {
             val message = "Tool '$toolName' is not available to this client"
             recordAudit(toolName, clientLabel, argumentsJson, ToolResult.error(TOOL_NOT_ALLOWED, message), 0)
-            return jsonRpcResponse(id, errorContent(message))
+            return complete(id, content = errorContent(message))
         }
         // A JSON null value is dropped rather than kept as a null entry — tools read params via
         // `params["x"] as? Type`, which already treats a missing key the same as an explicit
@@ -648,38 +771,183 @@ class McpProtocolImpl(
             args.entries.mapNotNull { (k, v) -> v.toNativeValue()?.let { k to it } }.toMap()
         } ?: emptyMap()
 
-        val startedAt = System.nanoTime()
-        val key = (sessionId ?: clientLabel) to id.toString()
-        val toolResult = try {
-            coroutineScope {
-                val call = async(callContext(params, sessionId, outbound)) {
-                    registry.executeTool(toolName, arguments, clientLabel)
+        val call = ToolCall(clientLabel, toolName, argumentsObject ?: JsonObject(emptyMap()), argumentsJson, clientStillValid)
+        var context: CoroutineContext = ProgressSink { update -> call.progress?.invoke(update) }
+        if (envelope.formElicitation) context += ElicitationSink { message, schema -> call.ask(message, schema) }
+        call.job = callScope.async(context, start = CoroutineStart.LAZY) {
+            registry.executeTool(toolName, arguments, clientLabel)
+        }
+        return serveToolCall(call, id, params, outbound)
+    }
+
+    /**
+     * A `tools/call` retry carrying the client's answer: resumes the call parked under its
+     * `requestState`, which must have been issued to this client for the same tool and arguments.
+     * Without an answer the question is asked again under a new `requestState`.
+     */
+    private suspend fun resumeToolCall(
+        id: JsonElement?,
+        params: JsonObject,
+        toolName: String,
+        arguments: JsonObject?,
+        clientLabel: String?,
+        outbound: McpOutbound?,
+    ): String {
+        val state = (params["requestState"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?: throw InvalidParamsException("requestState must be a string")
+        val parked = waiting[state]
+        if (parked == null || parked.call.clientLabel != clientLabel) throw InvalidParamsException("unknown or expired requestState")
+        if (parked.call.toolName != toolName || parked.call.arguments != (arguments ?: JsonObject(emptyMap()))) {
+            throw InvalidParamsException("a retry must repeat the original tool name and arguments")
+        }
+        // One use only: a second retry with the same state finds nothing.
+        if (!waiting.remove(state, parked)) throw InvalidParamsException("unknown or expired requestState")
+        parked.expiry.cancel()
+        parked.onToolEnd?.dispose()
+        // The tool may have been disabled, or taken from this client, while it waited.
+        if (visibleTools(clientLabel).none { it.name == toolName }) {
+            abandon(parked)
+            return complete(id, content = errorContent("Tool '$toolName' is no longer available to this client"))
+        }
+        val responses = params["inputResponses"] as? JsonObject
+        val answer = responses?.get(INPUT_KEY) as? JsonObject
+            ?: return askClient(id, parked.call, parked.question) ?: run {
+                parked.question.answer.complete(null)
+                serveToolCall(parked.call, id, params, outbound)
+            }
+        parked.question.answer.complete(answer)
+        return serveToolCall(parked.call, id, params, outbound)
+    }
+
+    /**
+     * Runs [call] (or keeps waiting for it) on behalf of request [id] until it finishes or asks
+     * the user something. A question parks the call and answers `input_required`. Cancelling
+     * this request — the client closed the stream, or sent `notifications/cancelled` — cancels
+     * the call, which then gets no response.
+     */
+    private suspend fun serveToolCall(call: ToolCall, id: JsonElement?, params: JsonObject, outbound: McpOutbound?): String {
+        val progressToken = (params["_meta"] as? JsonObject)?.get("progressToken") as? JsonPrimitive
+        call.progress = if (outbound != null && progressToken != null) {
+            { update -> outbound.send(progressNotification(progressToken, update)) }
+        } else null
+        val key = call.clientLabel to id.toString()
+        trackInFlight(key, call.job)
+        try {
+            call.job.start()
+            while (true) {
+                val next: Any = select {
+                    call.job.onAwait { it }
+                    call.questions.onReceive { it }
                 }
-                inFlight[key] = call
-                try {
-                    call.await()
-                } finally {
-                    inFlight.remove(key, call)
+                if (next is InputRequest) {
+                    // At capacity the question is dropped (the tool sees a cancel) and the call goes on.
+                    askClient(id, call, next)?.let { return it }
+                    next.answer.complete(null)
+                    continue
                 }
+                val toolResult = next as ToolResult
+                recordAudit(call.toolName, call.clientLabel, call.argumentsJson, toolResult, call.elapsedMs())
+                return toolCallResponse(id, toolResult)
             }
         } catch (e: CancellationException) {
+            call.job.cancel()
             // Rethrow if this handler itself was cancelled; otherwise the client cancelled the call.
-            currentCoroutineContext().ensureActive()
-            val durationMs = (System.nanoTime() - startedAt) / 1_000_000
-            recordAudit(toolName, clientLabel, argumentsJson, ToolResult.error("cancelled", "by client"), durationMs)
+            val handlerCancelled = !currentCoroutineContext().isActive
+            recordAudit(call.toolName, call.clientLabel, call.argumentsJson, ToolResult.error("cancelled", "by client"), call.elapsedMs())
+            if (handlerCancelled) throw e
             // JSON-RPC: a cancelled request gets no response (the HTTP transport answers 202).
             return ""
+        } finally {
+            call.progress = null
+            untrackInFlight(key, call.job)
         }
-        val durationMs = (System.nanoTime() - startedAt) / 1_000_000
-        recordAudit(toolName, clientLabel, argumentsJson, toolResult, durationMs)
+    }
 
-        return if (toolResult.isSuccess) {
-            // Image payloads travel once, as image blocks, not also inside the JSON.
-            val imageKeys = toolResult.images.mapNotNull { it.dataKey }.toSet()
-            val structured = buildJsonObject {
-                toolResult.data?.forEach { (k, v) -> if (k !in imageKeys) put(k, ToolSchemas.toJsonElement(v)) }
+    private fun ToolCall.elapsedMs(): Long = (System.nanoTime() - startedAt) / 1_000_000
+
+    /**
+     * Parks [call] until the client answers [question] and returns the `input_required` result
+     * asking it, or null when too many calls are already waiting, overall or from this client,
+     * or the client's token no longer works.
+     */
+    private fun askClient(id: JsonElement?, call: ToolCall, question: InputRequest): String? {
+        if (waiting.size >= MAX_WAITING_CALLS) return null
+        if (waiting.values.count { it.call.clientLabel == call.clientLabel } >= MAX_WAITING_PER_CLIENT) return null
+        val state = UUID.randomUUID().toString()
+        val expiry = callScope.launch(start = CoroutineStart.LAZY) {
+            delay(INPUT_WAIT_MS)
+            waiting.remove(state)?.let(::abandon)
+        }
+        val parked = WaitingCall(call, question, expiry)
+        waiting[state] = parked
+        // Checked after the put: a token revoked meanwhile either sees this entry in its sweep
+        // or fails this check, so a question is never parked for a dead token.
+        if (!call.clientStillValid()) {
+            waiting.remove(state, parked)
+            return null
+        }
+        expiry.start()
+        // The tool's own timeout can end it while it waits; then the slot is free at once.
+        parked.onToolEnd = call.job.invokeOnCompletion {
+            if (waiting.remove(state, parked)) {
+                expiry.cancel()
+                abandon(parked)
             }
-            val content = buildJsonArray {
+        }
+        return jsonRpcResponse(id, buildJsonObject {
+            put("resultType", "input_required")
+            putJsonObject("inputRequests") {
+                putJsonObject(INPUT_KEY) {
+                    put("method", "elicitation/create")
+                    putJsonObject("params") {
+                        put("mode", "form")
+                        put("message", question.message)
+                        put("requestedSchema", ToolSchemas.toJsonElement(question.schema))
+                    }
+                }
+            }
+            put("requestState", state)
+            put("_meta", serverInfoMeta)
+        })
+    }
+
+    /**
+     * The client never came back: the tool sees a cancel (now and for any later question) and
+     * winds down on its own, bounded by the tool timeout; its outcome is audited when it ends.
+     */
+    private fun abandon(parked: WaitingCall) {
+        val call = parked.call
+        call.abandoned = true
+        call.job.invokeOnCompletion { cause ->
+            @OptIn(ExperimentalCoroutinesApi::class)
+            val result = if (cause == null) call.job.getCompleted() else ToolResult.error("cancelled", "the client never answered")
+            recordAudit(call.toolName, call.clientLabel, call.argumentsJson, result, call.elapsedMs())
+        }
+        parked.question.answer.complete(null)
+    }
+
+    /**
+     * Stop the calls waiting for input from clients [matching] their label (all, when the
+     * transport stops; one, when its token is revoked or replaced); their retries get `-32602`.
+     */
+    internal fun abandonWaitingCalls(matching: (String?) -> Boolean = { true }) {
+        waiting.entries.filter { matching(it.value.call.clientLabel) }.forEach { (state, parked) ->
+            if (waiting.remove(state, parked)) {
+                parked.expiry.cancel()
+                abandon(parked)
+            }
+        }
+    }
+
+    private fun toolCallResponse(id: JsonElement?, toolResult: ToolResult): String {
+        if (!toolResult.isSuccess) return complete(id, content = errorContent(toolResult.errorMessage ?: "Unknown error"))
+        // Image payloads travel once, as image blocks, not also inside the JSON.
+        val imageKeys = toolResult.images.mapNotNull { it.dataKey }.toSet()
+        val structured = buildJsonObject {
+            toolResult.data?.forEach { (k, v) -> if (k !in imageKeys) put(k, ToolSchemas.toJsonElement(v)) }
+        }
+        return complete(id) {
+            putJsonArray("content") {
                 addJsonObject {
                     put("type", "text")
                     put("text", Json.encodeToString(JsonObject.serializer(), structured))
@@ -692,33 +960,9 @@ class McpProtocolImpl(
                     }
                 }
             }
-            jsonRpcResponse(id, buildJsonObject {
-                put("content", content)
-                // 2025-06-18+: the same payload as typed JSON; older clients ignore it.
-                put("structuredContent", structured)
-                put("isError", false)
-            })
-        } else {
-            jsonRpcResponse(id, errorContent(toolResult.errorMessage ?: "Unknown error"))
+            put("structuredContent", structured)
+            put("isError", false)
         }
-    }
-
-    /** Progress and elicitation sinks for one call, when the transport can stream to the client. */
-    private fun callContext(
-        params: JsonObject,
-        sessionId: String?,
-        outbound: McpOutbound?,
-    ): CoroutineContext {
-        if (outbound == null) return EmptyCoroutineContext
-        var context: CoroutineContext = EmptyCoroutineContext
-        val progressToken = (params["_meta"] as? JsonObject)?.get("progressToken") as? JsonPrimitive
-        if (progressToken != null) {
-            context += ProgressSink { update -> outbound.send(progressNotification(progressToken, update)) }
-        }
-        if (sessionId != null && sessionId in elicitationSessions) {
-            context += ElicitationSink { message, schema -> requestElicitation(outbound, sessionId, message, schema) }
-        }
-        return context
     }
 
     private fun progressNotification(token: JsonPrimitive, update: ProgressUpdate): String =
@@ -732,41 +976,6 @@ class McpProtocolImpl(
                 update.message?.let { put("message", it) }
             }
         })
-
-    private suspend fun requestElicitation(
-        outbound: McpOutbound,
-        owner: String,
-        message: String,
-        schema: Map<String, Any>,
-    ): ElicitationResult {
-        val requestId = "droidmcp-${UUID.randomUUID()}"
-        val response = CompletableDeferred<JsonObject>()
-        pending[requestId] = PendingRequest(owner, response)
-        try {
-            outbound.send(Json.encodeToString(JsonObject.serializer(), buildJsonObject {
-                put("jsonrpc", "2.0")
-                put("id", requestId)
-                put("method", "elicitation/create")
-                putJsonObject("params") {
-                    put("message", message)
-                    put("requestedSchema", ToolSchemas.toJsonElement(schema))
-                }
-            }))
-            val result = response.await()["result"] as? JsonObject
-                ?: return ElicitationResult(ElicitationResult.Action.CANCEL)
-            val action = when ((result["action"] as? JsonPrimitive)?.contentOrNull) {
-                "accept" -> ElicitationResult.Action.ACCEPT
-                "decline" -> ElicitationResult.Action.DECLINE
-                else -> ElicitationResult.Action.CANCEL
-            }
-            val content = (result["content"] as? JsonObject)
-                ?.entries?.associate { (k, v) -> k to v.toNativeValue() }
-                .orEmpty()
-            return ElicitationResult(action, if (action == ElicitationResult.Action.ACCEPT) content else emptyMap())
-        } finally {
-            pending.remove(requestId)
-        }
-    }
 
     private fun errorContent(message: String): JsonObject = buildJsonObject {
         putJsonArray("content") {
@@ -803,6 +1012,27 @@ class McpProtocolImpl(
         }
     }
 
+    /**
+     * A `resultType: "complete"` response with [content]'s fields (or [build]'s) and the server's
+     * identity. [cacheTtlMs] marks a cacheable result: it adds `ttlMs` and `cacheScope`, always
+     * `private` since what a client sees depends on its token.
+     */
+    private fun complete(
+        id: JsonElement?,
+        cacheTtlMs: Long? = null,
+        content: JsonObject? = null,
+        build: JsonObjectBuilder.() -> Unit = {},
+    ): String = jsonRpcResponse(id, buildJsonObject {
+        put("resultType", "complete")
+        content?.forEach { (k, v) -> put(k, v) }
+        build()
+        if (cacheTtlMs != null) {
+            put("ttlMs", cacheTtlMs)
+            put("cacheScope", "private")
+        }
+        put("_meta", serverInfoMeta)
+    })
+
     private fun jsonRpcResponse(id: JsonElement?, result: JsonObject): String =
         Json.encodeToString(JsonObject.serializer(), buildJsonObject {
             put("jsonrpc", "2.0")
@@ -821,44 +1051,18 @@ class McpProtocolImpl(
             }
         })
 
-    /**
-     * Converts a [JsonElement] into the plain Kotlin type tool `execute()` implementations
-     * actually check for (`as? Number`, `as? Boolean`, `as? List<*>`, `as? Map<*, *>`, `toString()`).
-     *
-     * Every non-string JSON primitive — numbers, booleans — used to fall through to
-     * [JsonPrimitive.content] regardless of type, which is *always* the raw string form (`"5"`,
-     * `"true"`) even for a bare JSON number or boolean literal. Arrays and objects used to become
-     * their `toString()` JSON text. The net effect: any tool parameter that wasn't already a JSON
-     * string silently became a `String` here, so `params["x"] as? Number`/`as? Boolean`/`as? List<*>`
-     * in every tool's `execute()` always failed and fell back to that parameter's default — meaning
-     * non-string arguments sent over the HTTP transport were never honored.
-     */
-    private fun JsonElement.toNativeValue(): Any? = when (this) {
-        is JsonNull -> null
-        is JsonPrimitive -> when {
-            this.isString -> this.content
-            this.content == "true" -> true
-            this.content == "false" -> false
-            else -> this.content.toLongOrNull() ?: this.content.toDoubleOrNull() ?: this.content
-        }
-        is JsonArray -> this.map { it.toNativeValue() }
-        is JsonObject -> this.entries.associate { (k, v) -> k to v.toNativeValue() }
-    }
-
     /** Thrown by handlers for structurally bad params; mapped to a `-32602` with the request id. */
     private class InvalidParamsException(message: String) : Exception(message)
 
-    /** Thrown when no provider can read a URI; mapped to MCP's `-32002` with the uri in `data`. */
+    /** Thrown when no provider can read a URI; mapped to `-32602` with the uri in `data`. */
     private class ResourceNotFoundException(val uri: String) : Exception("Resource not found: $uri")
 
     companion object {
         /**
-         * MCP protocol revisions this server speaks, newest first. `initialize` echoes the
-         * client's version when listed here and otherwise offers the first entry; the HTTP
-         * transport rejects an `MCP-Protocol-Version` header outside this list.
+         * MCP protocol revisions this server speaks, newest first. Every request names one in
+         * `_meta` (and over HTTP in the `MCP-Protocol-Version` header); others get `-32022`.
          */
-        val SUPPORTED_PROTOCOL_VERSIONS: List<String> =
-            listOf("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+        val SUPPORTED_PROTOCOL_VERSIONS: List<String> = listOf("2026-07-28")
 
         /** Error code recorded in the audit log for a `tools/call` the [ClientToolPolicy] refused. */
         const val TOOL_NOT_ALLOWED = "tool_not_allowed"
@@ -872,22 +1076,64 @@ class McpProtocolImpl(
         /** Longest a `completion/complete` may run (capped by the tool timeout); it answers a keystroke. */
         const val COMPLETION_TIMEOUT_MS = 5_000L
 
+        /**
+         * Longest a tool waits for the client to come back with the user's answer. The tool's own
+         * timeout ([ToolRegistry.toolTimeoutMs], 5 minutes by default) usually ends it sooner.
+         */
+        const val INPUT_WAIT_MS = 10 * 60_000L
+
         /** Most values one `completion/complete` reply carries (the MCP limit). */
         private const val MAX_COMPLETIONS = 100
 
-        /** Server-defined JSON-RPC code for a read the host's confirmer declined. */
-        private const val REQUEST_DECLINED = -32001
+        /**
+         * Server-defined JSON-RPC code for a read the host's confirmer declined; outside
+         * `-32768..-32000`, which JSON-RPC and MCP reserve.
+         */
+        const val REQUEST_DECLINED = -31001
 
         /** Multi-page `resources/list` snapshots kept for follow-up pages. */
         private const val MAX_LIST_SNAPSHOTS = 16
 
-        /** MCP's error code for `resources/read` on an unknown URI. */
-        private const val RESOURCE_NOT_FOUND = -32002
-
         /** Items per `resources/list` page. */
         private const val PAGE_SIZE = 100
 
-        /** Most resources one session may subscribe to. */
+        /** Most resources one subscription may watch. */
         private const val MAX_SUBSCRIPTIONS = 100
+
+        /** Most tool calls waiting for input at once, across clients. */
+        private const val MAX_WAITING_CALLS = 64
+
+        /** Most tool calls one client may have waiting for input, so it can't use up the rest. */
+        private const val MAX_WAITING_PER_CLIENT = 8
+
+        /** How long clients may cache lists and `server/discover`; changes also reach listeners at once. */
+        private const val LIST_TTL_MS = 60_000L
+
+        /** The `inputRequests` key of an elicitation (a tool asks one question at a time). */
+        private const val INPUT_KEY = "elicitation"
+
+        /**
+         * Converts a [JsonElement] into the plain Kotlin type tool `execute()` implementations
+         * actually check for (`as? Number`, `as? Boolean`, `as? List<*>`, `as? Map<*, *>`, `toString()`).
+         *
+         * Every non-string JSON primitive — numbers, booleans — used to fall through to
+         * [JsonPrimitive.content] regardless of type, which is *always* the raw string form (`"5"`,
+         * `"true"`) even for a bare JSON number or boolean literal. Arrays and objects used to become
+         * their `toString()` JSON text. The net effect: any tool parameter that wasn't already a JSON
+         * string silently became a `String` here, so `params["x"] as? Number`/`as? Boolean`/`as? List<*>`
+         * in every tool's `execute()` always failed and fell back to that parameter's default — meaning
+         * non-string arguments sent over the HTTP transport were never honored.
+         */
+        private fun JsonElement.toNativeValue(): Any? = when (this) {
+            is JsonNull -> null
+            is JsonPrimitive -> when {
+                this.isString -> this.content
+                this.content == "true" -> true
+                this.content == "false" -> false
+                else -> this.content.toLongOrNull() ?: this.content.toDoubleOrNull() ?: this.content
+            }
+            is JsonArray -> this.map { it.toNativeValue() }
+            is JsonObject -> this.entries.associate { (k, v) -> k to v.toNativeValue() }
+        }
     }
 }

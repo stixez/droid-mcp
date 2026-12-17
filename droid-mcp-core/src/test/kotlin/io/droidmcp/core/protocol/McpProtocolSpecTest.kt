@@ -23,7 +23,9 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.jupiter.api.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 /** JSON-RPC 2.0 / MCP spec-compliance cases for [McpProtocolImpl]. */
 class McpProtocolSpecTest {
@@ -76,41 +78,101 @@ class McpProtocolSpecTest {
     private val protocol = McpProtocolImpl(registry)
 
     private suspend fun call(raw: String): JsonObject =
-        Json.parseToJsonElement(protocol.handleMessage(raw)).jsonObject
+        Json.parseToJsonElement(protocol.send(raw)).jsonObject
 
     private fun JsonObject.errorCode(): Int? = this["error"]?.jsonObject?.get("code")?.jsonPrimitive?.int
 
     @Test
-    fun `initialize echoes a supported client protocol version`() = runTest {
-        val r = call("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}""")
-        assertThat(r["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content).isEqualTo("2025-06-18")
+    fun `a legacy initialize is told which versions the server speaks`() = runTest {
+        val raw = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}"""
+        val r = Json.parseToJsonElement(protocol.handleMessage(raw)).jsonObject
+        assertThat(r.errorCode()).isEqualTo(-32022)
+        val data = r["error"]!!.jsonObject["data"]!!.jsonObject
+        assertThat(data["supported"]!!.jsonArray.map { it.jsonPrimitive.content }).containsExactly("2026-07-28")
+        assertThat(data["requested"]!!.jsonPrimitive.content).isEqualTo("2025-06-18")
     }
 
     @Test
-    fun `initialize offers the newest version for an unknown client version`() = runTest {
-        val r = call("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}""")
-        assertThat(r["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
-            .isEqualTo(McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS.first())
+    fun `a request without the _meta envelope is -32602`() = runTest {
+        val r = Json.parseToJsonElement(protocol.handleMessage("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")).jsonObject
+        assertThat(r.errorCode()).isEqualTo(-32602)
+        assertThat(r["id"]!!.jsonPrimitive.content).isEqualTo("1")
+        val noCapabilities = """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}"""
+        assertThat(Json.parseToJsonElement(protocol.handleMessage(noCapabilities)).jsonObject.errorCode()).isEqualTo(-32602)
+    }
+
+    @Test
+    fun `an unsupported protocol version is -32022 naming the supported ones`() = runTest {
+        val raw = """{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25","io.modelcontextprotocol/clientCapabilities":{}}}}"""
+        val r = Json.parseToJsonElement(protocol.handleMessage(raw)).jsonObject
+        assertThat(r.errorCode()).isEqualTo(-32022)
+        assertThat(r["error"]!!.jsonObject["data"]!!.jsonObject["requested"]!!.jsonPrimitive.content).isEqualTo("2025-11-25")
+    }
+
+    @Test
+    fun `server-discover describes the server and can be cached`() = runTest {
+        val r = call("""{"jsonrpc":"2.0","id":1,"method":"server/discover"}""")["result"]!!.jsonObject
+        assertThat(r["resultType"]!!.jsonPrimitive.content).isEqualTo("complete")
+        assertThat(r["supportedVersions"]!!.jsonArray.map { it.jsonPrimitive.content }).containsExactly("2026-07-28")
+        val caps = r["capabilities"]!!.jsonObject
+        assertThat(caps.keys).containsAtLeast("tools", "resources", "prompts", "completions")
+        assertThat(r["ttlMs"]!!.jsonPrimitive.long).isAtLeast(0L)
+        assertThat(r["cacheScope"]!!.jsonPrimitive.content).isEqualTo("private")
+        assertThat(r["_meta"]!!.jsonObject["io.modelcontextprotocol/serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+            .isEqualTo("droid-mcp")
+    }
+
+    @Test
+    fun `every result carries resultType and serverInfo, and lists carry caching hints`() = runTest {
+        val list = call("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")["result"]!!.jsonObject
+        assertThat(list["resultType"]!!.jsonPrimitive.content).isEqualTo("complete")
+        assertThat(list["cacheScope"]!!.jsonPrimitive.content).isEqualTo("private")
+        assertThat(list).containsKey("ttlMs")
+        val callResult = call("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi"}}}""")["result"]!!.jsonObject
+        assertThat(callResult["resultType"]!!.jsonPrimitive.content).isEqualTo("complete")
+        assertThat(callResult["_meta"]!!.jsonObject).containsKey("io.modelcontextprotocol/serverInfo")
+        assertThat(callResult).doesNotContainKey("ttlMs")
     }
 
     @Test
     fun `unknown notifications get no response`() = runTest {
-        assertThat(protocol.handleMessage("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}""")).isEmpty()
-        assertThat(protocol.handleMessage("""{"jsonrpc":"2.0","method":"notifications/initialized"}""")).isEmpty()
+        assertThat(protocol.send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":3}}""")).isEmpty()
+        assertThat(protocol.send("""{"jsonrpc":"2.0","method":"notifications/initialized"}""")).isEmpty()
     }
 
     @Test
     fun `a tools-call without id is treated as a notification and not executed`() = runTest {
         val recorded = mutableListOf<ToolCallAudit>()
         val audited = McpProtocolImpl(registry, auditSink = { recorded.add(it) })
-        val response = audited.handleMessage("""{"jsonrpc":"2.0","method":"tools/call","params":{"name":"echo","arguments":{"message":"x"}}}""")
+        val response = audited.send("""{"jsonrpc":"2.0","method":"tools/call","params":{"name":"echo","arguments":{"message":"x"}}}""")
         assertThat(response).isEmpty()
         assertThat(recorded).isEmpty()
     }
 
     @Test
-    fun `client responses are ignored`() = runTest {
-        assertThat(protocol.handleMessage("""{"jsonrpc":"2.0","id":9,"result":{}}""")).isEmpty()
+    fun `tools-list comes in the same order however tools were registered`() = runTest {
+        val names = listOf("zeta", "alpha", "mid")
+        fun registryOf(order: List<String>) = ToolRegistry().apply {
+            order.forEach { n ->
+                register(object : McpTool {
+                    override val name = n
+                    override val description = "d"
+                    override val parameters = emptyList<ToolParameter>()
+                    override suspend fun execute(params: Map<String, Any>) = ToolResult.success(mapOf())
+                })
+            }
+        }
+        suspend fun listed(order: List<String>) = Json.parseToJsonElement(
+            McpProtocolImpl(registryOf(order)).send("""{"jsonrpc":"2.0","id":1,"method":"tools/list"}""")
+        ).jsonObject["result"]!!.jsonObject["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        assertThat(listed(names)).containsExactly("alpha", "mid", "zeta").inOrder()
+        assertThat(listed(names.reversed())).containsExactly("alpha", "mid", "zeta").inOrder()
+    }
+
+    @Test
+    fun `client responses are invalid requests`() = runTest {
+        // The server never sends requests, so nothing can be a response to one.
+        assertThat(call("""{"jsonrpc":"2.0","id":9,"result":{}}""").errorCode()).isEqualTo(-32600)
     }
 
     @Test
@@ -158,9 +220,8 @@ class McpProtocolSpecTest {
     }
 
     @Test
-    fun `ping returns an empty result`() = runTest {
-        val r = call("""{"jsonrpc":"2.0","id":5,"method":"ping"}""")
-        assertThat(r["result"]!!.jsonObject).isEmpty()
+    fun `ping is gone in 2026-07-28`() = runTest {
+        assertThat(call("""{"jsonrpc":"2.0","id":5,"method":"ping"}""").errorCode()).isEqualTo(-32601)
     }
 
     @Test
@@ -183,7 +244,7 @@ class McpProtocolSpecTest {
     fun `read-only rejections are audited`() = runTest {
         val recorded = mutableListOf<ToolCallAudit>()
         val readOnly = McpProtocolImpl(registry, readOnly = true, auditSink = { recorded.add(it) })
-        readOnly.handleMessage("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_thing"}}""", "laptop")
+        readOnly.send("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write_thing"}}""", "laptop")
         assertThat(recorded.single().success).isFalse()
         assertThat(recorded.single().clientLabel).isEqualTo("laptop")
     }
@@ -251,17 +312,45 @@ class McpProtocolSpecTest {
         }
         val p = McpProtocolImpl(ToolRegistry().apply { register(hang) })
         val response = async(Dispatchers.Default) {
-            p.handleMessage("""{"jsonrpc":"2.0","id":"r1","method":"tools/call","params":{"name":"hang"}}""", "alice")
+            p.send("""{"jsonrpc":"2.0","id":"r1","method":"tools/call","params":{"name":"hang"}}""", "alice")
         }
         withTimeout(5_000) { started.await() }
 
         val cancel = """{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"r1"}}"""
-        assertThat(p.handleMessage(cancel, "bob")).isEmpty()
+        assertThat(p.send(cancel, "bob")).isEmpty()
         delay(200)
         assertThat(response.isActive).isTrue()
 
-        assertThat(p.handleMessage(cancel, "alice")).isEmpty()
+        assertThat(p.send(cancel, "alice")).isEmpty()
         assertThat(withTimeout(5_000) { response.await() }).isEmpty()
         withTimeout(5_000) { stopped.await() }
+    }
+
+    @Test
+    fun `a cancel naming an id two of the client's calls share cancels neither`() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val running = AtomicInteger()
+        val wait = object : McpTool {
+            override val name = "wait"
+            override val description = "waits for release"
+            override val parameters = emptyList<ToolParameter>()
+            override suspend fun execute(params: Map<String, Any>): ToolResult {
+                running.incrementAndGet()
+                release.await()
+                return ToolResult.success(mapOf("done" to true))
+            }
+        }
+        val p = McpProtocolImpl(ToolRegistry().apply { register(wait) })
+        // Two computers on the same token, both numbering from 1.
+        val request = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"wait"}}"""
+        val first = async(Dispatchers.Default) { p.send(request, "primary") }
+        val second = async(Dispatchers.Default) { p.send(request, "primary") }
+        withTimeout(5_000) { while (running.get() < 2) delay(10) }
+
+        p.send("""{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}""", "primary")
+        delay(200)
+        release.complete(Unit)
+        assertThat(withTimeout(5_000) { first.await() }).contains("\"done\":true")
+        assertThat(withTimeout(5_000) { second.await() }).contains("\"done\":true")
     }
 }

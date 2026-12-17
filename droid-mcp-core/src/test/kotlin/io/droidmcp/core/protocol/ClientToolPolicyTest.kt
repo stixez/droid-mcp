@@ -73,7 +73,7 @@ class ClientToolPolicyTest {
     )
 
     private suspend fun McpProtocolImpl.call(method: String, client: String?, params: String = "{}"): JsonObject =
-        Json.parseToJsonElement(handleMessage("""{"jsonrpc":"2.0","id":1,"method":"$method","params":$params}""", client)).jsonObject
+        Json.parseToJsonElement(send("""{"jsonrpc":"2.0","id":1,"method":"$method","params":$params}""", client)).jsonObject
 
     private fun JsonObject.toolNames() = this["result"]!!.jsonObject["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
 
@@ -110,7 +110,7 @@ class ClientToolPolicyTest {
         assertThat(strict.call("resources/templates/list", "laptop")["result"]!!.jsonObject["resourceTemplates"]!!.jsonArray).isEmpty()
         assertThat(strict.call("prompts/list", "laptop")["result"]!!.jsonObject["prompts"]!!.jsonArray).isEmpty()
         val read = strict.call("resources/read", "laptop", """{"uri":"note://1"}""")["error"]!!.jsonObject
-        assertThat(read["code"]!!.jsonPrimitive.int).isEqualTo(-32002)
+        assertThat(read["code"]!!.jsonPrimitive.int).isEqualTo(-32602)
         val prompt = strict.call("prompts/get", "laptop", """{"name":"summarise_notes"}""")["error"]!!.jsonObject
         assertThat(prompt["code"]!!.jsonPrimitive.int).isEqualTo(-32602)
 

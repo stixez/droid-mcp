@@ -43,15 +43,17 @@ data class ElicitationResult(
 }
 
 /**
- * Ask the MCP client's user for input or confirmation while a tool runs (MCP `elicitation/create`).
+ * Ask the MCP client's user for input or confirmation while a tool runs (MCP `elicitation/create`,
+ * sent as a multi round-trip request: the call answers `input_required`, the tool waits here, and
+ * the client's retry with the answer resumes it).
  *
  * [requestedSchema] is a flat JSON Schema object whose properties are primitives, e.g.
  * `mapOf("type" to "object", "properties" to mapOf("confirm" to mapOf("type" to "boolean")))`.
  * Per the MCP spec, never use it to ask for passwords, tokens or other secrets.
  *
- * Returns null when elicitation isn't possible for this call: in-process calls, clients that
- * didn't declare the `elicitation` capability, or clients that don't accept streamed responses.
- * Bounded by the tool timeout like the rest of the call.
+ * Returns null when elicitation isn't possible for this call: in-process calls, or clients that
+ * didn't declare form elicitation in their capabilities. Bounded by the tool timeout like the
+ * rest of the call; a client that never comes back gets [ElicitationResult.Action.CANCEL].
  */
 suspend fun elicit(message: String, requestedSchema: Map<String, Any>): ElicitationResult? =
     currentCoroutineContext()[ElicitationSink]?.request?.invoke(message, requestedSchema)

@@ -1,8 +1,10 @@
 package io.droidmcp.core.protocol
 
 /**
- * JSON-RPC 2.0 request handler for the MCP surface (`initialize`, `tools/list`, `tools/call`,
- * `ping`). Transports feed raw request strings in and write the returned response string back.
+ * JSON-RPC 2.0 request handler for the MCP surface (`server/discover`, `tools/list`,
+ * `tools/call`, …). Transports feed raw request strings in and write the returned response
+ * string back. Every request carries its protocol version and the client's capabilities in
+ * `params._meta`, as MCP 2026-07-28 requires.
  * The default implementation is [McpProtocolImpl].
  */
 interface McpProtocol {
