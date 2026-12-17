@@ -1,9 +1,13 @@
 package io.droidmcp.app.data.server
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.location.LocationManager
 import android.util.Log
 import com.topjohnwu.superuser.Shell
+import androidx.core.content.ContextCompat
 import io.droidmcp.app.R
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.permissions.Capabilities
@@ -391,8 +395,16 @@ class ServerController(
 
     init {
         watchActiveHours()
+        watchClockChanges()
         watchIdle()
         watchResourceUpdates()
+        // Turning VPN access off must also drop clients already connected over one (an open
+        // event stream would keep getting updates): a restart closes every connection, and the
+        // filter refuses those that come back over the VPN.
+        scope.launch {
+            currentSettings.map { it.vpnEnabled }.distinctUntilChanged().drop(1).filter { !it }
+                .collect { if (_status.value is ServerStatus.Running) restart() }
+        }
         // Grants and revocations while running: add or drop the affected tools in place. The SDK
         // announces the change to connected clients (notifications/tools/list_changed).
         scope.launch {
@@ -448,6 +460,24 @@ class ServerController(
                     clock.value = System.currentTimeMillis()
                 }
             }
+    }
+
+    /**
+     * A new time zone or a clock set by hand moves the active hours' boundaries: work them out
+     * again rather than wait for an alarm set in the old time.
+     */
+    private fun watchClockChanges() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                hoursWake.value = SystemClock.elapsedRealtime()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+        }
+        // Lives as long as the app: the controller does too.
+        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
     }
 
     /**
@@ -731,7 +761,9 @@ class ServerController(
                 // Asked as every call, read or completion starts: so idle time never counts a call in progress.
                 requiresConfirmation = { tool, label ->
                     markUsed()
-                    needsApproval(computers, label, askFirst, isRisky(tool))
+                    // Whatever the level: the confirmer refuses these while another approval
+                    // waits, so no model can tap "Allow" on someone else's request.
+                    drivesUiWhilePending(tool) || needsApproval(computers, label, askFirst, isRisky(tool))
                 },
                 confirmer = confirmer,
             )
@@ -780,6 +812,7 @@ class ServerController(
         if (owner !== activeOwner || started !== server) return
         bindRetried = false
         val s = built.value ?: return
+        markUsed()
         _status.value = runningStatus(started, s)
         if (restartAfterStart) {
             restartAfterStart = false
@@ -843,8 +876,10 @@ class ServerController(
      * Sends, changes, deletes or goes online. UI tools that never ask (guide_user) count while an
      * approval waits, so the confirmer can refuse them then.
      */
-    private fun isRisky(tool: McpTool): Boolean =
-        ToolRegistry.CONFIRM_BY_DEFAULT(tool) || (tool.name in ConfirmationCenter.UI_DRIVERS && pendingApproval())
+    private fun isRisky(tool: McpTool): Boolean = ToolRegistry.CONFIRM_BY_DEFAULT(tool) || drivesUiWhilePending(tool)
+
+    private fun drivesUiWhilePending(tool: McpTool): Boolean =
+        tool.name in ConfirmationCenter.UI_DRIVERS && pendingApproval()
 
     private fun clearServer() {
         server = null
@@ -935,6 +970,9 @@ class ServerController(
             val s = built.value ?: return@withLock
             try {
                 paused.startServer()
+                // The idle time starts now, not before the pause: set before Running, so no
+                // request in between finds it run out.
+                markUsed()
                 _status.value = runningStatus(paused, s)
             } catch (e: Exception) {
                 // End the service too: it still holds the dead server and would swallow the next
