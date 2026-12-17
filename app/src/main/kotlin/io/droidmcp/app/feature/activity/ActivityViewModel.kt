@@ -4,7 +4,9 @@ import androidx.lifecycle.viewModelScope
 import io.droidmcp.app.R
 import io.droidmcp.app.core.mvi.MviViewModel
 import io.droidmcp.app.ui.text.Strings
+import io.droidmcp.audit.AuditExport
 import io.droidmcp.audit.AuditQuery
+import io.droidmcp.audit.ToolCallStats
 import io.droidmcp.core.ToolCallAudit
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -31,8 +33,14 @@ interface ActivityLog {
 
     suspend fun clear()
 
-    /** Every call, or only [client]'s when given, as a JSON array. */
-    suspend fun exportJson(client: String? = null): String
+    /** Every call matching [query], oldest first, for an export. */
+    suspend fun find(query: AuditQuery): List<ToolCallAudit>
+
+    /** Per-tool totals for the calls matching [query]. */
+    fun observeStats(query: AuditQuery): Flow<List<ToolCallStats>>
+
+    /** [rows] as text to share: CSV for a spreadsheet, else a JSON array. */
+    fun format(rows: List<ToolCallAudit>, csv: Boolean): String = if (csv) AuditExport.csv(rows) else AuditExport.json(rows)
 }
 
 /** One query's outcome: its rows, or the failure that ended it. */
@@ -83,6 +91,19 @@ class ActivityViewModel(
                 }
         }
         viewModelScope.launch {
+            // The status chips only narrow the list; the totals cover every outcome so the success rate means something.
+            query
+                .map { it.copy(success = null) }
+                .debounce { if (it.text == null) 0L else searchDebounceMs }
+                .distinctUntilChanged()
+                .flatMapLatest { q ->
+                    log.observeStats(q)
+                        .map<List<ToolCallStats>, ActivityStats?> { ActivityStats(it) }
+                        .catch { emit(null) }
+                }
+                .collect { setState { copy(stats = it) } }
+        }
+        viewModelScope.launch {
             combine(log.observeClients(), log.observeToolNames()) { clients, tools -> clients to tools }
                 // Without these lists only the menus are missing; assume there may be calls.
                 .catch { setState { copy(clients = emptyList(), tools = emptyList(), logEmpty = false) } }
@@ -130,12 +151,18 @@ class ActivityViewModel(
                     emit(ActivityEffect.Message(Strings.get(R.string.activity_cleared)))
                 }
             }
-            ActivityIntent.Export -> viewModelScope.launch {
+            ActivityIntent.ToggleStats -> setState { copy(statsOpen = !statsOpen) }
+            is ActivityIntent.Export -> viewModelScope.launch {
                 val state = currentState
-                if (state.logEmpty == true) {
-                    emit(ActivityEffect.Message(Strings.get(R.string.activity_nothing_to_export)))
+                val rows = runCatching { log.find(state.query) }.getOrElse {
+                    emit(ActivityEffect.Message(Strings.get(R.string.activity_read_error)))
+                    return@launch
+                }.filter { state.filter.matches(it.outcome()) }
+                if (rows.isEmpty()) {
+                    val none = if (state.filtered) R.string.activity_export_none_match else R.string.activity_nothing_to_export
+                    emit(ActivityEffect.Message(Strings.get(none)))
                 } else {
-                    emit(ActivityEffect.ShareJson(log.exportJson(if (state.clientLocked) state.client else null)))
+                    emit(ActivityEffect.Share(log.format(rows, intent.csv), intent.csv))
                 }
             }
         }

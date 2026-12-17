@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import io.droidmcp.app.R
 import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.audit.AuditQuery
+import io.droidmcp.audit.ToolCallStats
 import io.droidmcp.core.ToolCallAudit
 import io.droidmcp.core.protocol.McpProtocolImpl
 import kotlinx.serialization.json.Json
@@ -18,6 +19,27 @@ enum class ActivityFilter(@StringRes val labelRes: Int) {
     ;
 
     val label: String get() = Strings.get(labelRes)
+
+    fun matches(outcome: CallOutcome): Boolean = when (this) {
+        All -> true
+        Failed -> outcome == CallOutcome.Failed
+        NotRun -> outcome == CallOutcome.Declined || outcome == CallOutcome.NotAnswered
+    }
+}
+
+/**
+ * Totals for the calls matching the computer, tool and search filters (not the status chips),
+ * over the whole log rather than the rows on screen.
+ */
+data class ActivityStats(val tools: List<ToolCallStats>) {
+    val calls: Int = tools.sumOf { it.calls }
+    val failures: Int = tools.sumOf { it.failures }
+
+    /** Mean duration across every call, in ms; 0 with no calls. */
+    val averageMs: Long = if (calls == 0) 0 else tools.sumOf { it.averageMs * it.calls } / calls
+
+    /** Share of calls that succeeded, 0–100, rounded down so 99.9 % never shows as 100. */
+    val successPercent: Int = if (calls == 0) 100 else ((calls - failures) * 100L / calls).toInt()
 }
 
 /** How a call ended, as the log shows it. */
@@ -100,13 +122,13 @@ data class ActivityState(
     val error: String? = null,
     val selected: ActivityItem? = null,
     val confirmClear: Boolean = false,
+    /** Totals for the current filters; null until read, or when they can't be. */
+    val stats: ActivityStats? = null,
+    /** The per-tool breakdown under the totals is open. */
+    val statsOpen: Boolean = false,
 ) {
     val visible: List<ActivityItem>
-        get() = when (filter) {
-            ActivityFilter.All -> items
-            ActivityFilter.Failed -> items.filter { it.outcome == CallOutcome.Failed }
-            ActivityFilter.NotRun -> items.filter { it.outcome == CallOutcome.Declined || it.outcome == CallOutcome.NotAnswered }
-        }
+        get() = if (filter == ActivityFilter.All) items else items.filter { filter.matches(it.outcome) }
 
     val days: List<ActivityDay>
         get() = visible.groupBy { startOfDay(it.timestamp) }.map { (day, items) -> ActivityDay(day, items) }
@@ -140,11 +162,14 @@ sealed interface ActivityIntent {
     data object AskClear : ActivityIntent
     data object CancelClear : ActivityIntent
     data object ConfirmClear : ActivityIntent
-    data object Export : ActivityIntent
+    data object ToggleStats : ActivityIntent
+
+    /** Share the calls the filters show, every one rather than the newest on screen, as CSV or JSON. */
+    data class Export(val csv: Boolean) : ActivityIntent
 }
 
 sealed interface ActivityEffect {
-    data class ShareJson(val json: String) : ActivityEffect
+    data class Share(val text: String, val csv: Boolean) : ActivityEffect
     data class Message(val text: String) : ActivityEffect
 
     /** Remove exported files, which hold the same sensitive arguments as the log. */

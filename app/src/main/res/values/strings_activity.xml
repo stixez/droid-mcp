@@ -4,8 +4,6 @@
     <string name="activity_title">Activity</string>
     <string name="activity_search_open">Search activity</string>
     <string name="activity_search_close">Close search</string>
-    <string name="activity_export_computer">Export this computer\'s calls as JSON</string>
-    <string name="activity_export_all">Export as JSON</string>
     <string name="activity_export_chooser">Export activity</string>
     <string name="activity_clear_description">Clear activity</string>
     <string name="activity_cleared">Activity cleared</string>
@@ -63,4 +61,22 @@
     <string name="activity_copy_reason">Copy reason</string>
     <string name="activity_copy_arguments">Copy arguments</string>
     <string name="activity_no_arguments">None</string>
+    <string name="activity_export">Export</string>
+    <string name="activity_export_filtered">Export the calls these filters show</string>
+    <string name="activity_export_csv">As CSV, for a spreadsheet</string>
+    <string name="activity_export_json">As JSON</string>
+    <string name="activity_export_none_match">No calls match these filters</string>
+    <string name="activity_stats_summary">%1$s · %2$d%% succeeded · %3$d ms average</string>
+    <string name="activity_stats_tool">%1$s · %2$d ms</string>
+    <string name="activity_stats_tool_failed">%1$s · %2$d failed · %3$d ms</string>
+    <string name="activity_stats_show">Show calls per tool</string>
+    <string name="activity_stats_hide">Hide calls per tool</string>
+    <plurals name="activity_stats_calls">
+        <item quantity="one">%1$d call</item>
+        <item quantity="other">%1$d calls</item>
+    </plurals>
+    <plurals name="activity_stats_more_tools">
+        <item quantity="one">and %1$d more tool</item>
+        <item quantity="other">and %1$d more tools</item>
+    </plurals>
 </resources>

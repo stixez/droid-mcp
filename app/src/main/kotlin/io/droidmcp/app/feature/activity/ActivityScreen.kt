@@ -48,6 +48,9 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
+import io.droidmcp.audit.ToolCallStats
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -100,7 +103,7 @@ fun ActivityRoute(viewModel: ActivityViewModel, title: String = stringResource(R
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is ActivityEffect.ShareJson -> context.shareJson(effect.json)
+                is ActivityEffect.Share -> context.shareExport(effect.text, effect.csv)
                 ActivityEffect.DeleteExports -> withContext(Dispatchers.IO) { context.deleteExports() }
                 is ActivityEffect.Message -> snackbar.showSnackbar(effect.text)
             }
@@ -130,14 +133,11 @@ fun ActivityRoute(viewModel: ActivityViewModel, title: String = stringResource(R
                     ),
                 )
             }
-            IconButton(onClick = { viewModel.onIntent(ActivityIntent.Export) }, enabled = hasCalls) {
-                Icon(
-                    Icons.Outlined.IosShare,
-                    contentDescription = stringResource(
-                        if (state.clientLocked) R.string.activity_export_computer else R.string.activity_export_all,
-                    ),
-                )
-            }
+            ExportButton(
+                enabled = hasCalls,
+                filtered = state.filtered,
+                onExport = { csv -> viewModel.onIntent(ActivityIntent.Export(csv)) },
+            )
             // Clearing deletes every computer's calls, so only offer it on the full log, not one computer's view.
             if (!state.clientLocked) {
                 IconButton(onClick = { viewModel.onIntent(ActivityIntent.AskClear) }, enabled = hasCalls) {
@@ -231,6 +231,12 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
                     }
                 }
             }
+            val stats = state.stats
+            if (stats != null && stats.calls > 0 && state.error == null) {
+                item(key = "stats") {
+                    StatsCard(stats, open = state.statsOpen, onToggle = { onIntent(ActivityIntent.ToggleStats) })
+                }
+            }
             if (state.error != null) {
                 // Inline, with the filters still above it, so the user can change what caused it.
                 item(key = "error") {
@@ -296,6 +302,107 @@ fun ActivityContent(state: ActivityState, onIntent: (ActivityIntent) -> Unit, co
         }
     }
 }
+
+/** Share, with a choice of CSV for a spreadsheet or JSON. Exports what the filters show. */
+@Composable
+private fun ExportButton(enabled: Boolean, filtered: Boolean, onExport: (csv: Boolean) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, enabled = enabled) {
+            Icon(
+                Icons.Outlined.IosShare,
+                contentDescription = stringResource(if (filtered) R.string.activity_export_filtered else R.string.activity_export),
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.activity_export_csv)) },
+                onClick = {
+                    open = false
+                    onExport(true)
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.activity_export_json)) },
+                onClick = {
+                    open = false
+                    onExport(false)
+                },
+            )
+        }
+    }
+}
+
+/** Totals for the filters, and the busiest tools when opened. */
+@Composable
+private fun StatsCard(stats: ActivityStats, open: Boolean, onToggle: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+            .clickable(onClickLabel = stringResource(if (open) R.string.activity_stats_hide else R.string.activity_stats_show), onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                statsSummary(stats),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (open) {
+            Spacer(Modifier.height(8.dp))
+            stats.tools.take(STATS_TOOLS).forEach { tool ->
+                Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        tool.toolName,
+                        style = AppTheme.code.small,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        toolStatsLine(tool),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (tool.failures > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (stats.tools.size > STATS_TOOLS) {
+                Text(
+                    Strings.plural(R.plurals.activity_stats_more_tools, stats.tools.size - STATS_TOOLS, stats.tools.size - STATS_TOOLS),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/** "1,204 calls · 97% succeeded · 84 ms average". */
+internal fun statsSummary(stats: ActivityStats): String = Strings.get(
+    R.string.activity_stats_summary,
+    Strings.plural(R.plurals.activity_stats_calls, stats.calls, stats.calls),
+    stats.successPercent,
+    stats.averageMs,
+)
+
+/** "12 calls · 2 failed · 40 ms" for one tool. */
+internal fun toolStatsLine(tool: ToolCallStats): String {
+    val calls = Strings.plural(R.plurals.activity_stats_calls, tool.calls, tool.calls)
+    return if (tool.failures == 0) Strings.get(R.string.activity_stats_tool, calls, tool.averageMs)
+    else Strings.get(R.string.activity_stats_tool_failed, calls, tool.failures, tool.averageMs)
+}
+
+private const val STATS_TOOLS = 8
 
 /** A filter chip that opens a menu of [options] (value to label). */
 @Composable
@@ -537,15 +644,15 @@ private fun Context.deleteExports() {
     File(cacheDir, EXPORT_DIR).listFiles()?.forEach { it.delete() }
 }
 
-private suspend fun Context.shareJson(json: String) {
+private suspend fun Context.shareExport(text: String, csv: Boolean) {
     val file = withContext(Dispatchers.IO) {
         deleteExports()
         val dir = File(cacheDir, EXPORT_DIR).apply { mkdirs() }
-        File(dir, "droid-mcp-activity-${System.currentTimeMillis()}.json").apply { writeText(json) }
+        File(dir, "droid-mcp-activity-${System.currentTimeMillis()}.${if (csv) "csv" else "json"}").apply { writeText(text) }
     }
     val uri = FileProvider.getUriForFile(this, "$packageName.files", file)
     val send = Intent(Intent.ACTION_SEND)
-        .setType("application/json")
+        .setType(if (csv) "text/csv" else "application/json")
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     startActivity(Intent.createChooser(send, getString(R.string.activity_export_chooser)))

@@ -4,11 +4,13 @@ public abstract interface class io/droidmcp/audit/AuditDao {
 	public abstract fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun count (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun deleteOlderThan (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun filtered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun insert (Lio/droidmcp/audit/ToolCallAuditEntity;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun observe (I)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun observeCount ()Lkotlinx/coroutines/flow/Flow;
 	public abstract fun observeFiltered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;I)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun observeLastUsed ()Lkotlinx/coroutines/flow/Flow;
+	public abstract fun observeStats (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public abstract fun observeToolNames ()Lkotlinx/coroutines/flow/Flow;
 	public abstract fun recent (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -21,11 +23,13 @@ public final class io/droidmcp/audit/AuditDao_Impl : io/droidmcp/audit/AuditDao 
 	public fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun count (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun deleteOlderThan (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun filtered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun insert (Lio/droidmcp/audit/ToolCallAuditEntity;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun observe (I)Lkotlinx/coroutines/flow/Flow;
 	public fun observeCount ()Lkotlinx/coroutines/flow/Flow;
 	public fun observeFiltered (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;I)Lkotlinx/coroutines/flow/Flow;
 	public fun observeLastUsed ()Lkotlinx/coroutines/flow/Flow;
+	public fun observeStats (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/String;Ljava/lang/String;)Lkotlinx/coroutines/flow/Flow;
 	public fun observeToolNames ()Lkotlinx/coroutines/flow/Flow;
 	public fun recent (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
@@ -46,6 +50,12 @@ public final class io/droidmcp/audit/AuditDatabase_Impl : io/droidmcp/audit/Audi
 	public fun createAutoMigrations (Ljava/util/Map;)Ljava/util/List;
 	public synthetic fun createOpenDelegate ()Landroidx/room/RoomOpenDelegateMarker;
 	public fun getRequiredAutoMigrationSpecClasses ()Ljava/util/Set;
+}
+
+public final class io/droidmcp/audit/AuditExport {
+	public static final field INSTANCE Lio/droidmcp/audit/AuditExport;
+	public final fun csv (Ljava/util/List;)Ljava/lang/String;
+	public final fun json (Ljava/util/List;)Ljava/lang/String;
 }
 
 public final class io/droidmcp/audit/AuditQuery {
@@ -88,8 +98,11 @@ public final class io/droidmcp/audit/RoomAuditSink : io/droidmcp/core/AuditSink 
 	public final fun clear (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun close ()V
 	public final fun count (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun export (Lio/droidmcp/audit/AuditQuery;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun export$default (Lio/droidmcp/audit/RoomAuditSink;Lio/droidmcp/audit/AuditQuery;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun exportJson (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun exportJson (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun find (Lio/droidmcp/audit/AuditQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun flush (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun observe (I)Lkotlinx/coroutines/flow/Flow;
 	public final fun observe (Lio/droidmcp/audit/AuditQuery;I)Lkotlinx/coroutines/flow/Flow;
@@ -97,6 +110,8 @@ public final class io/droidmcp/audit/RoomAuditSink : io/droidmcp/core/AuditSink 
 	public static synthetic fun observe$default (Lio/droidmcp/audit/RoomAuditSink;Lio/droidmcp/audit/AuditQuery;IILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun observeCount ()Lkotlinx/coroutines/flow/Flow;
 	public final fun observeLastUsed ()Lkotlinx/coroutines/flow/Flow;
+	public final fun observeStats (Lio/droidmcp/audit/AuditQuery;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun observeStats$default (Lio/droidmcp/audit/RoomAuditSink;Lio/droidmcp/audit/AuditQuery;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
 	public final fun observeToolNames ()Lkotlinx/coroutines/flow/Flow;
 	public final fun pruneNow (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun recent (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -128,6 +143,23 @@ public final class io/droidmcp/audit/ToolCallAuditEntity {
 	public final fun getId ()J
 	public final fun getSuccess ()Z
 	public final fun getTimestamp ()J
+	public final fun getToolName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/droidmcp/audit/ToolCallStats {
+	public fun <init> (Ljava/lang/String;IIJ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()J
+	public final fun copy (Ljava/lang/String;IIJ)Lio/droidmcp/audit/ToolCallStats;
+	public static synthetic fun copy$default (Lio/droidmcp/audit/ToolCallStats;Ljava/lang/String;IIJILjava/lang/Object;)Lio/droidmcp/audit/ToolCallStats;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAverageMs ()J
+	public final fun getCalls ()I
+	public final fun getFailures ()I
 	public final fun getToolName ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

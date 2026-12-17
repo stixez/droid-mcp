@@ -50,6 +50,7 @@ import io.droidmcp.app.BuildConfig
 import io.droidmcp.app.R
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.feature.activity.ActivityLog
+import io.droidmcp.audit.ToolCallStats
 import io.droidmcp.app.feature.computers.ComputersRoute
 import io.droidmcp.app.feature.computers.ComputersViewModel
 import io.droidmcp.app.feature.computers.ToolChoice
@@ -298,6 +299,6 @@ private class AuditLog(private val sink: RoomAuditSink) : ActivityLog {
     override fun observeClients(): Flow<List<String?>> = sink.observeLastUsed().map { it.keys.toList() }
     override fun observeToolNames(): Flow<List<String>> = sink.observeToolNames()
     override suspend fun clear() = sink.clear()
-    override suspend fun exportJson(client: String?): String =
-        if (client == null) sink.exportJson() else sink.exportJson(client)
+    override suspend fun find(query: AuditQuery): List<ToolCallAudit> = sink.find(query)
+    override fun observeStats(query: AuditQuery): Flow<List<ToolCallStats>> = sink.observeStats(query)
 }
