@@ -149,6 +149,29 @@ class ToolRegistryExecutionTest {
     }
 
     @Test
+    fun `a client rule decides per client, reads included`() = runBlocking {
+        val asked = mutableListOf<String?>()
+        val registry = ToolRegistry(confirmer = { asked += it.clientLabel; false }).apply {
+            register(tool("read") { ToolResult.success(mapOf()) })
+            register(destructive("send") {})
+            // "strict" is asked about everything, "trusted" about nothing, others by the default rule.
+            clientRule = { tool, label ->
+                when (label) {
+                    "strict" -> true
+                    "trusted" -> false
+                    else -> ToolRegistry.CONFIRM_BY_DEFAULT(tool)
+                }
+            }
+        }
+        assertThat(registry.executeTool("read", emptyMap(), "strict").errorMessage).startsWith("tool_call_declined")
+        assertThat(registry.executeTool("send", emptyMap(), "trusted").isSuccess).isTrue()
+        assertThat(registry.executeTool("read", emptyMap(), "laptop").isSuccess).isTrue()
+        assertThat(registry.executeTool("send", emptyMap(), "laptop").errorMessage).startsWith("tool_call_declined")
+        assertThat(asked).containsExactly("strict", "laptop").inOrder()
+        assertThat(registry.needsConfirmation(registry.listEnabledTools().first { it.name == "read" }, "strict")).isTrue()
+    }
+
+    @Test
     fun `viaClientElicitation falls back when the caller can't elicit`() = runBlocking {
         var ran = false
         val declines = ToolRegistry(confirmer = ToolCallConfirmer.viaClientElicitation()).apply { register(destructive("a") { ran = true }) }

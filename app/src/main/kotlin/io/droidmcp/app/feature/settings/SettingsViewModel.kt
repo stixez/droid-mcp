@@ -54,6 +54,12 @@ class SettingsViewModel(
                         startOnBoot = s.startOnBoot,
                         checkForUpdates = s.checkForUpdates,
                         usbOnly = s.usbOnly,
+                        vpnEnabled = s.vpnEnabled,
+                        activeHoursEnabled = s.activeHoursEnabled,
+                        activeFrom = s.activeFrom,
+                        activeUntil = s.activeUntil,
+                        activeDays = s.activeDays,
+                        idleStopMinutes = s.idleStopMinutes,
                         trustedWifiOnly = s.trustedWifiOnly,
                         trustedNetworks = s.trustedNetworks.sorted(),
                         unnamedNetworks = s.trustedFingerprints.filterValues { it.isEmpty() }.keys.sorted(),
@@ -71,7 +77,7 @@ class SettingsViewModel(
         viewModelScope.launch { localName.collect { setState { copy(localNameStatus = it) } } }
         viewModelScope.launch {
             network.collect { n ->
-                setState { copy(currentSsid = n.ssid, onWifi = n.onWifi) }
+                setState { copy(currentSsid = n.ssid, onWifi = n.onWifi, vpnAddress = n.vpnAddress) }
                 // Turned on before the Wi-Fi name was readable: once it is, trust this network, the
                 // same as turning it on here with the name known.
                 val ssid = n.ssid
@@ -139,6 +145,25 @@ class SettingsViewModel(
                 }
             }
             is SettingsIntent.SetUsbOnly -> update { it.copy(usbOnly = intent.value) }
+            is SettingsIntent.SetVpnEnabled -> update { it.copy(vpnEnabled = intent.value) }
+            is SettingsIntent.SetActiveHours -> update { it.copy(activeHoursEnabled = intent.value) }
+            is SettingsIntent.EditTime -> setState { copy(editingTime = intent.end) }
+            SettingsIntent.CancelTime -> setState { copy(editingTime = null) }
+            is SettingsIntent.SetTime -> {
+                val end = currentState.editingTime ?: return
+                setState { copy(editingTime = null) }
+                val minutes = intent.minutes.coerceIn(0, 24 * 60 - 1)
+                update { if (end == HoursEnd.From) it.copy(activeFrom = minutes) else it.copy(activeUntil = minutes) }
+            }
+            is SettingsIntent.ToggleDay -> if (intent.day in 1..7) {
+                update { s -> s.copy(activeDays = if (intent.day in s.activeDays) s.activeDays - intent.day else s.activeDays + intent.day) }
+            }
+            SettingsIntent.AskIdleStop -> setState { copy(choosingIdleStop = true) }
+            SettingsIntent.CancelIdleStop -> setState { copy(choosingIdleStop = false) }
+            is SettingsIntent.SetIdleStop -> {
+                setState { copy(choosingIdleStop = false) }
+                if (intent.minutes in IDLE_STOP_CHOICES) update { it.copy(idleStopMinutes = intent.minutes) }
+            }
             SettingsIntent.StartExport -> setState { copy(backup = BackupDialog.Export()) }
             is SettingsIntent.EditBackupPassword -> setState {
                 copy(

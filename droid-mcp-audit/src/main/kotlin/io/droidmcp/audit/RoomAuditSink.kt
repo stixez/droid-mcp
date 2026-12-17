@@ -12,7 +12,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicLong
@@ -86,16 +85,34 @@ class RoomAuditSink(
      * than the newest rows only.
      */
     fun observe(query: AuditQuery, limit: Int = 100): Flow<List<ToolCallAudit>> {
-        val text = query.text?.trim()?.takeIf { it.isNotEmpty() }
-        return dao.observeFiltered(
-            client = query.client,
-            tool = query.tool,
-            success = query.success,
-            pattern = text?.let { "%${SqlLike.escape(it)}%" },
-            // Arguments are stored as JSON, where a quote reads \" and a newline \n.
-            argsPattern = text?.let { "%${SqlLike.escape(jsonEscape(it))}%" },
-            limit = limit,
-        ).map { rows -> rows.map { it.toAudit() } }
+        val p = Patterns(query)
+        return dao.observeFiltered(query.client, query.tool, query.success, p.text, p.args, limit)
+            .map { rows -> rows.map { it.toAudit() } }
+    }
+
+    /** Every call matching [query] over the whole retained history, oldest first. */
+    suspend fun find(query: AuditQuery): List<ToolCallAudit> {
+        val p = Patterns(query)
+        return dao.filtered(query.client, query.tool, query.success, p.text, p.args).map { it.toAudit() }
+    }
+
+    /** Per-tool totals for the calls matching [query], busiest tool first, updated as calls arrive. */
+    fun observeStats(query: AuditQuery = AuditQuery()): Flow<List<ToolCallStats>> {
+        val p = Patterns(query)
+        return dao.observeStats(query.client, query.tool, query.success, p.text, p.args)
+    }
+
+    /** The calls matching [query] (oldest first) as a JSON array, or as CSV with [csv]. */
+    suspend fun export(query: AuditQuery, csv: Boolean = false): String =
+        find(query).let { if (csv) AuditExport.csv(it) else AuditExport.json(it) }
+
+    /** [AuditQuery.text] as `LIKE` patterns: for the name and error, and as it reads in stored JSON. */
+    private class Patterns(query: AuditQuery) {
+        private val trimmed = query.text?.trim()?.takeIf { it.isNotEmpty() }
+        val text = trimmed?.let { "%${SqlLike.escape(it)}%" }
+
+        // Arguments are stored as JSON, where a quote reads \" and a newline \n.
+        val args = trimmed?.let { "%${SqlLike.escape(jsonEscape(it))}%" }
     }
 
     /** Client label (null for in-process calls) to the time of its most recent call. */
@@ -119,28 +136,10 @@ class RoomAuditSink(
     suspend fun clear() = dao.clear()
 
     /** Serialize the full history (oldest-first) to a JSON array string. */
-    suspend fun exportJson(): String = toJson(dao.all())
+    suspend fun exportJson(): String = AuditExport.json(dao.all().map { it.toAudit() })
 
     /** Serialize one client's history (oldest-first), e.g. to share a single computer's calls. */
-    suspend fun exportJson(clientLabel: String): String = toJson(dao.allForClient(clientLabel))
-
-    private fun toJson(rows: List<ToolCallAuditEntity>): String {
-        val array = JSONArray()
-        rows.forEach { row ->
-            array.put(
-                JSONObject().apply {
-                    put("timestamp", row.timestamp)
-                    put("tool_name", row.toolName)
-                    put("client_label", row.clientLabel ?: JSONObject.NULL)
-                    put("arguments_json", row.argumentsJson ?: JSONObject.NULL)
-                    put("success", row.success)
-                    put("error_message", row.errorMessage ?: JSONObject.NULL)
-                    put("duration_ms", row.durationMs)
-                }
-            )
-        }
-        return array.toString()
-    }
+    suspend fun exportJson(clientLabel: String): String = AuditExport.json(dao.allForClient(clientLabel).map { it.toAudit() })
 
     /** Suspend until every write queued so far has finished. */
     suspend fun flush() {

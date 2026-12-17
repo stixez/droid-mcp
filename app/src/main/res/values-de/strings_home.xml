@@ -132,4 +132,19 @@
     <string name="home_certificate_changed">Das HTTPS-Zertifikat hat sich geändert. Computer, die dem alten vertrauen oder seinen Fingerabdruck fest hinterlegt haben, können sich erst wieder verbinden, wenn du ihnen das neue schickst.</string>
     <string name="home_certificate_changed_dismiss">Verstanden</string>
     <string name="home_certificate_mismatch_no_name">Das Zertifikat nennt localhost, nicht die IP-Adresse des Handys, daher lehnen Claude Code und die meisten Clients diese Adresse ab. Verbinde dich stattdessen per USB.</string>
+    <string name="home_vpn_missing">Das Handy ist gerade in keinem VPN. Verbinde Tailscale auf dem Handy oder wähle WLAN.</string>
+    <string name="home_title_outside_hours">Pausiert bis zu den eingestellten Zeiten</string>
+    <string name="home_stopped_when_idle">Hat sich nach %1$s ohne Tool-Aufruf selbst gestoppt.</string>
+    <plurals name="home_idle_minutes">
+        <item quantity="one">%1$d Minute</item>
+        <item quantity="other">%1$d Minuten</item>
+    </plurals>
+    <plurals name="home_idle_hours">
+        <item quantity="one">%1$d Stunde</item>
+        <item quantity="other">%1$d Stunden</item>
+    </plurals>
+    <string name="home_setup_one_line">Am schnellsten: Ein Befehl speichert das Zertifikat, fügt das Handy zu Claude Code hinzu (anstelle eines Servers, der schon phone heißt) und startet es. Füge ihn in einem Terminal ein, im Ordner, in dem du Claude Code nutzt.</string>
+    <string name="home_certificate_mismatch_vpn">Die Adresse dieses VPN steht nicht im HTTPS-Zertifikat des Handys, daher lehnt Claude Code sie ab. Die von Tailscale steht darin; nutze bei einem anderen VPN HTTP oder einen Client, der Namen nicht prüft.</string>
+    <string name="home_paused_outside_hours">%1$s.</string>
+    <string name="home_paused_until_hours">Der Server ist pausiert, bis die eingestellten Zeiten wieder beginnen.</string>
 </resources>

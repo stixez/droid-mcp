@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Settings
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.PermissionStatus
+import io.droidmcp.core.ResourceProvider
 import io.droidmcp.notification.NotificationListenerHolder
 
 /**
@@ -27,6 +28,12 @@ object NotificationsReplyTools {
         DismissNotificationTool(context),
         InvokeNotificationActionTool(context),
     )
+
+    /**
+     * The active notifications as an MCP resource clients can subscribe to; register with
+     * `DroidMcp.Builder.addResourceProvider`. See [NotificationsResourceProvider].
+     */
+    fun resources(context: Context): ResourceProvider = NotificationsResourceProvider(context)
 
     // Notification listener is a special permission granted via Settings, not runtime
     fun requiredPermissions(): List<String> = emptyList()

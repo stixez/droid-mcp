@@ -9,6 +9,21 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import io.droidmcp.app.data.backup.SettingsBackup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import io.droidmcp.app.data.server.isTailscaleAddress
+import io.droidmcp.app.data.server.WEEK
+import io.droidmcp.app.data.server.formatMinutes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
+import android.text.format.DateFormat
+import java.time.format.TextStyle
+import androidx.compose.ui.platform.LocalLocale
 import io.droidmcp.app.data.server.localNameSupported
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.LocalNameState
@@ -155,6 +170,102 @@ fun SettingsRoute(
         LicensesDialog(onDismiss = { viewModel.onIntent(SettingsIntent.HideLicenses) })
     }
     state.backup?.let { BackupDialogs(it, viewModel::onIntent) }
+    state.editingTime?.let { end ->
+        TimeDialog(if (end == HoursEnd.From) state.activeFrom else state.activeUntil, viewModel::onIntent)
+    }
+    if (state.choosingIdleStop) IdleStopDialog(state.idleStopMinutes, viewModel::onIntent)
+}
+
+/** "Never", or how long without a call before the server stops. */
+internal fun idleStopLabel(minutes: Int): String = when {
+    minutes <= 0 -> Strings.get(R.string.settings_idle_stop_never)
+    minutes % 60 == 0 -> Strings.plural(R.plurals.settings_idle_stop_hours, minutes / 60, minutes / 60)
+    else -> Strings.plural(R.plurals.settings_idle_stop_minutes, minutes, minutes)
+}
+
+@Composable
+private fun ActiveHoursEditor(state: SettingsState, onIntent: (SettingsIntent) -> Unit) {
+    val locale = LocalLocale.current.platformLocale
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onIntent(SettingsIntent.EditTime(HoursEnd.From)) }) {
+                Text(stringResource(R.string.settings_active_from, formatMinutes(state.activeFrom, locale)))
+            }
+            TextButton(onClick = { onIntent(SettingsIntent.EditTime(HoursEnd.Until)) }) {
+                Text(stringResource(R.string.settings_active_until, formatMinutes(state.activeUntil, locale)))
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            WEEK.forEach { day ->
+                FilterChip(
+                    selected = day.value in state.activeDays,
+                    onClick = { onIntent(SettingsIntent.ToggleDay(day.value)) },
+                    label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
+                )
+            }
+        }
+        Text(
+            activeHoursSummary(state),
+            style = MaterialTheme.typography.bodySmall,
+            color = if (state.activeDays.isEmpty()) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Under the editor: what the hours mean, past midnight and the empty week included. */
+internal fun activeHoursSummary(state: SettingsState): String = when {
+    state.activeDays.isEmpty() -> Strings.get(R.string.settings_active_no_days)
+    state.activeFrom == state.activeUntil -> Strings.get(R.string.settings_active_all_day)
+    state.activeUntil < state.activeFrom -> Strings.get(R.string.settings_active_overnight)
+    else -> Strings.get(R.string.settings_active_outside)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeDialog(minutes: Int, onIntent: (SettingsIntent) -> Unit) {
+    val context = LocalContext.current
+    val picker = rememberTimePickerState(minutes / 60, minutes % 60, DateFormat.is24HourFormat(context))
+    AlertDialog(
+        onDismissRequest = { onIntent(SettingsIntent.CancelTime) },
+        text = { TimePicker(picker) },
+        confirmButton = {
+            TextButton(onClick = { onIntent(SettingsIntent.SetTime(picker.hour * 60 + picker.minute)) }) { Text(stringResource(R.string.common_save)) }
+        },
+        dismissButton = { TextButton(onClick = { onIntent(SettingsIntent.CancelTime) }) { Text(stringResource(R.string.common_cancel)) } },
+    )
+}
+
+@Composable
+private fun IdleStopDialog(current: Int, onIntent: (SettingsIntent) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onIntent(SettingsIntent.CancelIdleStop) },
+        title = { Text(stringResource(R.string.settings_idle_stop)) },
+        text = {
+            Column(Modifier.selectableGroup()) {
+                Text(
+                    stringResource(R.string.settings_idle_stop_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                IDLE_STOP_CHOICES.forEach { minutes ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = minutes == current, onClick = { onIntent(SettingsIntent.SetIdleStop(minutes)) }, role = Role.RadioButton)
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = minutes == current, onClick = null)
+                        Spacer(Modifier.width(16.dp))
+                        Text(idleStopLabel(minutes), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { onIntent(SettingsIntent.CancelIdleStop) }) { Text(stringResource(R.string.common_cancel)) } },
+    )
 }
 
 @Composable
@@ -359,6 +470,20 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     checked = state.startOnBoot,
                     onChange = { onIntent(SettingsIntent.SetStartOnBoot(it)) },
                 )
+                RowDivider()
+                SwitchRow(
+                    title = stringResource(R.string.settings_active_hours),
+                    subtitle = stringResource(R.string.settings_active_hours_hint),
+                    checked = state.activeHoursEnabled,
+                    onChange = { onIntent(SettingsIntent.SetActiveHours(it)) },
+                )
+                if (state.activeHoursEnabled) ActiveHoursEditor(state, onIntent)
+                RowDivider()
+                NavRow(
+                    title = stringResource(R.string.settings_idle_stop),
+                    subtitle = idleStopLabel(state.idleStopMinutes),
+                    onClick = { onIntent(SettingsIntent.AskIdleStop) },
+                )
             }
         }
 
@@ -382,6 +507,24 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     checked = state.usbOnly,
                     onChange = { onIntent(SettingsIntent.SetUsbOnly(it)) },
                 )
+                // USB only listens on loopback, where no VPN reaches.
+                if (!state.usbOnly) {
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_vpn),
+                        subtitle = stringResource(R.string.settings_vpn_hint),
+                        checked = state.vpnEnabled,
+                        onChange = { onIntent(SettingsIntent.SetVpnEnabled(it)) },
+                    )
+                    if (state.vpnEnabled) {
+                        Text(
+                            vpnStatusText(state.vpnAddress),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (state.vpnAddress == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        )
+                    }
+                }
                 RowDivider()
                 SwitchRow(
                     title = stringResource(R.string.settings_trusted_wifi_only),
@@ -627,6 +770,13 @@ private fun LocalNameEditor(state: SettingsState, onIntent: (SettingsIntent) -> 
 }
 
 /** Pure: a line about the responder for the saved name, and whether it's a problem; null to say nothing. */
+/** Under the VPN switch: where computers reach the phone, or that no VPN is on. */
+internal fun vpnStatusText(address: String?): String = when {
+    address == null -> Strings.get(R.string.settings_vpn_none)
+    isTailscaleAddress(address) -> Strings.get(R.string.settings_vpn_tailscale, address)
+    else -> Strings.get(R.string.settings_vpn_other, address)
+}
+
 internal fun localNameStatusText(state: SettingsState): Pair<String, Boolean>? = when (val s = state.localNameStatus) {
     is LocalNameState.Active -> Strings.get(R.string.settings_local_name_active, localHost(s.name)) to false
     is LocalNameState.Checking -> Strings.get(R.string.settings_local_name_checking, localHost(s.name)) to false

@@ -127,4 +127,17 @@
     <string name="home_certificate_changed">HTTPS 证书已更换。信任旧证书或固定了旧指纹的电脑，在你把新证书发给它们之前都无法连接。</string>
     <string name="home_certificate_changed_dismiss">知道了</string>
     <string name="home_certificate_mismatch_no_name">证书中写的是 localhost，而不是手机的 IP 地址，所以 Claude Code 和大多数客户端会拒绝此地址。请改用 USB 连接。</string>
+    <string name="home_vpn_missing">手机当前未连接 VPN。请在手机上连接 Tailscale，或选择 Wi-Fi。</string>
+    <string name="home_title_outside_hours">暂停至设定时间</string>
+    <string name="home_stopped_when_idle">连续 %1$s 没有工具调用，已自动停止。</string>
+    <plurals name="home_idle_minutes">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
+    <plurals name="home_idle_hours">
+        <item quantity="other">%1$d 小时</item>
+    </plurals>
+    <string name="home_setup_one_line">最快的方法：一条命令即可保存证书、将手机添加到 Claude Code（替换已名为 phone 的服务器）并启动它。请在你使用 Claude Code 的文件夹中，将它粘贴到终端里。</string>
+    <string name="home_certificate_mismatch_vpn">此 VPN 的地址不在手机的 HTTPS 证书中，因此 Claude Code 会拒绝连接。Tailscale 的地址在证书中；使用其他 VPN 时，请改用 HTTP 或不检查名称的客户端。</string>
+    <string name="home_paused_outside_hours">%1$s。</string>
+    <string name="home_paused_until_hours">服务器已暂停，直到设定的时段重新开始。</string>
 </resources>

@@ -92,6 +92,7 @@ import io.droidmcp.app.ui.relativeTime
 import io.droidmcp.app.ui.grant.startSafely
 import kotlinx.coroutines.delay
 import io.droidmcp.app.ui.theme.AppTheme
+import io.droidmcp.app.ui.text.Strings
 
 @Composable
 fun HomeRoute(
@@ -172,6 +173,20 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
                     onAction = { onIntent(HomeIntent.AllowBackgroundLocation) },
                     dismissLabel = stringResource(R.string.common_not_now),
                     onDismiss = { onIntent(HomeIntent.DismissPausedWhileClosed) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+
+        val idleMinutes = state.stoppedWhenIdle
+        if (idleMinutes != null && state.status is ServerStatus.Stopped) {
+            item(key = "stopped-when-idle") {
+                Banner(
+                    text = stringResource(R.string.home_stopped_when_idle, idleDuration(idleMinutes)),
+                    icon = Icons.Outlined.Restore,
+                    tone = BannerTone.Info,
+                    dismissLabel = stringResource(R.string.common_close),
+                    onDismiss = { onIntent(HomeIntent.DismissStoppedWhenIdle) },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -271,8 +286,11 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                     when (status) {
                         is ServerStatus.Running -> R.string.home_title_running
                         ServerStatus.Starting -> R.string.home_title_starting
-                        is ServerStatus.Paused ->
-                            if (status.canServeHere) R.string.home_title_serve_here else R.string.home_title_waiting_trusted
+                        is ServerStatus.Paused -> when {
+                            status.outsideHours -> R.string.home_title_outside_hours
+                            status.canServeHere -> R.string.home_title_serve_here
+                            else -> R.string.home_title_waiting_trusted
+                        }
                         is ServerStatus.Failed -> R.string.home_title_failed
                         ServerStatus.Stopped -> R.string.home_title_stopped
                     },
@@ -286,6 +304,7 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                         Route.Usb -> "localhost"
                         Route.Wifi -> state.wifiName?.let { localHost(it) } ?: state.network?.address
                             ?: stringResource(R.string.home_no_network)
+                        Route.Vpn -> state.network?.vpnAddress ?: stringResource(R.string.home_no_network)
                     }
                     Text(
                         pluralStringResource(
@@ -302,7 +321,12 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                 }
                 is ServerStatus.Paused -> Text(
                     stringResource(
-                        if (status.canServeHere) R.string.home_paused_serve_here else R.string.home_paused_waiting,
+                        when {
+                            // Back by itself at the stated time; a network has nothing to do with it.
+                            status.outsideHours -> R.string.home_paused_outside_hours
+                            status.canServeHere -> R.string.home_paused_serve_here
+                            else -> R.string.home_paused_waiting
+                        },
                         // Some reasons already end with a full stop ("... turn on Location.").
                         status.detail.trimEnd('.', '。'),
                     ),
@@ -375,7 +399,7 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
 
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // USB only: the server can't be reached over Wi-Fi, so don't offer it.
-                Route.entries.filter { !state.usbOnly || it == Route.Usb }.forEach { route ->
+                state.routes.forEach { route ->
                     FilterChip(
                         selected = state.route == route,
                         onClick = { onIntent(HomeIntent.SelectRoute(route)) },
@@ -394,6 +418,8 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                     text = stringResource(
                         if ((state.status as? ServerStatus.Paused)?.canServeHere == true) {
                             R.string.home_paused_until_serve_here
+                        } else if ((state.status as? ServerStatus.Paused)?.outsideHours == true) {
+                            R.string.home_paused_until_hours
                         } else if (state.status is ServerStatus.Paused) {
                             R.string.home_paused_until_trusted
                         } else {
@@ -457,6 +483,15 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Banner(
                     text = stringResource(R.string.home_off_wifi),
+                    icon = Icons.Outlined.WifiOff,
+                    tone = BannerTone.Attention,
+                )
+            }
+
+            if (state.vpnMissing) {
+                Spacer(Modifier.height(12.dp))
+                Banner(
+                    text = stringResource(R.string.home_vpn_missing),
                     icon = Icons.Outlined.WifiOff,
                     tone = BannerTone.Attention,
                 )
@@ -693,7 +728,13 @@ private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
     }
     if (state.certificateMismatch) {
         Banner(
-            text = stringResource(if (localNameSupported) R.string.home_certificate_mismatch else R.string.home_certificate_mismatch_no_name),
+            text = stringResource(
+                when {
+                    state.vpnUncertified -> R.string.home_certificate_mismatch_vpn
+                    localNameSupported -> R.string.home_certificate_mismatch
+                    else -> R.string.home_certificate_mismatch_no_name
+                },
+            ),
             icon = Icons.Outlined.Lock,
             tone = BannerTone.Attention,
         )
@@ -708,6 +749,10 @@ private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
         return
     }
     if (state.client == ClientKind.ClaudeCode) {
+        if (state.setupCommand(TrustShell.Posix) != null) {
+            OneLineSetup(onCopy = { onIntent(HomeIntent.CopySetupCommand(it)) })
+            Spacer(Modifier.height(16.dp))
+        }
         Text(
             stringResource(R.string.home_certificate_claude_code, ConnectionInfo.CERTIFICATE_FILE),
             style = MaterialTheme.typography.bodyMedium,
@@ -750,3 +795,30 @@ private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
         FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
     }
 }
+
+/**
+ * Copy buttons for the one command per shell that saves the certificate, adds the phone and starts
+ * Claude Code. The command holds the whole certificate and the token, so it's copied, not shown.
+ */
+@Composable
+internal fun OneLineSetup(onCopy: (TrustShell) -> Unit) {
+    Text(
+        stringResource(R.string.home_setup_one_line),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TrustShell.entries.forEach { shell ->
+            OutlinedButton(onClick = { onCopy(shell) }) {
+                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(shell.label)
+            }
+        }
+    }
+}
+
+/** "30 minutes" or "2 hours", for the banner after an idle stop. */
+internal fun idleDuration(minutes: Int): String =
+    if (minutes % 60 == 0) Strings.plural(R.plurals.home_idle_hours, minutes / 60, minutes / 60)
+    else Strings.plural(R.plurals.home_idle_minutes, minutes, minutes)

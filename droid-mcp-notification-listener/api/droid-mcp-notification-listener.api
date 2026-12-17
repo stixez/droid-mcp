@@ -61,6 +61,7 @@ public final class io/droidmcp/notification/NotificationEvent {
 public final class io/droidmcp/notification/NotificationListenerBus {
 	public static final field INSTANCE Lio/droidmcp/notification/NotificationListenerBus;
 	public final fun dismiss (Ljava/lang/String;)Z
+	public final fun getChanges ()Lkotlinx/coroutines/flow/SharedFlow;
 	public final fun getEvents ()Lkotlinx/coroutines/flow/SharedFlow;
 }
 

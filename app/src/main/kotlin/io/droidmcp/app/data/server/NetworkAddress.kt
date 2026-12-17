@@ -37,6 +37,13 @@ data class LocalNetwork(
      * recognised after a reboot. Weaker than the name: another network can use the same values.
      */
     val fingerprint: String? = null,
+    /**
+     * The phone's IPv4 address on a VPN, such as Tailscale's `100.x`, or null without one. Served
+     * only when the user turns on VPN access ([io.droidmcp.app.data.settings.AppSettings.vpnEnabled]).
+     */
+    val vpnAddress: String? = null,
+    /** Every VPN's interfaces and addresses (IPv6 too), for refusing requests that come in over one. */
+    val vpn: VpnLinks = VpnLinks(),
 )
 
 /**
@@ -63,7 +70,17 @@ class NetworkAddress(context: Context) {
     fun current(): LocalNetwork {
         val cm = connectivity ?: return LocalNetwork(null, onWifi = false)
         @Suppress("DEPRECATION") // allNetworks is the only way to see non-default networks without a callback.
-        val candidates = cm.allNetworks.mapNotNull { network ->
+        val networks = cm.allNetworks
+        val vpnLinks = networks.mapNotNull { network ->
+            val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) cm.getLinkProperties(network) else null
+        }
+        val vpn = vpnLinks.firstNotNullOfOrNull { ipv4(it) }
+        val links = VpnLinks(
+            interfaces = vpnLinks.mapNotNullTo(HashSet()) { it.interfaceName },
+            addresses = vpnLinks.flatMapTo(HashSet()) { l -> l.linkAddresses.mapNotNull { it.address.hostAddress?.let(::canonicalAddress) } },
+        )
+        val candidates = networks.mapNotNull { network ->
             val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
             val links = cm.getLinkProperties(network)
@@ -74,12 +91,12 @@ class NetworkAddress(context: Context) {
         }
         val (network, best) = candidates.firstOrNull { it.second.onWifi }
             ?: candidates.firstOrNull()
-            ?: return LocalNetwork(null, onWifi = false)
-        if (!best.onWifi || best.wired) return best
+            ?: return LocalNetwork(null, onWifi = false, vpnAddress = vpn, vpn = links)
+        if (!best.onWifi || best.wired) return best.copy(vpnAddress = vpn, vpn = links)
         val handle = network.networkHandle
         val ssid = currentSsid()
         if (ssid != null) known = handle to ssid
-        return best.copy(ssid = ssid ?: known?.takeIf { it.first == handle }?.second)
+        return best.copy(ssid = ssid ?: known?.takeIf { it.first == handle }?.second, vpnAddress = vpn, vpn = links)
     }
 
     /** The connected Wi-Fi's name, without quotes; null when unknown or hidden. */
@@ -132,8 +149,30 @@ class NetworkAddress(context: Context) {
         trySend(current())
         // A plain request matches every non-VPN internet network, Wi-Fi included even when it isn't default.
         cm.registerNetworkCallback(NetworkRequest.Builder().build(), callback)
+        // That one never matches a VPN, so VPNs coming and going need their own.
+        val vpnCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                trySend(current())
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                trySend(current())
+            }
+
+            override fun onLost(network: Network) {
+                trySend(current())
+            }
+        }
+        cm.registerNetworkCallback(
+            NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build(),
+            vpnCallback,
+        )
         awaitClose {
             cm.unregisterNetworkCallback(callback)
+            cm.unregisterNetworkCallback(vpnCallback)
             appContext.unregisterReceiver(locationMode)
         }
     }.distinctUntilChanged()

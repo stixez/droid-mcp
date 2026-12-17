@@ -5,6 +5,7 @@ import io.droidmcp.app.R
 import io.droidmcp.app.data.backup.BackupContents
 import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.app.data.backup.BackupCrypto
+import io.droidmcp.app.data.server.ActiveHours
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.settings.ThemeMode
 
@@ -24,6 +25,10 @@ data class SettingsState(
     val checkForUpdates: Boolean = true,
     val checkingForUpdates: Boolean = false,
     val usbOnly: Boolean = false,
+    /** Also answer on Tailscale and other VPNs. */
+    val vpnEnabled: Boolean = false,
+    /** The phone's VPN address right now, or null without a VPN. */
+    val vpnAddress: String? = null,
     val trustedWifiOnly: Boolean = false,
     val trustedNetworks: List<String> = emptyList(),
     /** Fingerprints of networks trusted without a name (hidden at the time, or wired). */
@@ -42,6 +47,15 @@ data class SettingsState(
     /** What the responder is doing with the saved name right now. */
     val localNameStatus: LocalNameState = LocalNameState.Off,
     val backup: BackupDialog? = null,
+    val activeHoursEnabled: Boolean = false,
+    val activeFrom: Int = ActiveHours.DEFAULT_START,
+    val activeUntil: Int = ActiveHours.DEFAULT_END,
+    val activeDays: Set<Int> = ActiveHours.WEEKDAYS,
+    /** Which end of the active hours the time picker is open for; null when closed. */
+    val editingTime: HoursEnd? = null,
+    /** 0 for never. */
+    val idleStopMinutes: Int = 0,
+    val choosingIdleStop: Boolean = false,
 ) {
     val localNameChanged: Boolean get() = localNameInput != localName
 
@@ -72,6 +86,17 @@ sealed interface SettingsIntent {
     data class SetCheckForUpdates(val value: Boolean) : SettingsIntent
     data object CheckForUpdatesNow : SettingsIntent
     data class SetUsbOnly(val value: Boolean) : SettingsIntent
+    data class SetVpnEnabled(val value: Boolean) : SettingsIntent
+    data class SetActiveHours(val value: Boolean) : SettingsIntent
+    data class EditTime(val end: HoursEnd) : SettingsIntent
+    /** [minutes] after midnight for the end being edited. */
+    data class SetTime(val minutes: Int) : SettingsIntent
+    data object CancelTime : SettingsIntent
+    /** 1 = Monday … 7 = Sunday. */
+    data class ToggleDay(val day: Int) : SettingsIntent
+    data object AskIdleStop : SettingsIntent
+    data class SetIdleStop(val minutes: Int) : SettingsIntent
+    data object CancelIdleStop : SettingsIntent
     data class SetTrustedWifiOnly(val value: Boolean) : SettingsIntent
     data object TrustCurrentNetwork : SettingsIntent
     data class ForgetNetwork(val ssid: String) : SettingsIntent
@@ -99,6 +124,12 @@ sealed interface SettingsIntent {
     data object ConfirmRestore : SettingsIntent
     data object CancelBackup : SettingsIntent
 }
+
+/** The start or the end of the active hours. */
+enum class HoursEnd { From, Until }
+
+/** Choices for "Stop when unused", in minutes; 0 is never. */
+val IDLE_STOP_CHOICES = listOf(0, 15, 30, 60, 120, 240)
 
 /** The backup dialogs, one at a time. */
 sealed interface BackupDialog {

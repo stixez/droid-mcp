@@ -50,6 +50,7 @@ import io.droidmcp.app.BuildConfig
 import io.droidmcp.app.R
 import io.droidmcp.app.data.update.UpdateChecker
 import io.droidmcp.app.feature.activity.ActivityLog
+import io.droidmcp.audit.ToolCallStats
 import io.droidmcp.app.feature.computers.ComputersRoute
 import io.droidmcp.app.feature.computers.ComputersViewModel
 import io.droidmcp.app.feature.computers.ToolChoice
@@ -214,7 +215,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     versionName = BuildConfig.VERSION_NAME,
                                     approvals = graph.approvals,
                                     network = graph.networkUpdates,
-                                    checkForUpdate = graph.updates::checkNow,
+                                    checkForUpdate = { graph.updates.checkNow() },
                                     localName = graph.localName.state,
                                     backups = graph.backups,
                                     documents = graph.documents,
@@ -235,6 +236,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     lastUsed = graph.audit.observeLastUsed(),
                                     status = graph.server.status,
                                     localName = graph.localName.state,
+                                    certificate = graph.server.tlsCertificate,
                                     toolChoices = {
                                         withContext(Dispatchers.Default) {
                                             graph.catalog.resolve(graph.settings.snapshot(), graph.permissions.granted.value)
@@ -298,6 +300,6 @@ private class AuditLog(private val sink: RoomAuditSink) : ActivityLog {
     override fun observeClients(): Flow<List<String?>> = sink.observeLastUsed().map { it.keys.toList() }
     override fun observeToolNames(): Flow<List<String>> = sink.observeToolNames()
     override suspend fun clear() = sink.clear()
-    override suspend fun exportJson(client: String?): String =
-        if (client == null) sink.exportJson() else sink.exportJson(client)
+    override suspend fun find(query: AuditQuery): List<ToolCallAudit> = sink.find(query)
+    override fun observeStats(query: AuditQuery): Flow<List<ToolCallStats>> = sink.observeStats(query)
 }

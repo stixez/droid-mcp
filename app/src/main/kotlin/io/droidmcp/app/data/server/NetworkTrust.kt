@@ -4,12 +4,27 @@ import androidx.annotation.StringRes
 import io.droidmcp.app.R
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.ui.text.Strings
+import java.time.LocalDateTime
 
 /**
  * Why the server isn't listening on this network, and whether the user can say "serve here".
  * [needsAppOpen]: the name is hidden only because the app is in the background, so opening it ends the pause.
  */
-data class TrustVerdict(val reason: String, val canServeHere: Boolean = false, val needsAppOpen: Boolean = false)
+data class TrustVerdict(
+    val reason: String,
+    val canServeHere: Boolean = false,
+    val needsAppOpen: Boolean = false,
+    /** Paused by the active hours, not the network. */
+    val outsideHours: Boolean = false,
+)
+
+/** Pure: null while [hours] allow serving at [now], else the pause, saying when it ends. */
+fun hoursVerdict(hours: ActiveHours, now: LocalDateTime): TrustVerdict? {
+    if (hours.allows(now)) return null
+    val back = hours.nextChange(now)
+        ?: return TrustVerdict(pausedReason(R.string.server_pause_no_active_days), outsideHours = true)
+    return TrustVerdict(pausedReason(R.string.server_pause_outside_hours, formatWhen(back, now)), outsideHours = true)
+}
 
 /**
  * Pure: null when the server may listen on [net], else why not.

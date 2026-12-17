@@ -69,4 +69,13 @@
         <item quantity="other">已选 %1$d 个</item>
     </plurals>
     <string name="computers_chooser_empty">还没有开启任何工具。请先在“工具”中允许一些。</string>
+    <string name="computers_approvals_title">何时在手机上询问</string>
+    <string name="computers_approvals_phone">按“工具”中的设置</string>
+    <string name="computers_approvals_phone_subtitle">遵循“执行有风险的操作前先询问”</string>
+    <string name="computers_approvals_risky">有风险的操作前</string>
+    <string name="computers_approvals_risky_subtitle">发送、删除、更改内容和网络请求，即使该开关已关闭</string>
+    <string name="computers_approvals_every">每次调用前</string>
+    <string name="computers_approvals_every_subtitle">读取也要询问，例如消息或电量</string>
+    <string name="computers_approvals_summary_risky">有风险的操作前会询问</string>
+    <string name="computers_approvals_summary_every">每次调用前都会询问</string>
 </resources>

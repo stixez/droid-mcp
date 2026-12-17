@@ -4,8 +4,6 @@
     <string name="activity_title">活动</string>
     <string name="activity_search_open">搜索活动</string>
     <string name="activity_search_close">关闭搜索</string>
-    <string name="activity_export_computer">将这台电脑的调用导出为 JSON</string>
-    <string name="activity_export_all">导出为 JSON</string>
     <string name="activity_export_chooser">导出活动</string>
     <string name="activity_clear_description">清除活动</string>
     <string name="activity_cleared">活动已清除</string>
@@ -61,4 +59,20 @@
     <string name="activity_copy_reason">复制原因</string>
     <string name="activity_copy_arguments">复制参数</string>
     <string name="activity_no_arguments">无</string>
+    <string name="activity_export">导出</string>
+    <string name="activity_export_filtered">导出筛选出的调用</string>
+    <string name="activity_export_csv">CSV（用于电子表格）</string>
+    <string name="activity_export_json">JSON</string>
+    <string name="activity_export_none_match">没有符合这些筛选条件的调用</string>
+    <string name="activity_stats_summary">%1$s · 成功率 %2$d%% · 平均 %3$d 毫秒</string>
+    <string name="activity_stats_tool">%1$s · %2$d 毫秒</string>
+    <string name="activity_stats_tool_failed">%1$s · %2$d 次失败 · %3$d 毫秒</string>
+    <string name="activity_stats_show">显示各工具的调用</string>
+    <string name="activity_stats_hide">隐藏各工具的调用</string>
+    <plurals name="activity_stats_calls">
+        <item quantity="other">%1$d 次调用</item>
+    </plurals>
+    <plurals name="activity_stats_more_tools">
+        <item quantity="other">还有 %1$d 个工具</item>
+    </plurals>
 </resources>

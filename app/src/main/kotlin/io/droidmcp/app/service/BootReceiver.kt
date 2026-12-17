@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import io.droidmcp.app.appGraph
+import io.droidmcp.app.data.update.UpdateAlarm
 import kotlinx.coroutines.launch
 
 /**
@@ -15,6 +16,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val graph = context.appGraph
+        // Alarms don't survive a reboot or an update.
+        UpdateAlarm.schedule(context)
         val pending = goAsync()
         graph.appScope.launch {
             try {

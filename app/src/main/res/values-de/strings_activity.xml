@@ -4,8 +4,6 @@
     <string name="activity_title">Aktivität</string>
     <string name="activity_search_open">Aktivität durchsuchen</string>
     <string name="activity_search_close">Suche schließen</string>
-    <string name="activity_export_computer">Aufrufe dieses Computers als JSON exportieren</string>
-    <string name="activity_export_all">Als JSON exportieren</string>
     <string name="activity_export_chooser">Aktivität exportieren</string>
     <string name="activity_clear_description">Aktivität löschen</string>
     <string name="activity_cleared">Aktivität gelöscht</string>
@@ -61,4 +59,22 @@
     <string name="activity_copy_reason">Grund kopieren</string>
     <string name="activity_copy_arguments">Argumente kopieren</string>
     <string name="activity_no_arguments">Keine</string>
+    <string name="activity_export">Exportieren</string>
+    <string name="activity_export_filtered">Die gefilterten Aufrufe exportieren</string>
+    <string name="activity_export_csv">Als CSV, für Tabellenkalkulationen</string>
+    <string name="activity_export_json">Als JSON</string>
+    <string name="activity_export_none_match">Keine Aufrufe passen zu diesen Filtern</string>
+    <string name="activity_stats_summary">%1$s · %2$d %% erfolgreich · %3$d ms im Schnitt</string>
+    <string name="activity_stats_tool">%1$s · %2$d ms</string>
+    <string name="activity_stats_tool_failed">%1$s · %2$d fehlgeschlagen · %3$d ms</string>
+    <string name="activity_stats_show">Aufrufe pro Tool zeigen</string>
+    <string name="activity_stats_hide">Aufrufe pro Tool ausblenden</string>
+    <plurals name="activity_stats_calls">
+        <item quantity="one">%1$d Aufruf</item>
+        <item quantity="other">%1$d Aufrufe</item>
+    </plurals>
+    <plurals name="activity_stats_more_tools">
+        <item quantity="one">und %1$d weiteres Tool</item>
+        <item quantity="other">und %1$d weitere Tools</item>
+    </plurals>
 </resources>

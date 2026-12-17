@@ -54,4 +54,6 @@
     <string name="localname_error_too_long">Keep it under 64 characters</string>
     <string name="localname_error_characters">Use lowercase letters, numbers and dashes</string>
     <string name="localname_error_dash">Don\'t start or end with a dash</string>
+    <string name="server_pause_outside_hours">outside the active hours. Back at %1$s</string>
+    <string name="server_pause_no_active_days">no days are chosen in the active hours</string>
 </resources>

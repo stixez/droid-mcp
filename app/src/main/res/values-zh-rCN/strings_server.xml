@@ -54,4 +54,6 @@
     <string name="localname_error_too_long">请少于 64 个字符</string>
     <string name="localname_error_characters">请使用小写字母、数字和连字符</string>
     <string name="localname_error_dash">不能以连字符开头或结尾</string>
+    <string name="server_pause_outside_hours">不在设定时间内。将于 %1$s 恢复</string>
+    <string name="server_pause_no_active_days">设定时间中未选择任何日期</string>
 </resources>

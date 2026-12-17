@@ -30,6 +30,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.ui.state.ToggleableState
 import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.ApprovalLevel
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +51,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import io.droidmcp.app.feature.home.OneLineSetup
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -223,6 +225,9 @@ private fun ComputerRow(computer: ComputerUi, onIntent: (ComputersIntent) -> Uni
                     color = MaterialTheme.colorScheme.tertiary,
                 )
             }
+            approvalsSummary(computer.approvals)?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+            }
         }
         IconButton(onClick = { onIntent(ComputersIntent.AskRevoke(computer.name)) }) {
             Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.computers_disconnect_description, computer.name))
@@ -284,6 +289,10 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (state.canSetUpInOneLine) {
+                    Spacer(Modifier.height(12.dp))
+                    OneLineSetup(onCopy = { onIntent(ComputersIntent.CopySetup(it)) })
+                }
             }
             if (state.host == null && state.localName == null) {
                 Text(
@@ -302,7 +311,10 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { onIntent(ComputersIntent.CopyJson) }) { Text(stringResource(R.string.computers_copy_json)) }
             }
-            state.showingUi?.let { AccessSection(it, onIntent) }
+            state.showingUi?.let {
+                AccessSection(it, onIntent)
+                ApprovalsSection(it, onIntent)
+            }
             Row(Modifier.padding(top = 8.dp)) {
                 TextButton(onClick = { onIntent(ComputersIntent.OpenActivity(computer.name)) }) {
                     Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -361,6 +373,36 @@ private fun AccessSection(computer: ComputerUi, onIntent: (ComputersIntent) -> U
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(top = 4.dp),
     )
+}
+
+/** One line for the list, or null for the usual "as the phone says". */
+internal fun approvalsSummary(level: ApprovalLevel): String? = when (level) {
+    ApprovalLevel.Phone -> null
+    ApprovalLevel.Risky -> Strings.get(R.string.computers_approvals_summary_risky)
+    ApprovalLevel.Every -> Strings.get(R.string.computers_approvals_summary_every)
+}
+
+@Composable
+private fun ApprovalsSection(computer: ComputerUi, onIntent: (ComputersIntent) -> Unit) {
+    Text(
+        stringResource(R.string.computers_approvals_title),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 24.dp, bottom = 4.dp),
+    )
+    Column(Modifier.selectableGroup()) {
+        listOf(
+            Triple(ApprovalLevel.Phone, R.string.computers_approvals_phone, R.string.computers_approvals_phone_subtitle),
+            Triple(ApprovalLevel.Risky, R.string.computers_approvals_risky, R.string.computers_approvals_risky_subtitle),
+            Triple(ApprovalLevel.Every, R.string.computers_approvals_every, R.string.computers_approvals_every_subtitle),
+        ).forEach { (level, title, subtitle) ->
+            AccessOption(
+                title = stringResource(title),
+                subtitle = stringResource(subtitle),
+                selected = computer.approvals == level,
+                onClick = { onIntent(ComputersIntent.SetApprovals(computer.name, level)) },
+            )
+        }
+    }
 }
 
 @Composable

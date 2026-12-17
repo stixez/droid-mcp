@@ -4,8 +4,6 @@
     <string name="activity_title">Actividad</string>
     <string name="activity_search_open">Buscar en la actividad</string>
     <string name="activity_search_close">Cerrar búsqueda</string>
-    <string name="activity_export_computer">Exportar las llamadas de este ordenador como JSON</string>
-    <string name="activity_export_all">Exportar como JSON</string>
     <string name="activity_export_chooser">Exportar actividad</string>
     <string name="activity_clear_description">Borrar actividad</string>
     <string name="activity_cleared">Actividad borrada</string>
@@ -61,4 +59,24 @@
     <string name="activity_copy_reason">Copiar motivo</string>
     <string name="activity_copy_arguments">Copiar argumentos</string>
     <string name="activity_no_arguments">Ninguno</string>
+    <string name="activity_export">Exportar</string>
+    <string name="activity_export_filtered">Exportar las llamadas que muestran los filtros</string>
+    <string name="activity_export_csv">Como CSV, para hojas de cálculo</string>
+    <string name="activity_export_json">Como JSON</string>
+    <string name="activity_export_none_match">Ninguna llamada coincide con estos filtros</string>
+    <string name="activity_stats_summary">%1$s · %2$d %% con éxito · %3$d ms de media</string>
+    <string name="activity_stats_tool">%1$s · %2$d ms</string>
+    <string name="activity_stats_tool_failed">%1$s · %2$d fallidas · %3$d ms</string>
+    <string name="activity_stats_show">Mostrar llamadas por herramienta</string>
+    <string name="activity_stats_hide">Ocultar llamadas por herramienta</string>
+    <plurals name="activity_stats_calls">
+        <item quantity="one">%1$d llamada</item>
+        <item quantity="other">%1$d llamadas</item>
+        <item quantity="many">%1$d llamadas</item>
+    </plurals>
+    <plurals name="activity_stats_more_tools">
+        <item quantity="one">y %1$d herramienta más</item>
+        <item quantity="other">y %1$d herramientas más</item>
+        <item quantity="many">y %1$d herramientas más</item>
+    </plurals>
 </resources>

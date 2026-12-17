@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.droidmcp.app.data.server.ActiveHours
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -35,6 +36,18 @@ enum class AccessLevel {
     Chosen,
 }
 
+/** When the phone asks before a paired computer's calls run. */
+enum class ApprovalLevel {
+    /** As "Ask before risky actions" on the Tools screen says for everyone. */
+    Phone,
+
+    /** Before anything that sends, changes, deletes or goes online, even with that switch off. */
+    Risky,
+
+    /** Before every call, reads included. */
+    Every,
+}
+
 /** A computer with its own token, revocable on its own, and its own limit on tools. */
 data class PairedComputer(
     val name: String,
@@ -43,6 +56,7 @@ data class PairedComputer(
     val access: AccessLevel = AccessLevel.Everything,
     /** The tools it may use when [access] is [AccessLevel.Chosen]; ignored otherwise. */
     val allowedTools: Set<String> = emptySet(),
+    val approvals: ApprovalLevel = ApprovalLevel.Phone,
 ) {
     /** Pure: whether this computer may see and call the tool [toolName]. */
     fun allows(toolName: String, readOnly: Boolean): Boolean = when (access) {
@@ -82,6 +96,8 @@ data class AppSettings(
     val latestVersion: String? = null,
     /** The user tapped "Later" on the banner for this version. */
     val dismissedUpdate: String? = null,
+    /** The version a notification has announced, so each is announced once. */
+    val notifiedUpdate: String? = null,
     /** Listen on 127.0.0.1 only: reachable through `adb forward` over USB, never over Wi-Fi. */
     val usbOnly: Boolean = false,
     /** Only serve on the Wi-Fi networks in [trustedNetworks]; pause everywhere else. */
@@ -106,6 +122,19 @@ data class AppSettings(
     val localName: String = DEFAULT_LOCAL_NAME,
     /** The HTTPS certificate was made again (new names, or an upgrade); Home says so until dismissed. */
     val certificateChanged: Boolean = false,
+    /** Also answer on Tailscale and other VPNs; off, requests that arrive there get 403. */
+    val vpnEnabled: Boolean = false,
+    /** The phone's last Tailscale address, named in the HTTPS certificate while [vpnEnabled]. */
+    val tailscaleAddress: String? = null,
+    /** Serve only during [activeFrom]..[activeUntil] on [activeDays]; pause outside them. */
+    val activeHoursEnabled: Boolean = false,
+    /** Minutes after midnight. */
+    val activeFrom: Int = ActiveHours.DEFAULT_START,
+    val activeUntil: Int = ActiveHours.DEFAULT_END,
+    /** 1 = Monday … 7 = Sunday. */
+    val activeDays: Set<Int> = ActiveHours.WEEKDAYS,
+    /** Stop the server after this many minutes without a tool call; 0 never. */
+    val idleStopMinutes: Int = 0,
 ) {
     /** The port the server binds: the fixed HTTPS port when HTTPS is on, else [port]. */
     val activePort: Int get() = if (tlsEnabled) TLS_PORT else port
@@ -113,6 +142,13 @@ data class AppSettings(
     /** Host names the HTTPS certificate must carry, so clients that check names accept it. */
     fun certificateHosts(localNameSupported: Boolean): List<String> =
         listOfNotNull("localhost", if (localNameSupported && localNameEnabled) "$localName.local" else null)
+
+    /** The active hours while they're on, else null. */
+    fun activeHours(): ActiveHours? = if (activeHoursEnabled) ActiveHours(activeFrom, activeUntil, activeDays) else null
+
+    /** IP addresses the HTTPS certificate must carry: loopback for USB, and Tailscale's when served. */
+    fun certificateAddresses(): List<String> =
+        listOfNotNull("127.0.0.1", tailscaleAddress?.takeIf { vpnEnabled })
 
     companion object {
         const val DEFAULT_PORT = 8080
@@ -185,6 +221,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         lastUpdateCheck = this[Keys.LAST_UPDATE_CHECK] ?: 0L,
         latestVersion = this[Keys.LATEST_VERSION],
         dismissedUpdate = this[Keys.DISMISSED_UPDATE],
+        notifiedUpdate = this[Keys.NOTIFIED_UPDATE],
         usbOnly = this[Keys.USB_ONLY] ?: false,
         trustedWifiOnly = this[Keys.TRUSTED_WIFI_ONLY] ?: false,
         trustedNetworks = this[Keys.TRUSTED_NETWORKS] ?: emptySet(),
@@ -194,6 +231,13 @@ class SettingsRepository(context: Context) : SettingsStore {
         localNameEnabled = this[Keys.LOCAL_NAME_ENABLED] ?: true,
         localName = this[Keys.LOCAL_NAME] ?: AppSettings.DEFAULT_LOCAL_NAME,
         certificateChanged = this[Keys.CERTIFICATE_CHANGED] ?: false,
+        vpnEnabled = this[Keys.VPN_ENABLED] ?: false,
+        tailscaleAddress = this[Keys.TAILSCALE_ADDRESS],
+        activeHoursEnabled = this[Keys.ACTIVE_HOURS] ?: false,
+        activeFrom = this[Keys.ACTIVE_FROM]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: ActiveHours.DEFAULT_START,
+        activeUntil = this[Keys.ACTIVE_UNTIL]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: ActiveHours.DEFAULT_END,
+        activeDays = this[Keys.ACTIVE_DAYS]?.mapNotNull { it.toIntOrNull()?.takeIf { d -> d in 1..7 } }?.toSet() ?: ActiveHours.WEEKDAYS,
+        idleStopMinutes = this[Keys.IDLE_STOP] ?: 0,
     )
 
     private fun MutablePreferences.write(s: AppSettings) {
@@ -214,6 +258,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.LAST_UPDATE_CHECK] = s.lastUpdateCheck
         if (s.latestVersion != null) this[Keys.LATEST_VERSION] = s.latestVersion else remove(Keys.LATEST_VERSION)
         if (s.dismissedUpdate != null) this[Keys.DISMISSED_UPDATE] = s.dismissedUpdate else remove(Keys.DISMISSED_UPDATE)
+        if (s.notifiedUpdate != null) this[Keys.NOTIFIED_UPDATE] = s.notifiedUpdate else remove(Keys.NOTIFIED_UPDATE)
         this[Keys.USB_ONLY] = s.usbOnly
         this[Keys.TRUSTED_WIFI_ONLY] = s.trustedWifiOnly
         this[Keys.TRUSTED_NETWORKS] = s.trustedNetworks
@@ -223,6 +268,13 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.LOCAL_NAME_ENABLED] = s.localNameEnabled
         this[Keys.LOCAL_NAME] = s.localName
         this[Keys.CERTIFICATE_CHANGED] = s.certificateChanged
+        this[Keys.VPN_ENABLED] = s.vpnEnabled
+        if (s.tailscaleAddress != null) this[Keys.TAILSCALE_ADDRESS] = s.tailscaleAddress else remove(Keys.TAILSCALE_ADDRESS)
+        this[Keys.ACTIVE_HOURS] = s.activeHoursEnabled
+        this[Keys.ACTIVE_FROM] = s.activeFrom
+        this[Keys.ACTIVE_UNTIL] = s.activeUntil
+        this[Keys.ACTIVE_DAYS] = s.activeDays.map { it.toString() }.toSet()
+        this[Keys.IDLE_STOP] = s.idleStopMinutes
     }
 
     private object Keys {
@@ -243,6 +295,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val LATEST_VERSION = stringPreferencesKey("latest_version")
         val DISMISSED_UPDATE = stringPreferencesKey("dismissed_update")
+        val NOTIFIED_UPDATE = stringPreferencesKey("notified_update")
         val USB_ONLY = booleanPreferencesKey("usb_only")
         val TRUSTED_WIFI_ONLY = booleanPreferencesKey("trusted_wifi_only")
         val TRUSTED_NETWORKS = stringSetPreferencesKey("trusted_networks")
@@ -252,33 +305,50 @@ class SettingsRepository(context: Context) : SettingsStore {
         val LOCAL_NAME_ENABLED = booleanPreferencesKey("local_name_enabled")
         val LOCAL_NAME = stringPreferencesKey("local_name")
         val CERTIFICATE_CHANGED = booleanPreferencesKey("certificate_changed")
+        val VPN_ENABLED = booleanPreferencesKey("vpn_enabled")
+        val TAILSCALE_ADDRESS = stringPreferencesKey("tailscale_address")
+        val ACTIVE_HOURS = booleanPreferencesKey("active_hours")
+        val ACTIVE_FROM = intPreferencesKey("active_from")
+        val ACTIVE_UNTIL = intPreferencesKey("active_until")
+        val ACTIVE_DAYS = stringSetPreferencesKey("active_days")
+        val IDLE_STOP = intPreferencesKey("idle_stop_minutes")
     }
 
     companion object {
         private val random = SecureRandom()
+        private const val MINUTES_PER_DAY = 24 * 60
         private const val FIELD_SEPARATOR = '\u001f'
 
         /**
-         * One entry per computer: name, token, time, access level and allowed tools (comma
-         * separated), joined by a unit separator nobody types. Entries from before access levels
-         * have only the first three fields and read as [AccessLevel.Everything].
+         * One entry per computer: name, token, time, access level, allowed tools (comma
+         * separated) and approval level, joined by a unit separator nobody types. Entries from
+         * before access levels have only the first three fields and read as
+         * [AccessLevel.Everything]; entries from before approval levels have five and read as
+         * [ApprovalLevel.Phone].
          */
         internal fun encodeComputers(list: List<PairedComputer>): Set<String> =
             list.map {
-                listOf(it.name, it.token, it.createdAt.toString(), it.access.name, it.allowedTools.sorted().joinToString(","))
-                    .joinToString(FIELD_SEPARATOR.toString())
+                listOf(
+                    it.name, it.token, it.createdAt.toString(), it.access.name,
+                    it.allowedTools.sorted().joinToString(","), it.approvals.name,
+                ).joinToString(FIELD_SEPARATOR.toString())
             }.toSet()
 
         internal fun decodeComputers(raw: Set<String>): List<PairedComputer> =
             raw.mapNotNull { entry ->
                 val parts = entry.split(FIELD_SEPARATOR)
-                if (parts.size != 3 && parts.size != 5) return@mapNotNull null
+                if (parts.size != 3 && parts.size != 5 && parts.size != 6) return@mapNotNull null
                 val computer = PairedComputer(parts[0], parts[1], parts[2].toLongOrNull() ?: 0L)
                 if (parts.size == 3) return@mapNotNull computer
                 // An unknown level (from a newer version) falls back to the narrowest one.
                 val access = AccessLevel.entries.firstOrNull { it.name == parts[3] } ?: AccessLevel.Chosen
-                computer.copy(access = access, allowedTools = parts[4].split(',').filter { it.isNotBlank() }.toSet())
+                val approvals = if (parts.size == 6) approvalLevel(parts[5]) else ApprovalLevel.Phone
+                computer.copy(access = access, allowedTools = parts[4].split(',').filter { it.isNotBlank() }.toSet(), approvals = approvals)
             }.sortedBy { it.createdAt }
+
+        /** An unknown name (from a newer version) asks the most. */
+        internal fun approvalLevel(name: String?): ApprovalLevel =
+            ApprovalLevel.entries.firstOrNull { it.name == name } ?: ApprovalLevel.Every
 
         internal fun encodeFingerprints(map: Map<String, String>): Set<String> =
             map.map { (fingerprint, name) -> "$fingerprint$FIELD_SEPARATOR$name" }.toSet()

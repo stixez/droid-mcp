@@ -45,6 +45,49 @@ interface AuditDao {
         limit: Int,
     ): Flow<List<ToolCallAuditEntity>>
 
+    /** Every row matching the filters of [observeFiltered], oldest first, for an export. */
+    @Query(
+        """
+        SELECT * FROM tool_call_audit
+        WHERE (:client IS NULL OR client_label = :client)
+          AND (:tool IS NULL OR tool_name = :tool)
+          AND (:success IS NULL OR success = :success)
+          AND (:pattern IS NULL OR tool_name LIKE :pattern ESCAPE '\'
+               OR arguments_json LIKE :argsPattern ESCAPE '\' OR error_message LIKE :pattern ESCAPE '\')
+        ORDER BY timestamp ASC
+        """
+    )
+    suspend fun filtered(
+        client: String?,
+        tool: String?,
+        success: Boolean?,
+        pattern: String?,
+        argsPattern: String?,
+    ): List<ToolCallAuditEntity>
+
+    /** Per-tool totals over the rows matching the filters of [observeFiltered], busiest first. */
+    @Query(
+        """
+        SELECT tool_name AS toolName, COUNT(*) AS calls,
+               SUM(CASE WHEN success = 0 THEN 1 ELSE 0 END) AS failures,
+               CAST(AVG(duration_ms) AS INTEGER) AS averageMs
+        FROM tool_call_audit
+        WHERE (:client IS NULL OR client_label = :client)
+          AND (:tool IS NULL OR tool_name = :tool)
+          AND (:success IS NULL OR success = :success)
+          AND (:pattern IS NULL OR tool_name LIKE :pattern ESCAPE '\'
+               OR arguments_json LIKE :argsPattern ESCAPE '\' OR error_message LIKE :pattern ESCAPE '\')
+        GROUP BY tool_name ORDER BY calls DESC, tool_name
+        """
+    )
+    fun observeStats(
+        client: String?,
+        tool: String?,
+        success: Boolean?,
+        pattern: String?,
+        argsPattern: String?,
+    ): Flow<List<ToolCallStats>>
+
     /** One client's rows oldest-first, for a per-client export. */
     @Query("SELECT * FROM tool_call_audit WHERE client_label = :client ORDER BY timestamp ASC")
     suspend fun allForClient(client: String): List<ToolCallAuditEntity>

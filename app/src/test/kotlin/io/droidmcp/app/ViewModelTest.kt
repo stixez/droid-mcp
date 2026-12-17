@@ -1,10 +1,28 @@
 package io.droidmcp.app
 
+import kotlinx.coroutines.test.runCurrent
+
+import android.content.ContextWrapper
+
+import io.droidmcp.core.ToolAnnotations
+
+import io.droidmcp.core.ToolCallRequest
+
+import io.droidmcp.app.confirm.ConfirmationCenter
+
 import kotlinx.coroutines.flow.filterNotNull
 import io.droidmcp.app.feature.activity.CallOutcome
 import io.droidmcp.app.confirm.activeApprovals
 import io.droidmcp.app.feature.computers.ComputersEffect
 import io.droidmcp.audit.AuditQuery
+import io.droidmcp.audit.AuditExport
+import io.droidmcp.audit.ToolCallStats
+import io.droidmcp.app.feature.activity.statsSummary
+import io.droidmcp.app.feature.activity.toolStatsLine
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -15,6 +33,7 @@ import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.feature.computers.ComputersIntent
 import io.droidmcp.app.feature.computers.ComputersViewModel
 import io.droidmcp.app.data.server.ServerStatus
@@ -239,28 +258,32 @@ class ViewModelTest {
     private class FakeActivityLog(rows: List<ToolCallAudit>) : ActivityLog {
         val rows = MutableStateFlow(rows)
         val queries = mutableListOf<AuditQuery>()
-        val exports = mutableListOf<String?>()
+        val exports = mutableListOf<AuditQuery>()
         /** Queries that throw, like Room does for a pattern SQLite rejects. */
         var failWhen: (AuditQuery) -> Boolean = { false }
+        private fun List<ToolCallAudit>.matching(query: AuditQuery) = filter { r ->
+            (query.client == null || r.clientLabel == query.client) &&
+                (query.tool == null || r.toolName == query.tool) &&
+                (query.success == null || r.success == query.success) &&
+                (query.text == null || r.toolName.contains(query.text!!, ignoreCase = true))
+        }
         override fun observe(query: AuditQuery, limit: Int): Flow<List<ToolCallAudit>> {
             queries += query
             if (failWhen(query)) return flow { throw IllegalStateException("LIKE or GLOB pattern too complex") }
-            return this.rows.map { all ->
-                all.filter { r ->
-                    (query.client == null || r.clientLabel == query.client) &&
-                        (query.tool == null || r.toolName == query.tool) &&
-                        (query.success == null || r.success == query.success) &&
-                        (query.text == null || r.toolName.contains(query.text!!, ignoreCase = true))
-                }.take(limit)
-            }
+            return this.rows.map { all -> all.matching(query).take(limit) }
+        }
+        override suspend fun find(query: AuditQuery): List<ToolCallAudit> {
+            exports += query
+            return rows.value.matching(query).reversed()
+        }
+        override fun observeStats(query: AuditQuery): Flow<List<ToolCallStats>> = rows.map { all ->
+            all.matching(query).groupBy { it.toolName }.map { (name, calls) ->
+                ToolCallStats(name, calls.size, calls.count { !it.success }, calls.sumOf { it.durationMs } / calls.size)
+            }.sortedByDescending { it.calls }
         }
         override fun observeClients(): Flow<List<String?>> = rows.map { all -> all.map { it.clientLabel }.distinct() }
         override fun observeToolNames(): Flow<List<String>> = rows.map { all -> all.map { it.toolName }.distinct().sorted() }
         override suspend fun clear() { rows.value = emptyList() }
-        override suspend fun exportJson(client: String?): String {
-            exports += client
-            return "[]"
-        }
     }
 
     @Test fun `activity separates failures from calls that didn't run, and clears`() = runTest(dispatcher) {
@@ -334,13 +357,65 @@ class ViewModelTest {
         assertThat(vm.state.value.client).isEqualTo("Laptop")
         assertThat(vm.state.value.filtered).isFalse()
         assertThat(vm.state.value.items.map { it.client }).containsExactly("Laptop")
-        vm.onIntent(ActivityIntent.Export)
+        vm.onIntent(ActivityIntent.Export(csv = false))
         advanceUntilIdle()
-        assertThat(log.exports).containsExactly("Laptop")
+        assertThat(log.exports.single().client).isEqualTo("Laptop")
+        val shared = vm.effects.first() as ActivityEffect.Share
+        assertThat(shared.text).contains("\"client_label\":\"Laptop\"")
+        assertThat(shared.text).doesNotContain("Desktop")
         vm.onIntent(ActivityIntent.AskClear)
         vm.onIntent(ActivityIntent.ConfirmClear)
         advanceUntilIdle()
         assertThat(log.rows.value).hasSize(2)
+    }
+
+    @Test fun `activity totals ignore the status chip, and export follows it`() = runTest(dispatcher) {
+        val log = FakeActivityLog(
+            listOf(
+                ToolCallAudit(4, "tap", "Laptop", "{}", false, "tool_call_declined: The user didn't approve 'tap'", 0),
+                ToolCallAudit(3, "read_file", "Laptop", "{\"path\":\"=cmd\"}", false, "file_not_found", 30),
+                ToolCallAudit(2, "read_file", "Laptop", "{}", true, null, 10),
+                ToolCallAudit(1, "read_file", "Laptop", "{}", true, null, 20),
+            ),
+        )
+        val vm = ActivityViewModel(log)
+        advanceUntilIdle()
+        val stats = vm.state.value.stats!!
+        assertThat(stats.calls).isEqualTo(4)
+        assertThat(stats.failures).isEqualTo(2)
+        assertThat(stats.successPercent).isEqualTo(50)
+        assertThat(stats.tools.first().toolName).isEqualTo("read_file")
+        assertThat(statsSummary(stats)).isEqualTo("4 calls · 50% succeeded · 15 ms average")
+        assertThat(toolStatsLine(stats.tools.first())).isEqualTo("3 calls · 1 failed · 20 ms")
+
+        vm.onIntent(ActivityIntent.SetFilter(ActivityFilter.Failed))
+        advanceUntilIdle()
+        assertThat(vm.state.value.stats!!.calls).isEqualTo(4)
+        vm.onIntent(ActivityIntent.Export(csv = true))
+        advanceUntilIdle()
+        val csv = (vm.effects.first() as ActivityEffect.Share).text
+        val lines = csv.trimEnd().split("\r\n")
+        assertThat(lines.first()).isEqualTo("time,tool,client,success,duration_ms,error,arguments")
+        // Only the real failure: the declined tap is "didn't run", not failed.
+        assertThat(lines).hasSize(2)
+        assertThat(lines[1]).startsWith("1970-01-01T00:00:00.003Z,read_file,Laptop,false,30,file_not_found,")
+        assertThat(lines[1]).endsWith("\"{\"\"path\"\":\"\"=cmd\"\"}\"")
+
+        vm.onIntent(ActivityIntent.SetTool("nothing"))
+        vm.onIntent(ActivityIntent.Export(csv = false))
+        advanceUntilIdle()
+        assertThat(vm.effects.first()).isEqualTo(ActivityEffect.Message("No calls match these filters"))
+    }
+
+    @Test fun `exports escape JSON and keep formulas out of spreadsheets`() {
+        val rows = listOf(ToolCallAudit(0, "type_text", null, "{\"text\":\"a\\\"b\\nc\"}", false, "=HYPERLINK(\"x\")", 1))
+        val json = AuditExport.json(rows)
+        assertThat(Json.parseToJsonElement(json).jsonArray.single().jsonObject["arguments_json"]!!.jsonPrimitive.content)
+            .isEqualTo("{\"text\":\"a\\\"b\\nc\"}")
+        assertThat(json).contains("\"client_label\":null")
+        val row = AuditExport.csv(rows).split("\r\n")[1]
+        assertThat(row).contains(",\"'=HYPERLINK(\"\"x\"\")\",")
+        assertThat(row.split(",")[2]).isEmpty()
     }
 
     @Test fun `a failed query doesn't stop later ones`() = runTest(dispatcher) {
@@ -410,6 +485,28 @@ class ViewModelTest {
         advanceUntilIdle()
         assertThat(policy.isPreApproved("send_message")).isFalse()
         assertThat(policy.isPreApproved("vibrate")).isTrue()
+        coroutineContext.cancelChildren()
+    }
+
+    @Test fun `a computer with its own approval level isn't covered by remembered approvals`() = runTest(dispatcher) {
+        val store = FakeSettingsStore()
+        val policy = ApprovalPolicy(store, this)
+        advanceUntilIdle()
+        policy.remember("send_message", ApprovalScope.OneHour)
+        val center = ConfirmationCenter(ContextWrapper(null), isAppInForeground = { true }, policy = policy)
+        center.hasOwnApprovals = { it == "Kiosk" }
+        fun request(label: String) = ToolCallRequest("send_message", mapOf("to" to "Mom"), ToolAnnotations(), label)
+        assertThat(center.confirm(request("Laptop"))).isTrue()
+        val kiosk = async { center.confirm(request("Kiosk")) }
+        runCurrent()
+        val asked = center.pending.value.single()
+        assertThat(asked.canRemember).isFalse()
+        // Even if an "Always" got through, nothing is remembered for it.
+        center.answer(asked.id, allow = true, scope = ApprovalScope.Always)
+        assertThat(kiosk.await()).isTrue()
+        advanceUntilIdle()
+        assertThat(policy.isPreApproved("send_message")).isTrue()
+        assertThat(store.state.value.alwaysAllowedTools).isEmpty()
         coroutineContext.cancelChildren()
     }
 
@@ -519,6 +616,7 @@ class ViewModelTest {
                 return fresh
             }
             override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) = Unit
+            override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) = Unit
         }
         val lastUsed = MutableStateFlow<Map<String?, Long>>(emptyMap())
         val vm = ComputersViewModel(pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), lastUsed)
@@ -558,6 +656,7 @@ class ViewModelTest {
             override suspend fun revokeComputer(name: String) = Unit
             override suspend fun replaceToken(name: String) = error("unused")
             override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) = Unit
+            override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) = Unit
         }
         val vm = ComputersViewModel(pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), MutableStateFlow(emptyMap()), status)
         advanceUntilIdle()
@@ -568,6 +667,31 @@ class ViewModelTest {
         status.value = ServerStatus.Stopped
         advanceUntilIdle()
         assertThat(vm.state.value.showingConnection?.claudeCodeCommand()).contains("https://10.0.0.2:8443/mcp")
+    }
+
+    @Test fun `a new version is announced once, and never one the user dismissed`() = runTest(dispatcher) {
+        var clock = 10L * 24 * 60 * 60 * 1000
+        var tag = "v0.19.0"
+        val told = mutableListOf<String>()
+        val settings = FakeSettingsStore(AppSettings(checkForUpdates = true))
+        val checker = UpdateChecker(settings, "0.18.0", fetchLatestTag = { tag }, now = { clock }, notify = { told += it })
+        checker.checkIfDue()
+        assertThat(told).containsExactly("0.19.0")
+        clock += 25 * 60 * 60 * 1000
+        checker.checkIfDue()
+        assertThat(told).containsExactly("0.19.0")
+        // "Check now" in Settings shows its own answer, so it doesn't notify.
+        tag = "v0.19.1"
+        assertThat(checker.checkNow()).isEqualTo("0.19.1")
+        assertThat(told).containsExactly("0.19.0")
+        settings.update { it.copy(dismissedUpdate = "0.19.1") }
+        clock += 25 * 60 * 60 * 1000
+        checker.checkIfDue()
+        assertThat(told).containsExactly("0.19.0")
+        // Up to date: nothing.
+        val current = UpdateChecker(FakeSettingsStore(AppSettings(checkForUpdates = true)), "0.19.1", fetchLatestTag = { "v0.19.1" }, now = { clock }, notify = { told += it })
+        current.checkIfDue()
+        assertThat(told).containsExactly("0.19.0")
     }
 
     @Test fun `a failed update check waits an hour instead of every app open`() = runTest(dispatcher) {

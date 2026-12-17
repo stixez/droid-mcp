@@ -47,6 +47,11 @@ data class PendingConfirmation(
      * no "Always", and "1 hour" comes with [SCREEN_CONTROL_WARNING].
      */
     val screenControl: Boolean = false,
+    /**
+     * "1 hour" and "Always" are offered. False for a computer with its own approval level, which
+     * asks each time: a remembered approval would undo the stricter setting.
+     */
+    val canRemember: Boolean = true,
 ) {
     /** Some value is cut in [detail], so approving needs the dialog, where it can be read whole. */
     val clipped: Boolean get() = detail != fullDetail
@@ -77,6 +82,14 @@ class ConfirmationCenter(
     val session: Long = SecureRandom().nextLong()
 
     private val nextId = AtomicInteger(1)
+
+    /**
+     * Whether a client (by label) has its own approval level, set on its computer. Remembered
+     * approvals ("1 hour", "Always") don't cover such a client and it isn't offered them, so a
+     * tool someone allowed "Always" for their own laptop still asks for a computer set to ask.
+     */
+    @Volatile
+    var hasOwnApprovals: (clientLabel: String?) -> Boolean = { false }
     private val waiting = ConcurrentHashMap<Int, CompletableDeferred<Boolean>>()
     private val notified = ConcurrentHashMap.newKeySet<Int>()
 
@@ -101,10 +114,11 @@ class ConfirmationCenter(
         // A model must never answer its own approval: while one waits, tools that can tap, type,
         // press notification buttons or cover the screen are refused, even if approved before.
         if (request.toolName in UI_DRIVERS && hasPending()) throw ToolCallNotAnswered(BLOCKED_WHILE_PENDING)
+        val own = runCatching { hasOwnApprovals(request.clientLabel) }.getOrDefault(true)
         // Approved earlier "for 1 hour" or "always": run without asking.
-        if (policy?.isPreApproved(request.toolName) == true) return true
+        if (!own && policy?.isPreApproved(request.toolName) == true) return true
         val id = nextId.getAndIncrement()
-        val item = describe(id, request).copy(expiresAt = System.currentTimeMillis() + timeoutMs)
+        val item = describe(id, request).copy(expiresAt = System.currentTimeMillis() + timeoutMs, canRemember = !own)
         val answer = CompletableDeferred<Boolean>()
         waiting[id] = answer
         _pending.update { it + item }
@@ -128,7 +142,7 @@ class ConfirmationCenter(
     fun answer(id: Int, allow: Boolean, session: Long = this.session, scope: ApprovalScope = ApprovalScope.Once) {
         if (session != this.session) return
         if (allow && scope != ApprovalScope.Once) {
-            _pending.value.firstOrNull { it.id == id }?.let { policy?.remember(it.toolName, scope) }
+            _pending.value.firstOrNull { it.id == id }?.takeIf { it.canRemember }?.let { policy?.remember(it.toolName, scope) }
         }
         waiting[id]?.complete(allow)
     }
@@ -153,9 +167,9 @@ class ConfirmationCenter(
 
     private fun finish(id: Int) {
         waiting.remove(id)
-        notified.remove(id)
         _pending.update { list -> list.filterNot { it.id == id } }
-        NotificationManagerCompat.from(context).cancel(NOTIFICATION_TAG, id)
+        // Only a request still in the shade has a notification to take down.
+        if (notified.remove(id)) NotificationManagerCompat.from(context).cancel(NOTIFICATION_TAG, id)
     }
 
     private fun canNotify(): Boolean {
@@ -195,7 +209,7 @@ class ConfirmationCenter(
             NotificationCompat.Action.Builder(0, Strings.get(R.string.approval_action_review), open).build()
         }
         // An hour of screen control is granted only in the app, where the warning is shown.
-        val allowHourAction = if (secure && !item.screenControl) {
+        val allowHourAction = if (secure && !item.screenControl && item.canRemember) {
             NotificationCompat.Action.Builder(
                 0,
                 Strings.get(R.string.approval_action_allow_hour),

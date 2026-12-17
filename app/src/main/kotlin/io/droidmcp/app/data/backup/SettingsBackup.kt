@@ -4,8 +4,11 @@ import io.droidmcp.app.R
 import io.droidmcp.app.data.server.validateLocalName
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
+import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.settings.ThemeMode
+import io.droidmcp.app.feature.settings.IDLE_STOP_CHOICES
 import io.droidmcp.app.ui.text.Strings
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -94,6 +97,12 @@ object SettingsBackup {
             put("localNameEnabled", s.localNameEnabled)
             put("localName", s.localName)
             put("essentialsHintDismissed", s.essentialsHintDismissed)
+            put("vpnEnabled", s.vpnEnabled)
+            put("activeHoursEnabled", s.activeHoursEnabled)
+            put("activeFrom", s.activeFrom)
+            put("activeUntil", s.activeUntil)
+            putJsonArray("activeDays") { s.activeDays.sorted().forEach { add(it) } }
+            put("idleStopMinutes", s.idleStopMinutes)
         }
         // Without secrets the computers keep their names and limits, and get new tokens on restore.
         putJsonArray("computers") {
@@ -103,6 +112,7 @@ object SettingsBackup {
                     put("createdAt", c.createdAt)
                     put("access", c.access.name)
                     putJsonArray("allowedTools") { c.allowedTools.sorted().forEach { add(it) } }
+                    put("approvals", c.approvals.name)
                     if (withSecrets) put("token", c.token)
                 }
             }
@@ -131,6 +141,7 @@ object SettingsBackup {
         return try {
             val s = root["settings"]!!.jsonObject
             fun bool(key: String, default: Boolean) = (s[key] as? JsonPrimitive)?.booleanOrNull ?: default
+            fun minuteOfDay(key: String) = (s[key] as? JsonPrimitive)?.intOrNull?.takeIf { it in 0 until 24 * 60 }
             fun strings(key: String) = (s[key] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet()
             val secrets = root["secrets"] as? JsonObject
             val computers = (root["computers"] as? JsonArray).orEmpty().map { element ->
@@ -141,6 +152,8 @@ object SettingsBackup {
                     createdAt = c["createdAt"]?.jsonPrimitive?.long ?: 0L,
                     access = AccessLevel.entries.firstOrNull { it.name == c["access"]?.jsonPrimitive?.content } ?: AccessLevel.Chosen,
                     allowedTools = (c["allowedTools"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet(),
+                    // Backups from before approval levels have none: the phone's setting, as then.
+                    approvals = (c["approvals"] as? JsonPrimitive)?.content?.let(SettingsRepository::approvalLevel) ?: ApprovalLevel.Phone,
                 )
             }
                 // A file can say anything: keep only names the app itself would accept, once each.
@@ -165,6 +178,13 @@ object SettingsBackup {
                 localNameEnabled = bool("localNameEnabled", current.localNameEnabled),
                 localName = (s["localName"] as? JsonPrimitive)?.content?.takeIf { validateLocalName(it) == null } ?: current.localName,
                 essentialsHintDismissed = bool("essentialsHintDismissed", current.essentialsHintDismissed),
+                vpnEnabled = bool("vpnEnabled", current.vpnEnabled),
+                activeHoursEnabled = bool("activeHoursEnabled", current.activeHoursEnabled),
+                activeFrom = minuteOfDay("activeFrom") ?: current.activeFrom,
+                activeUntil = minuteOfDay("activeUntil") ?: current.activeUntil,
+                activeDays = (s["activeDays"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.intOrNull?.takeIf { d -> d in 1..7 } }?.toSet()
+                    ?: current.activeDays,
+                idleStopMinutes = (s["idleStopMinutes"] as? JsonPrimitive)?.intOrNull?.takeIf { it in IDLE_STOP_CHOICES } ?: current.idleStopMinutes,
                 pairedComputers = computers,
                 token = (secrets?.get("token") as? JsonPrimitive)?.content ?: current.token,
             )

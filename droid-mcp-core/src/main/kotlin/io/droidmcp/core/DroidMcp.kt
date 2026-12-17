@@ -58,6 +58,13 @@ class DroidMcp private constructor(
     /** Remove a resource provider added with [Builder.addResourceProvider] or [registerResourceProvider]. */
     fun unregisterResourceProvider(provider: ResourceProvider) = resources.unregister(provider)
 
+    /**
+     * Tell clients subscribed to [uri] (MCP `resources/subscribe`) that its contents changed, e.g.
+     * from a `ContentObserver` or a notification listener. Each one gets
+     * `notifications/resources/updated` and can read it again. Unknown URIs are ignored.
+     */
+    fun notifyResourceUpdated(uri: String) = resources.notifyUpdated(uri)
+
     /** Every provider's advertised resources (in-process). */
     suspend fun listResources(): List<McpResource> = inProcessTransport.listResources()
 
@@ -163,7 +170,9 @@ class DroidMcp private constructor(
         private var toolTimeoutMs: Long = ToolRegistry.DEFAULT_TOOL_TIMEOUT_MS
         private var confirmer: ToolCallConfirmer? = null
         private var requiresConfirmation: (McpTool) -> Boolean = ToolRegistry.CONFIRM_BY_DEFAULT
+        private var clientConfirmationRule: ((McpTool, String?) -> Boolean)? = null
         private var clientPolicy: ClientToolPolicy? = null
+        private var acceptLocalAddress: ((String) -> Boolean)? = null
 
         /** Add a single tool to the registry. */
         fun addTool(tool: McpTool) = apply { tools.add(tool) }
@@ -211,6 +220,21 @@ class DroidMcp private constructor(
             confirmer: ToolCallConfirmer,
         ) = apply {
             this.requiresConfirmation = requiresConfirmation
+            this.clientConfirmationRule = null
+            this.confirmer = confirmer
+        }
+
+        /**
+         * As [confirmToolCalls], but [requiresConfirmation] also gets the client asking: its
+         * pairing label, `"primary"` for the main token, `"anonymous"` on a server without auth,
+         * or null for in-process calls. Use it to ask more, or less, for some computers. It runs
+         * on every call, so its answers can change while the server runs; keep it fast.
+         */
+        fun confirmClientToolCalls(
+            requiresConfirmation: (tool: McpTool, clientLabel: String?) -> Boolean,
+            confirmer: ToolCallConfirmer,
+        ) = apply {
+            this.clientConfirmationRule = requiresConfirmation
             this.confirmer = confirmer
         }
 
@@ -221,6 +245,15 @@ class DroidMcp private constructor(
          * [DroidMcp.clientAccessChanged]. No effect unless the HTTP server is enabled.
          */
         fun restrictClientTools(policy: ClientToolPolicy) = apply { this.clientPolicy = policy }
+
+        /**
+         * Take requests only on the phone's addresses that [accept] allows; it gets the address a
+         * request arrived on (e.g. a Tailscale `100.x` address) and runs on every request, so its
+         * answers can change while the server runs. Others get 403 before the token is checked.
+         * The server still listens on every interface; use this to keep one (a VPN) closed until
+         * the user opens it. No effect unless the HTTP server is enabled.
+         */
+        fun acceptConnectionsOn(accept: (localAddress: String) -> Boolean) = apply { this.acceptLocalAddress = accept }
 
         /**
          * Cap every tool call (both transports) at [millis]; an overrunning tool is cancelled
@@ -287,6 +320,7 @@ class DroidMcp private constructor(
         /** Assemble the [DroidMcp] instance: build the registry, wire transports, return it (does not start the server). */
         fun build(): DroidMcp {
             val registry = ToolRegistry(toolTimeoutMs, confirmer, requiresConfirmation)
+            registry.clientRule = clientConfirmationRule
             registry.registerAll(tools)
             val resources = ResourceRegistry().apply { resourceProviders.forEach(::register) }
             val prompts = PromptRegistry().apply { registerAll(promptList) }
@@ -306,6 +340,7 @@ class DroidMcp private constructor(
                     prompts = prompts,
                     host = httpHost,
                     clientPolicy = clientPolicy,
+                    acceptLocalAddress = acceptLocalAddress,
                 )
             }
             return DroidMcp(registry, resources, prompts, http, inProcess)

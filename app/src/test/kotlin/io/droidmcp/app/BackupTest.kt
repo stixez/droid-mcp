@@ -9,6 +9,7 @@ import io.droidmcp.app.data.backup.DocumentIo
 import io.droidmcp.app.data.backup.NotABackupException
 import io.droidmcp.app.data.backup.SettingsBackup
 import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.ThemeMode
@@ -43,7 +44,7 @@ class BackupTest {
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private val laptop = PairedComputer("Laptop", "laptop-token-0123456789", 5, AccessLevel.Chosen, setOf("get_battery"))
+    private val laptop = PairedComputer("Laptop", "laptop-token-0123456789", 5, AccessLevel.Chosen, setOf("get_battery"), ApprovalLevel.Every)
 
     private val old = AppSettings(
         token = "old-phone-token-0123456789",
@@ -64,6 +65,13 @@ class BackupTest {
         pairedComputers = listOf(laptop),
         localName = "pixel",
         latestVersion = "9.9.9",
+        vpnEnabled = true,
+        tailscaleAddress = "100.101.102.103",
+        activeHoursEnabled = true,
+        activeFrom = 22 * 60,
+        activeUntil = 6 * 60,
+        activeDays = setOf(6, 7),
+        idleStopMinutes = 60,
     )
 
     /** A new phone: own token, setup not done, defaults. */
@@ -88,6 +96,11 @@ class BackupTest {
         assertThat(s.trustedFingerprints).isEqualTo(old.trustedFingerprints)
         assertThat(s.alwaysAllowedTools).containsExactly("open_url")
         assertThat(s.localName).isEqualTo("pixel")
+        assertThat(s.vpnEnabled).isTrue()
+        // The Tailscale address belongs to the old phone; the new one learns its own.
+        assertThat(s.tailscaleAddress).isNull()
+        assertThat(s.activeHours()).isEqualTo(io.droidmcp.app.data.server.ActiveHours(22 * 60, 6 * 60, setOf(6, 7)))
+        assertThat(s.idleStopMinutes).isEqualTo(60)
         // What belongs to the phone isn't taken from the old one.
         assertThat(s.setupCompleted).isFalse()
         assertThat(s.rootGranted).isFalse()
@@ -110,6 +123,7 @@ class BackupTest {
         assertThat(computer.token).isEqualTo("minted-0-0123456789abcdef")
         assertThat(computer.access).isEqualTo(AccessLevel.Chosen)
         assertThat(computer.allowedTools).containsExactly("get_battery")
+        assertThat(computer.approvals).isEqualTo(ApprovalLevel.Every)
     }
 
     @Test fun `a restored file can't bring names or values the app wouldn't accept`() {

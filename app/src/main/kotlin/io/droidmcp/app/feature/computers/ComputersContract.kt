@@ -1,9 +1,12 @@
 package io.droidmcp.app.feature.computers
 
+import io.droidmcp.app.feature.home.TrustShell
+
 import io.droidmcp.app.R
 import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.ui.text.Strings
 
@@ -15,6 +18,7 @@ data class ComputerUi(
     val access: AccessLevel = AccessLevel.Everything,
     /** How many tools it may use when [access] is [AccessLevel.Chosen]. */
     val chosenCount: Int = 0,
+    val approvals: ApprovalLevel = ApprovalLevel.Phone,
 )
 
 /** A tool the user can tick for a computer. */
@@ -56,6 +60,8 @@ data class ComputersState(
     val localName: String? = null,
     val port: Int = 8080,
     val tls: Boolean = false,
+    /** The phone's HTTPS certificate (PEM), for the one-line setup; null over HTTP or until known. */
+    val certificate: String? = null,
     val confirmRevoke: String? = null,
     /** Computer waiting for "Replace its token?" to be confirmed. */
     val confirmReplace: String? = null,
@@ -63,6 +69,12 @@ data class ComputersState(
 ) {
     /** The list entry for the computer in [showing], for its access controls. */
     val showingUi: ComputerUi? get() = showing?.let { open -> computers.firstOrNull { it.name == open.name } }
+
+    /**
+     * The one-line HTTPS setup works: the sheet's address is the `.local` name, which the
+     * certificate carries. A Wi-Fi IP address isn't in it, so Claude Code would refuse that.
+     */
+    val canSetUpInOneLine: Boolean get() = tls && localName != null && certificate != null
 
     /** Connection details for [showing], or null. */
     val showingConnection: ConnectionInfo?
@@ -83,6 +95,7 @@ sealed interface ComputersIntent {
     data object HideCommand : ComputersIntent
     data object CopyCommand : ComputersIntent
     data object CopyJson : ComputersIntent
+    data class CopySetup(val shell: TrustShell) : ComputersIntent
     data class AskRevoke(val name: String) : ComputersIntent
     data object ConfirmRevoke : ComputersIntent
     data object CancelRevoke : ComputersIntent
@@ -91,6 +104,7 @@ sealed interface ComputersIntent {
     data object CancelReplaceToken : ComputersIntent
     data class OpenActivity(val name: String) : ComputersIntent
     data class SetAccess(val name: String, val access: AccessLevel) : ComputersIntent
+    data class SetApprovals(val name: String, val approvals: ApprovalLevel) : ComputersIntent
     data class OpenChooser(val name: String) : ComputersIntent
     data class SearchChooser(val query: String) : ComputersIntent
     data class ToggleChoice(val tool: String) : ComputersIntent

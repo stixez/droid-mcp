@@ -54,4 +54,6 @@
     <string name="localname_error_too_long">Bleib unter 64 Zeichen</string>
     <string name="localname_error_characters">Verwende Kleinbuchstaben, Ziffern und Bindestriche</string>
     <string name="localname_error_dash">Nicht mit einem Bindestrich beginnen oder enden</string>
+    <string name="server_pause_outside_hours">außerhalb der eingestellten Zeiten. Wieder aktiv ab %1$s</string>
+    <string name="server_pause_no_active_days">in den eingestellten Zeiten sind keine Tage gewählt</string>
 </resources>

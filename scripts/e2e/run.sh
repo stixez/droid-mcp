@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# End-to-end check on a running emulator or phone: installs the debug app, serves over HTTP and
+# then HTTPS, and talks MCP to it from this computer through adb forward (smoke.mjs).
+#
+#   ./gradlew :app:assembleDebug && scripts/e2e/run.sh
+#
+# Needs adb, node 18+, curl and openssl. ADB and APK override the defaults; HTTP_PORT and
+# HTTPS_PORT are the computer's ends of the forwards to the phone's 8080 and 8443.
+# The server runs USB only, as with a cable, so the phone's Wi-Fi plays no part.
+set -euo pipefail
+
+ADB=${ADB:-adb}
+APK=${APK:-app/build/outputs/apk/debug/app-debug.apk}
+HTTP_PORT=${HTTP_PORT:-18080}
+HTTPS_PORT=${HTTPS_PORT:-18443}
+PKG=io.droidmcp.app.debug
+HERE=$(cd "$(dirname "$0")" && pwd)
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"; "$ADB" forward --remove "tcp:$HTTP_PORT" >/dev/null 2>&1; "$ADB" forward --remove "tcp:$HTTPS_PORT" >/dev/null 2>&1 || true' EXIT
+TOKEN=$(openssl rand -hex 24)
+
+"$ADB" wait-for-device
+"$ADB" install -r -g "$APK"
+# Android starts the server's foreground service only while the app is in front.
+"$ADB" shell am start -W -n "$PKG/io.droidmcp.app.MainActivity" >/dev/null
+"$ADB" forward "tcp:$HTTP_PORT" tcp:8080 >/dev/null
+"$ADB" forward "tcp:$HTTPS_PORT" tcp:8443 >/dev/null
+
+# Sets the token and scheme and restarts the server (debug builds only; see E2eReceiver).
+serve() {
+  "$ADB" shell am broadcast -n "$PKG/io.droidmcp.app.debug.E2eReceiver" \
+    --es token "$TOKEN" --ez tls "$1" >/dev/null
+}
+
+# Waits until the server answers on $1 without a token (401), i.e. it's up with that scheme.
+await_server() {
+  for _ in $(seq 1 60); do
+    code=$(curl -sk -o /dev/null -w '%{http_code}' -X POST "$1" || true)
+    [ "$code" = "401" ] && return 0
+    sleep 1
+  done
+  echo "the server never answered on $1" >&2
+  "$ADB" logcat -d -t 200 | grep -i droidmcp >&2 || true
+  return 1
+}
+
+# On an emulator, smoke.mjs also sends it an SMS and waits for the subscription update.
+if "$ADB" emu avd name >/dev/null 2>&1; then export E2E_ADB="$ADB"; fi
+
+echo "== HTTP"
+serve false
+await_server "http://localhost:$HTTP_PORT/mcp"
+node "$HERE/smoke.mjs" "http://localhost:$HTTP_PORT/mcp" "$TOKEN"
+
+echo "== HTTPS"
+serve true
+await_server "https://localhost:$HTTPS_PORT/mcp"
+# Trust the phone's own certificate, as the one-line setup does; this also checks it names localhost.
+openssl s_client -connect "localhost:$HTTPS_PORT" -servername localhost </dev/null 2>/dev/null \
+  | openssl x509 >"$WORK/phone.pem"
+NODE_EXTRA_CA_CERTS="$WORK/phone.pem" node "$HERE/smoke.mjs" "https://localhost:$HTTPS_PORT/mcp" "$TOKEN"
+
+echo "== end-to-end checks passed"

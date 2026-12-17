@@ -45,7 +45,23 @@ public final class io/droidmcp/notificationsreply/NotificationsReplyTools {
 	public final fun isNotificationListenerEnabled (Landroid/content/Context;)Z
 	public final fun permissionStatus (Landroid/content/Context;)Lio/droidmcp/core/PermissionStatus;
 	public final fun requiredPermissions ()Ljava/util/List;
+	public final fun resources (Landroid/content/Context;)Lio/droidmcp/core/ResourceProvider;
 	public final fun supportedTools (Landroid/content/Context;)Ljava/util/Set;
+}
+
+public final class io/droidmcp/notificationsreply/NotificationsResourceProvider : io/droidmcp/core/ResourceProvider {
+	public static final field Companion Lio/droidmcp/notificationsreply/NotificationsResourceProvider$Companion;
+	public static final field URI Ljava/lang/String;
+	public fun <init> (Landroid/content/Context;)V
+	public fun complete (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/droidmcp/core/CompletionContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getRequiredTools ()Ljava/util/Set;
+	public fun getTemplates ()Ljava/util/List;
+	public fun handles (Ljava/lang/String;)Z
+	public fun list (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/droidmcp/notificationsreply/NotificationsResourceProvider$Companion {
 }
 
 public final class io/droidmcp/notificationsreply/ReplyToNotificationTool : io/droidmcp/core/McpTool {

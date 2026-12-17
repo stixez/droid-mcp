@@ -72,4 +72,13 @@
         <item quantity="other">%1$d ausgewählt</item>
     </plurals>
     <string name="computers_chooser_empty">Noch keine Tools eingeschaltet. Erlaube zuerst einige unter Tools.</string>
+    <string name="computers_approvals_title">Wann am Handy gefragt wird</string>
+    <string name="computers_approvals_phone">Wie unter Tools eingestellt</string>
+    <string name="computers_approvals_phone_subtitle">Folgt „Vor riskanten Aktionen fragen“</string>
+    <string name="computers_approvals_risky">Vor riskanten Aktionen</string>
+    <string name="computers_approvals_risky_subtitle">Senden, Löschen, Ändern und Webanfragen, auch wenn dieser Schalter aus ist</string>
+    <string name="computers_approvals_every">Vor jedem Aufruf</string>
+    <string name="computers_approvals_every_subtitle">Auch beim Lesen, etwa von Nachrichten oder dem Akkustand</string>
+    <string name="computers_approvals_summary_risky">Fragt vor riskanten Aktionen</string>
+    <string name="computers_approvals_summary_every">Fragt vor jedem Aufruf</string>
 </resources>

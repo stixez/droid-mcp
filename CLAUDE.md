@@ -5,7 +5,8 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 ## Quick reference
 
 - Kotlin 2.4, Gradle 9.8, AGP 9 with built-in Kotlin (modules don't apply `kotlin.android`). minSdk 28; libraries compile against 36, `app` and `sample-app` against 37
-- Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). On Windows the qr, mlkit and files path tests fail (drive letters, symlinks); CI is Linux
+- Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). On Windows the qr, mlkit and files tests that need POSIX paths or symlinks are skipped; CI (Linux) runs them
+- CI also runs `scripts/e2e/run.sh` on an emulator (HTTP and HTTPS against the debug app). Locally: `:app:assembleDebug`, then `ADB=<path to adb> ANDROID_SERIAL=<emulator> scripts/e2e/run.sh` from Git Bash
 - Opt-in modules, kept out of `droid-mcp-all` for their dependencies: `shizuku`, `root`, `audit`, `tls`, `server-service`
 - Module list: `settings.gradle.kts`; tools per module: `docs/TOOLS.md`
 - `sample-app` is a minimal one-screen SDK example (core, device, calendar); `app` is the product and the reference for services and special access
@@ -27,7 +28,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - Don't request permissions from library code; host apps own the permission UX
 - Don't use `SmsManager.getDefault()`; use `context.getSystemService()` on API 31+
 - Don't require media permissions for File API access on API 33+
-- Don't loosen a security check without saying so in the PR: Origin/session/token checks, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`. The model is in `docs/SECURITY.md`
+- Don't loosen a security check without saying so in the PR: Origin/session/token checks, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
 
 ## Adding a tool module
 
@@ -48,6 +49,9 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - **`.local` name:** `LocalNameResponder` answers mDNS for `<name>.local` while serving HTTPS on Wi-Fi, Android 14+ only (`localNameTarget` says why); the certificate names it, so renaming regenerates the certificate and Home flags the change
 - **Trusted Wi-Fi:** off a trusted network the listener pauses but the service stays up, because Android won't start a foreground service from the background. The network flow (`AppGraph.networkUpdates`) also re-reads on Wi-Fi permission and Location changes and when the app comes to the front. `NetworkAddress` keeps a network's name once read, since Android hides it from background apps and callbacks fire often. After a reconnect in the background the name stays hidden, so the server pauses until the app opens, unless the user granted "All the time" location (offered only by a Home banner after such a pause, never in Setup)
 - **Permissions:** `Capabilities.kt` maps plain names ("Calendar", "Screen control") to permissions or Settings pages; `ToolCatalog` gates tool groups on them
+- **Active hours and idle stop:** outside active hours the server pauses like off trusted Wi-Fi (both are a `TrustVerdict`); an inexact allow-while-idle alarm (`ActiveHoursAlarm`) wakes the phone at each boundary. "Stop when unused" really stops the server, counting only while it serves, and Home says so
+- **VPNs:** `acceptConnectionsOn` refuses requests that arrive over a VPN (a `tun` interface or any VPN address, IPv6 too) unless Settings > Tailscale and VPNs is on. `NetworkAddress` needs its own VPN callback: the plain request never matches one. The Tailscale address (stable) goes in the certificate; other VPN addresses don't
+- **Live resources:** `ServerController` sends `notifyResourceUpdated` for the notifications and SMS resources from `NotificationListenerBus.changes` and `SmsTools.observeInbox`
 - **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`)
 - **Per-computer tokens:** saved as `PairedComputer`s and restored on every build with `DroidMcp.restoreClient`
 - **Design:** Material 3, fixed palette (no dynamic color), JetBrains Mono for technical text (`AppTheme.code`), shared pieces in `ui/components`
@@ -55,7 +59,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 
 ## Testing on a device
 
-- Use a dedicated emulator. `adb install -g` grants runtime permissions; special access: `settings put secure enabled_accessibility_services …`, `cmd notification allow_listener …`, `ime enable/set …`, `appops set … SYSTEM_ALERT_WINDOW allow`
+- Use a dedicated emulator. In debug builds, `E2eReceiver` sets a token and starts the server USB only from adb (see `scripts/e2e/run.sh`); open the app first, since Android starts the foreground service only while it's in front. `adb emu sms send <number> <text>` delivers an SMS. `adb install -g` grants runtime permissions; special access: `settings put secure enabled_accessibility_services …`, `cmd notification allow_listener …`, `ime enable/set …`, `appops set … SYSTEM_ALERT_WINDOW allow`
 - `uiautomator dump` (and any UiAutomation client) unbinds accessibility services while it runs, so the app briefly sees Screen control as off. It also fails silently during animations and leaves the old dump file behind. Prefer screenshots and coordinates
 - Android hides app overlays over system Settings and permission dialogs; test `guide_user` over a normal app
 - The SSID (trusted Wi-Fi) needs precise location, and Android hides it from a background app (after boot or a network change) unless something keeps the process in use, such as the bound accessibility service, or the app has "All the time" location. Opening the app reads it again. `pm revoke ... ACCESS_BACKGROUND_LOCATION` resets the Home banner test

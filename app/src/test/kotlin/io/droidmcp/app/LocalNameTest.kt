@@ -2,6 +2,8 @@ package io.droidmcp.app
 
 import com.google.common.truth.Truth.assertThat
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.feature.home.TrustShell
+import io.droidmcp.app.feature.home.setupCommand
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.MdnsCodec
@@ -181,6 +183,28 @@ class LocalNameTest {
         assertThat(AppSettings().certificateHosts(localNameSupported = true)).containsExactly("localhost", "droid-mcp.local")
         assertThat(AppSettings().certificateHosts(localNameSupported = false)).containsExactly("localhost")
         assertThat(AppSettings(localNameEnabled = false).certificateHosts(localNameSupported = true)).containsExactly("localhost")
+    }
+
+    @Test fun `one-line setup saves the certificate, adds the server and starts Claude Code`() {
+        val pem = "-----BEGIN CERTIFICATE-----\nMIIBkTCB+wIJ\nAbC/9+=\n-----END CERTIFICATE-----\n"
+        val c = ConnectionInfo("droid-mcp.local", 8443, tls = true, token = "tok")
+        assertThat(c.claudeCodeSetupPosix(pem)).isEqualTo(
+            "printf '%s\\n' '-----BEGIN CERTIFICATE-----' 'MIIBkTCB+wIJ' 'AbC/9+=' '-----END CERTIFICATE-----' > \"\$HOME/droid-mcp.pem\" && " +
+                "{ claude mcp remove phone >/dev/null 2>&1; claude mcp add --transport http phone https://droid-mcp.local:8443/mcp --header \"Authorization: Bearer tok\"; }; " +
+                "NODE_EXTRA_CA_CERTS=\"\$HOME/droid-mcp.pem\" claude",
+        )
+        assertThat(c.claudeCodeSetupPowerShell(pem.replace("\n", "\r\n"))).isEqualTo(
+            "Set-Content -Path \"\$HOME\\droid-mcp.pem\" -Encoding ascii -Value '-----BEGIN CERTIFICATE-----','MIIBkTCB+wIJ','AbC/9+=','-----END CERTIFICATE-----'; " +
+                "claude mcp remove phone *> \$null; claude mcp add --transport http phone https://droid-mcp.local:8443/mcp --header \"Authorization: Bearer tok\"; " +
+                "\$env:NODE_EXTRA_CA_CERTS = \"\$HOME\\droid-mcp.pem\"; claude",
+        )
+        // Anything but plain PEM never reaches a shell.
+        assertThat(c.claudeCodeSetupPosix("-----BEGIN CERTIFICATE-----\n'; rm -rf ~; '\n")).isNull()
+        assertThat(c.claudeCodeSetupPosix("not a certificate")).isNull()
+        // Over HTTP there's no certificate to save.
+        assertThat(setupCommand(c.copy(tls = false), pem, TrustShell.Posix)).isNull()
+        assertThat(setupCommand(c, null, TrustShell.Posix)).isNull()
+        assertThat(setupCommand(c, pem, TrustShell.PowerShell)).startsWith("Set-Content")
     }
 
     @Test fun `settings status line`() {

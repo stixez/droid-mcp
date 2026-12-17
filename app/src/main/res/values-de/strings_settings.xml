@@ -88,7 +88,7 @@
     <string name="settings_about">Über</string>
     <string name="settings_version">Version %1$s · Apache 2.0</string>
     <string name="update_check">Nach Updates suchen</string>
-    <string name="update_check_hint">Fragt einmal am Tag bei GitHub, ob es eine neuere Version gibt. Sonst wird nichts gesendet.</string>
+    <string name="update_check_hint">Fragt einmal am Tag bei GitHub, ob es eine neuere Version gibt, und sagt es dir mit einer Benachrichtigung. Sonst wird nichts gesendet.</string>
     <string name="update_check_now">Jetzt suchen</string>
     <string name="update_checking">Suche…</string>
     <string name="update_available">Version %1$s ist verfügbar. Siehe Startseite.</string>
@@ -99,4 +99,32 @@
     <string name="settings_licences_font">%1$s nutzt JetBrains Mono:</string>
     <string name="settings_language">Sprache</string>
     <string name="settings_local_name_needs_https">Wird nur mit HTTPS genutzt, damit dein Computer prüfen kann, dass es wirklich dieses Handy ist</string>
+    <string name="settings_vpn">Tailscale und VPNs</string>
+    <string name="settings_vpn_hint">Auch über die VPN-Adresse des Handys antworten, damit ein Computer in deinem Tailnet es unterwegs erreicht. Ist es aus, werden solche Anfragen abgelehnt.</string>
+    <string name="settings_vpn_none">Gerade ist kein VPN aktiv. Öffne Tailscale auf dem Handy und verbinde dich.</string>
+    <string name="settings_vpn_tailscale">Tailscale-Adresse: %1$s</string>
+    <string name="settings_vpn_other">VPN-Adresse: %1$s</string>
+    <string name="settings_active_hours">Nur zu bestimmten Zeiten</string>
+    <string name="settings_active_hours_hint">Außerhalb davon pausiert der Server und läuft von selbst wieder, sobald sie beginnen.</string>
+    <string name="settings_active_from">Von %1$s</string>
+    <string name="settings_active_until">Bis %1$s</string>
+    <string name="settings_active_outside">Außerhalb dieser Zeiten und Tage pausiert.</string>
+    <string name="settings_active_overnight">Läuft über Mitternacht bis in den nächsten Morgen.</string>
+    <string name="settings_active_all_day">Ganztägig an den gewählten Tagen.</string>
+    <string name="settings_active_no_days">Keine Tage gewählt, der Server bleibt also pausiert.</string>
+    <string name="settings_idle_stop">Bei Nichtnutzung stoppen</string>
+    <string name="settings_idle_stop_hint">Den Server nach so langer Zeit ohne Tool-Aufruf ausschalten. Starte ihn wieder in der App oder über die Schnelleinstellungen.</string>
+    <string name="settings_idle_stop_never">Nie</string>
+    <plurals name="settings_idle_stop_minutes">
+        <item quantity="one">Nach %1$d Minute</item>
+        <item quantity="other">Nach %1$d Minuten</item>
+    </plurals>
+    <plurals name="settings_idle_stop_hours">
+        <item quantity="one">Nach %1$d Stunde</item>
+        <item quantity="other">Nach %1$d Stunden</item>
+    </plurals>
+    <string name="update_channel">App-Updates</string>
+    <string name="update_channel_description">Wenn eine neue Version von droid-mcp erscheint</string>
+    <string name="update_notification_title">droid-mcp %1$s ist da</string>
+    <string name="update_notification_text">Tippe, um die Neuerungen zu sehen und die neue Version herunterzuladen.</string>
 </resources>

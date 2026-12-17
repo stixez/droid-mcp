@@ -1,15 +1,20 @@
 package io.droidmcp.app.data.server
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.location.LocationManager
 import android.util.Log
 import com.topjohnwu.superuser.Shell
+import androidx.core.content.ContextCompat
 import io.droidmcp.app.R
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionSource
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.settings.SettingsStore
@@ -20,12 +25,20 @@ import io.droidmcp.calendar.CalendarTools
 import io.droidmcp.contacts.ContactsTools
 import io.droidmcp.core.AuditSink
 import io.droidmcp.core.DroidMcp
+import io.droidmcp.core.McpTool
 import io.droidmcp.core.ToolCallConfirmer
 import io.droidmcp.core.ToolRegistry
 import io.droidmcp.core.transport.HttpTransport
 import io.droidmcp.core.transport.TokenStore
 import io.droidmcp.files.FilesTools
 import io.droidmcp.media.MediaTools
+import io.droidmcp.notification.NotificationListenerBus
+import io.droidmcp.notificationsreply.NotificationsReplyTools
+import io.droidmcp.notificationsreply.NotificationsResourceProvider
+import io.droidmcp.sms.SmsResourceProvider
+import io.droidmcp.sms.SmsTools
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import io.droidmcp.server.DroidMcpServerService
 import io.droidmcp.tls.SelfSignedCert
 import kotlinx.coroutines.CancellationException
@@ -37,8 +50,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onEach
@@ -50,6 +66,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Duration
+import java.time.ZoneId
+import android.os.SystemClock
+import java.time.LocalDateTime
 import java.net.BindException
 
 /** What the server is doing right now. */
@@ -77,6 +97,8 @@ sealed interface ServerStatus {
         val canServeHere: Boolean = false,
         /** Only opening the app can end it: Android hides the Wi-Fi name from background apps. */
         val needsAppOpen: Boolean = false,
+        /** Outside the active hours; ends on its own when they start. */
+        val outsideHours: Boolean = false,
     ) : ServerStatus {
         /** [reason] without its "Paused: " prefix, capitalised, for places that already say it's paused. */
         val detail: String
@@ -98,12 +120,15 @@ private data class BakedSettings(
     val usbOnly: Boolean,
     /** The names in the HTTPS certificate; only matter while HTTPS is on. */
     val certificateHosts: List<String>?,
+    /** The IP addresses in the HTTPS certificate, likewise. */
+    val certificateAddresses: List<String>?,
 ) {
     // With HTTPS the server always binds the HTTPS port, so the HTTP port doesn't matter then.
     constructor(s: AppSettings) : this(
         s.activePort,
         s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.confirmRiskyCalls, s.token, s.usbOnly,
         s.certificateHosts(localNameSupported).takeIf { s.tlsEnabled },
+        s.certificateAddresses().takeIf { s.tlsEnabled },
     )
 }
 
@@ -130,6 +155,11 @@ interface ServerControl {
     val pausedWhileClosed: StateFlow<Boolean>
 
     fun dismissPausedWhileClosed()
+
+    /** Minutes without use after which the server stopped on its own; null once it starts again. */
+    val stoppedWhenIdle: StateFlow<Int?>
+
+    fun dismissStoppedWhenIdle()
 
     /**
      * Paused on a Wi-Fi without HTTPS that the user hasn't served on: serve on it. A readable
@@ -169,6 +199,9 @@ interface PairingControl {
      * their tools again. [tools] matters only for [AccessLevel.Chosen].
      */
     suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>)
+
+    /** When the phone asks before [name]'s calls run. Applies to its next call. */
+    suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel)
 }
 
 /**
@@ -181,6 +214,19 @@ fun clientAllows(computers: Map<String, PairedComputer>, label: String, toolName
     computers[label]?.let { return it.allows(toolName, readOnly) }
     return label == TokenStore.PRIMARY_LABEL || label == HttpTransport.ANONYMOUS_LABEL
 }
+
+/**
+ * Pure: whether a call from [label] to [tool] waits for the user. [askFirst] is "Ask before risky
+ * actions" as the server was built with; [risky] says whether the tool sends, changes, deletes or
+ * goes online (or taps while an approval waits). A paired computer's own level comes first;
+ * everyone else (the shared token, in-process calls) follows [askFirst].
+ */
+fun needsApproval(computers: Map<String, PairedComputer>, label: String?, askFirst: Boolean, risky: Boolean): Boolean =
+    when (label?.let { computers[it] }?.approvals) {
+        ApprovalLevel.Every -> true
+        ApprovalLevel.Risky -> risky
+        ApprovalLevel.Phone, null -> askFirst && risky
+    }
 
 /**
  * Owns the one [DroidMcp] instance for the whole app. It lives in the app graph rather than in a
@@ -223,6 +269,27 @@ class ServerController(
 
     private val _pausedWhileClosed = MutableStateFlow(false)
     override val pausedWhileClosed: StateFlow<Boolean> = _pausedWhileClosed.asStateFlow()
+
+    private val _stoppedWhenIdle = MutableStateFlow<Int?>(null)
+    override val stoppedWhenIdle: StateFlow<Int?> = _stoppedWhenIdle.asStateFlow()
+
+    /**
+     * `elapsedRealtime` of the last tool call starting or ending, or of the server starting or
+     * resuming; for [AppSettings.idleStopMinutes].
+     */
+    @Volatile
+    private var lastUse = 0L
+
+    /** Ticks when [ServerAlarm] fires, restarting the matching watcher. */
+    private val hoursWake = MutableStateFlow(0L)
+    private val idleWake = MutableStateFlow(0L)
+
+    /** Watches the SMS store while a server exists; see [SmsTools.observeInbox]. */
+    private var smsObserver: AutoCloseable? = null
+    private val smsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Moves on at each active-hours boundary, so the verdict is worked out again. */
+    private val clock = MutableStateFlow(System.currentTimeMillis())
 
     /** Latest saved settings, for quick synchronous reads. Starts with defaults until DataStore loads. */
     val currentSettings: StateFlow<AppSettings> =
@@ -303,6 +370,10 @@ class ServerController(
     @Volatile
     private var verdictKnown = false
 
+    /** The VPNs the network flow last saw, read on every request by [servesLocalAddress]. */
+    @Volatile
+    private var vpnLinks = VpnLinks()
+
     /** Address the user chose to serve on while the Wi-Fi name was hidden; cleared when it changes. */
     private val servedHere = MutableStateFlow<String?>(null)
 
@@ -314,11 +385,26 @@ class ServerController(
     @Volatile
     private var computers: Map<String, PairedComputer> = emptyMap()
 
+    /** A paired computer set to its own approval level rather than the phone's; see [needsApproval]. */
+    fun hasOwnApprovals(label: String?): Boolean =
+        label?.let { computers[it] }?.approvals.let { it != null && it != ApprovalLevel.Phone }
+
     private fun rememberComputers(list: List<PairedComputer>) {
         computers = list.associateBy { it.name }
     }
 
     init {
+        watchActiveHours()
+        watchClockChanges()
+        watchIdle()
+        watchResourceUpdates()
+        // Turning VPN access off must also drop clients already connected over one (an open
+        // event stream would keep getting updates): a restart closes every connection, and the
+        // filter refuses those that come back over the VPN.
+        scope.launch {
+            currentSettings.map { it.vpnEnabled }.distinctUntilChanged().drop(1).filter { !it }
+                .collect { if (_status.value is ServerStatus.Running) restart() }
+        }
         // Grants and revocations while running: add or drop the affected tools in place. The SDK
         // announces the change to connected clients (notifications/tools/list_changed).
         scope.launch {
@@ -326,6 +412,11 @@ class ServerController(
                 rememberRoot(granted)
                 syncTools()
             }
+        }
+        // The Tailscale address, for requests to check against and for the HTTPS certificate.
+        scope.launch {
+            combine(network, currentSettings) { net, s -> vpnLinks = net.vpn; net.takeIf { learnVpnAddress(it, s) != null } }
+                .collect { net -> if (net != null) settings.update { s -> learnVpnAddress(net, s) ?: s } }
         }
         // Keep trusted networks recognisable while Android hides their names (see learnTrust).
         scope.launch {
@@ -338,9 +429,10 @@ class ServerController(
         scope.launch {
             restartNeeded.debounce(APPLY_DELAY_MS).filter { it }.collect { restartIfRunning() }
         }
-        // Pause and resume as the network changes: trusted Wi-Fi only, or unencrypted on a new Wi-Fi.
+        // Pause and resume as the network changes (trusted Wi-Fi only, or unencrypted on a new
+        // Wi-Fi) and as the active hours start and end.
         scope.launch {
-            combine(network, currentSettings, built, servedHere) { net, s, used, here ->
+            combine(network, currentSettings, built, servedHere, clock) { net, s, used, here, _ ->
                 if (here != null && net.address != here) servedHere.value = null
                 verdict(net, s, used, here)
             }
@@ -350,7 +442,135 @@ class ServerController(
         }
     }
 
+    /**
+     * Wake at each active-hours boundary. The timer counts only while the phone is awake, so an
+     * alarm covers a sleeping one; when it fires ([onAlarm]) this starts over and sets the next.
+     */
+    private fun watchActiveHours() = scope.launch {
+        combine(currentSettings.map { it.activeHours() }.distinctUntilChanged(), hoursWake) { hours, _ -> hours }
+            .collectLatest { hours ->
+                clock.value = System.currentTimeMillis()
+                ServerAlarm.cancel(context, ServerAlarm.Kind.ActiveHours)
+                if (hours == null) return@collectLatest
+                while (true) {
+                    val now = LocalDateTime.now()
+                    val next = hours.nextChange(now) ?: break
+                    ServerAlarm.setAt(context, ServerAlarm.Kind.ActiveHours, next.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+                    delay(Duration.between(now, next).toMillis() + BOUNDARY_SLACK_MS)
+                    clock.value = System.currentTimeMillis()
+                }
+            }
+    }
+
+    /**
+     * A new time zone or a clock set by hand moves the active hours' boundaries: work them out
+     * again rather than wait for an alarm set in the old time.
+     */
+    private fun watchClockChanges() {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                hoursWake.value = SystemClock.elapsedRealtime()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_TIME_CHANGED)
+        }
+        // Lives as long as the app: the controller does too.
+        runCatching { ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED) }
+    }
+
+    /**
+     * Tell clients subscribed to the notifications or SMS resource when that data changes, at most
+     * once per [RESOURCE_UPDATE_DELAY_MS]. Sampled rather than debounced, so a steady stream of
+     * changes still gets through.
+     */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun watchResourceUpdates() {
+        scope.launch {
+            NotificationListenerBus.changes.sample(RESOURCE_UPDATE_DELAY_MS)
+                .collect { server?.notifyResourceUpdated(NotificationsResourceProvider.URI) }
+        }
+        scope.launch {
+            smsChanged.sample(RESOURCE_UPDATE_DELAY_MS)
+                .collect { server?.notifyResourceUpdated(SmsResourceProvider.URI) }
+        }
+    }
+
+    /**
+     * Watch the SMS store for the inbox resource, once there's a server and SMS access. Registering
+     * without `READ_SMS` throws, so this runs again whenever permissions change ([syncTools]).
+     */
+    private fun observeSms() = synchronized(ownerLock) {
+        if (server == null || smsObserver != null) return@synchronized
+        smsObserver = runCatching { SmsTools.observeInbox(context) { smsChanged.tryEmit(Unit) } }.getOrNull()
+    }
+
+    /** A [ServerAlarm] went off, maybe on a phone that slept through the timer: check again. */
+    fun onAlarm(kind: ServerAlarm.Kind) {
+        when (kind) {
+            ServerAlarm.Kind.ActiveHours -> hoursWake.value = SystemClock.elapsedRealtime()
+            ServerAlarm.Kind.IdleStop -> idleWake.value = SystemClock.elapsedRealtime()
+        }
+    }
+
+    /** A tool call, resource read or completion started or ended now; see [watchIdle]. */
+    private fun markUsed() {
+        lastUse = maxOf(lastUse, SystemClock.elapsedRealtime())
+    }
+
+    /**
+     * "Stop when unused" has run out while the server serves; true also stops it. Checked on every
+     * request too, since a phone that slept through the timer and the alarm's delay must not serve
+     * a request that arrives after the limit.
+     */
+    private fun idleExpired(): Boolean {
+        val minutes = currentSettings.value.idleStopMinutes
+        if (minutes <= 0 || _status.value !is ServerStatus.Running) return false
+        if (SystemClock.elapsedRealtime() - lastUse < minutes * MS_PER_MINUTE) return false
+        scope.launch { stopWhenIdle(minutes) }
+        return true
+    }
+
+    private fun stopWhenIdle(minutes: Int) {
+        if (_status.value !is ServerStatus.Running) return
+        stop()
+        _stoppedWhenIdle.value = minutes
+    }
+
+    /**
+     * Stop after [AppSettings.idleStopMinutes] without a tool call, counted only while running, on
+     * the clock that keeps going in sleep. An alarm wakes a sleeping phone when it runs out.
+     */
+    private fun watchIdle() = scope.launch {
+        combine(currentSettings.map { it.idleStopMinutes }, _status.map { it is ServerStatus.Running }) { m, up -> m to up }
+            .distinctUntilChanged()
+            .collectLatest { (minutes, running) ->
+                ServerAlarm.cancel(context, ServerAlarm.Kind.IdleStop)
+                if (minutes <= 0 || !running) return@collectLatest
+                // Starting, resuming or turning this on starts the count.
+                markUsed()
+                val limit = minutes * MS_PER_MINUTE
+                idleWake.collectLatest {
+                    while (true) {
+                        val idle = SystemClock.elapsedRealtime() - lastUse
+                        if (idle >= limit) {
+                            stopWhenIdle(minutes)
+                            break
+                        }
+                        ServerAlarm.setElapsed(context, ServerAlarm.Kind.IdleStop, lastUse + limit + BOUNDARY_SLACK_MS)
+                        delay(limit - idle + BOUNDARY_SLACK_MS)
+                    }
+                }
+            }
+    }
+
+    override fun dismissStoppedWhenIdle() {
+        _stoppedWhenIdle.value = null
+    }
+
     override fun start() {
+        _stoppedWhenIdle.value = null
         val current = _status.value
         if (current is ServerStatus.Running || current is ServerStatus.Starting || current is ServerStatus.Paused) return
         starts++
@@ -444,6 +664,16 @@ class ServerController(
         }
     }
 
+    override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) {
+        buildLock.withLock {
+            settings.update { s ->
+                s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) it.copy(approvals = approvals) else it })
+            }
+            // Read on every call, so the next one already follows it.
+            rememberComputers(settings.snapshot().pairedComputers)
+        }
+    }
+
     override suspend fun replaceToken(name: String): PairedComputer? = buildLock.withLock {
         val old = settings.snapshot().pairedComputers.firstOrNull { it.name == name } ?: return@withLock null
         val fresh = old.copy(token = SettingsRepository.newToken())
@@ -505,28 +735,38 @@ class ServerController(
                     // USB only: adb forward reaches loopback; Wi-Fi can't reach it at all.
                     host = if (snapshot.usbOnly) HttpTransport.LOOPBACK else HttpTransport.ALL_INTERFACES,
                 )
-                .withAuditSink(auditSink())
+                .withAuditSink(auditSink().let { sink -> AuditSink { markUsed(); sink.record(it) } })
                 .addBuiltInPrompts()
                 // Read on every request, so access changes apply without a restart.
                 .restrictClientTools { label, tool -> clientAllows(computers, label, tool.name, tool.annotations.readOnlyHint) }
+                // Read on every request, so turning VPN access on or off applies at once.
+                .acceptConnectionsOn { local ->
+                    if (idleExpired()) return@acceptConnectionsOn false
+                    val vpnEnabled = currentSettings.value.vpnEnabled
+                    // The interface lookup only matters while VPN access is off.
+                    vpnEnabled || servesLocalAddress(local, localInterfaceName(local), vpnEnabled = false, vpn = vpnLinks)
+                }
             // Providers check their own permissions and stay empty without them.
             listOf(
                 MediaTools.resources(context),
                 FilesTools.resources(),
                 ContactsTools.resources(context),
                 CalendarTools.resources(context),
+                NotificationsReplyTools.resources(context),
+                SmsTools.resources(context),
             ).forEach(builder::addResourceProvider)
-            if (snapshot.confirmRiskyCalls) {
-                builder.confirmToolCalls(
-                    // UI tools that never ask (guide_user) still go through the confirmer while an
-                    // approval waits, so it can refuse them then.
-                    requiresConfirmation = { tool ->
-                        ToolRegistry.CONFIRM_BY_DEFAULT(tool) ||
-                            (tool.name in ConfirmationCenter.UI_DRIVERS && pendingApproval())
-                    },
-                    confirmer = confirmer,
-                )
-            }
+            // Always installed: a computer can ask for approvals with "Ask before risky actions" off.
+            val askFirst = snapshot.confirmRiskyCalls
+            builder.confirmClientToolCalls(
+                // Asked as every call, read or completion starts: so idle time never counts a call in progress.
+                requiresConfirmation = { tool, label ->
+                    markUsed()
+                    // Whatever the level: the confirmer refuses these while another approval
+                    // waits, so no model can tap "Allow" on someone else's request.
+                    drivesUiWhilePending(tool) || needsApproval(computers, label, askFirst, isRisky(tool))
+                },
+                confirmer = confirmer,
+            )
             var certificate: String? = null
             if (snapshot.tlsEnabled) {
                 // The names let clients that check them (Claude Code via NODE_EXTRA_CA_CERTS)
@@ -537,7 +777,7 @@ class ServerController(
                     keystore,
                     httpsPort = AppSettings.TLS_PORT,
                     dnsNames = snapshot.certificateHosts(localNameSupported),
-                    ipAddresses = listOf(HttpTransport.LOOPBACK),
+                    ipAddresses = snapshot.certificateAddresses(),
                 )
                 certificate = tls.certificatePem
                 builder.enableTls(tls)
@@ -555,6 +795,10 @@ class ServerController(
             synchronized(ownerLock) {
                 if (owner !== activeOwner) throw CancellationException("superseded")
                 server = fresh
+                // Subscribers to the inbox resource hear about new messages.
+                smsObserver?.close()
+                smsObserver = null
+                observeSms()
                 built.value = snapshot.copy(token = token)
                 _tlsFingerprint.value = fresh.tlsFingerprint
                 _tlsCertificate.value = certificate
@@ -568,6 +812,7 @@ class ServerController(
         if (owner !== activeOwner || started !== server) return
         bindRetried = false
         val s = built.value ?: return
+        markUsed()
         _status.value = runningStatus(started, s)
         if (restartAfterStart) {
             restartAfterStart = false
@@ -627,16 +872,32 @@ class ServerController(
 
     // ---- Internals -------------------------------------------------------------------------
 
+    /**
+     * Sends, changes, deletes or goes online. UI tools that never ask (guide_user) count while an
+     * approval waits, so the confirmer can refuse them then.
+     */
+    private fun isRisky(tool: McpTool): Boolean = ToolRegistry.CONFIRM_BY_DEFAULT(tool) || drivesUiWhilePending(tool)
+
+    private fun drivesUiWhilePending(tool: McpTool): Boolean =
+        tool.name in ConfirmationCenter.UI_DRIVERS && pendingApproval()
+
     private fun clearServer() {
         server = null
+        synchronized(ownerLock) {
+            smsObserver?.close()
+            smsObserver = null
+        }
         built.value = null
         _tlsFingerprint.value = null
         _tlsCertificate.value = null
     }
 
-    /** Null when the network is fine to serve on, else why not. HTTPS and USB only as built, if running. */
+    /**
+     * Null when the server may serve now, else why not: the active hours first, then the network.
+     * HTTPS and USB only as built, if running.
+     */
     private fun verdict(net: LocalNetwork, s: AppSettings, used: AppSettings?, here: String?): TrustVerdict? =
-        trustVerdict(
+        s.activeHours()?.let { hoursVerdict(it, LocalDateTime.now()) } ?: trustVerdict(
             net,
             saved = s,
             bound = used ?: s,
@@ -679,7 +940,7 @@ class ServerController(
         if (verdict.needsAppOpen && !Capabilities.BACKGROUND_LOCATION.isGranted(context)) {
             _pausedWhileClosed.value = true
         }
-        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.needsAppOpen)
+        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.needsAppOpen, outsideHours = verdict.outsideHours)
     }
 
     override fun dismissPausedWhileClosed() {
@@ -709,6 +970,9 @@ class ServerController(
             val s = built.value ?: return@withLock
             try {
                 paused.startServer()
+                // The idle time starts now, not before the pause: set before Running, so no
+                // request in between finds it run out.
+                markUsed()
                 _status.value = runningStatus(paused, s)
             } catch (e: Exception) {
                 // End the service too: it still holds the dead server and would swallow the next
@@ -739,6 +1003,8 @@ class ServerController(
     private suspend fun syncTools() = withContext(Dispatchers.Default) {
         buildLock.withLock {
             val running = server ?: return@withLock
+            // SMS access may have just been granted: start watching for the inbox resource.
+            observeSms()
             val usedSettings = built.value ?: return@withLock
             val disabled = settings.snapshot().disabledTools
             val wanted = catalog.availableTools(usedSettings, permissions.granted.value)
@@ -796,6 +1062,14 @@ class ServerController(
         const val PORT_RETRY_DELAY_MS = 800L
         /** How long settings must stay unchanged before the server restarts to apply them. */
         const val APPLY_DELAY_MS = 1_500L
+
+        /** Changes closer together than this reach subscribers as one `resources/updated`. */
+        const val RESOURCE_UPDATE_DELAY_MS = 500L
+
+        const val MS_PER_MINUTE = 60_000L
+
+        /** Past a boundary by this much when waking for it, so the check lands on the far side. */
+        const val BOUNDARY_SLACK_MS = 1_000L
     }
 }
 

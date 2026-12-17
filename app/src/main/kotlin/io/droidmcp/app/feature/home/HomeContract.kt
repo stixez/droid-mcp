@@ -4,6 +4,7 @@ import io.droidmcp.app.R
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.Capability
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.server.isTailscaleAddress
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.localHost
@@ -22,6 +23,9 @@ enum class ClientKind(val label: String) {
 enum class Route(val label: String) {
     Wifi("Wi-Fi"),
     Usb("USB"),
+
+    /** Tailscale or another VPN; offered only with VPN access on. */
+    Vpn("VPN"),
 }
 
 data class HomeState(
@@ -45,10 +49,14 @@ data class HomeState(
     val autoUsb: Boolean = false,
     /** The server listens on localhost only, so USB is the only route. */
     val usbOnly: Boolean = false,
+    /** Requests on the VPN address are served, so [Route.Vpn] is offered. */
+    val vpnEnabled: Boolean = false,
     val tokenVisible: Boolean = false,
     val restartNeeded: Boolean = false,
     /** Trusted Wi-Fi paused while the app was closed; offer "All the time" location. */
     val pausedWhileClosed: Boolean = false,
+    /** The server stopped on its own after this many minutes without a tool call; null otherwise. */
+    val stoppedWhenIdle: Int? = null,
     val missingEssentials: List<String> = emptyList(),
     /** The user dismissed the nudge about [missingEssentials]. */
     val essentialsHintDismissed: Boolean = false,
@@ -82,6 +90,7 @@ data class HomeState(
             val host = when (route) {
                 Route.Usb -> "localhost"
                 Route.Wifi -> wifiName?.let(::localHost) ?: network?.address ?: return null
+                Route.Vpn -> network?.vpnAddress ?: return null
             }
             return ConnectionInfo(host = host, port = p, tls = secure, token = t)
         }
@@ -95,6 +104,13 @@ data class HomeState(
                 ClientKind.Json -> it.jsonConfig()
             }
         }
+
+    /**
+     * Over HTTPS, one command for [shell] that saves the certificate, adds the phone to Claude Code
+     * and starts it; null over HTTP or before the certificate is known.
+     */
+    fun setupCommand(shell: TrustShell): String? =
+        if (certificateMismatch) null else setupCommand(connection, tlsCertificate, shell)
 
     /** Same text with the token masked, for showing on screen. */
     val configPreview: String?
@@ -120,7 +136,22 @@ data class HomeState(
      * addresses, so clients that check names (Claude Code) will refuse it.
      */
     val certificateMismatch: Boolean
-        get() = connection?.let { it.tls && route == Route.Wifi && wifiName == null } ?: false
+        get() = connection?.let { it.tls && (route == Route.Wifi && wifiName == null || vpnUncertified) } ?: false
+
+    /** HTTPS over a VPN whose address the certificate doesn't carry: only Tailscale's goes in. */
+    val vpnUncertified: Boolean
+        get() = route == Route.Vpn && !isTailscaleAddress(network?.vpnAddress)
+
+    /** Routes to offer: only USB with USB only, VPN only while it's served. */
+    val routes: List<Route>
+        get() = when {
+            usbOnly -> listOf(Route.Usb)
+            vpnEnabled -> listOf(Route.Wifi, Route.Usb, Route.Vpn)
+            else -> listOf(Route.Wifi, Route.Usb)
+        }
+
+    /** The VPN route is picked but the phone has no VPN address right now. */
+    val vpnMissing: Boolean get() = route == Route.Vpn && network != null && network.vpnAddress == null
 
     /** The port clients reach: the running server's, else the saved one. */
     val activePort: Int get() = connection?.port ?: (status as? ServerStatus.Running)?.port ?: port
@@ -163,12 +194,24 @@ sealed interface HomeIntent {
     data object OpenComputers : HomeIntent
     data object AllowBackgroundLocation : HomeIntent
     data object DismissPausedWhileClosed : HomeIntent
+    data object DismissStoppedWhenIdle : HomeIntent
     data object ServeOnThisNetwork : HomeIntent
     data class SetPreferIp(val value: Boolean) : HomeIntent
     data object CopyCertificate : HomeIntent
     data object ShareCertificate : HomeIntent
     data class CopyTrustCommand(val shell: TrustShell) : HomeIntent
+    data class CopySetupCommand(val shell: TrustShell) : HomeIntent
     data object DismissCertificateChanged : HomeIntent
+}
+
+/** [ConnectionInfo.claudeCodeSetupPosix] or its PowerShell twin, when [connection] is HTTPS and [pem] is known. */
+fun setupCommand(connection: ConnectionInfo?, pem: String?, shell: TrustShell): String? {
+    val c = connection?.takeIf { it.tls } ?: return null
+    pem ?: return null
+    return when (shell) {
+        TrustShell.Posix -> c.claudeCodeSetupPosix(pem)
+        TrustShell.PowerShell -> c.claudeCodeSetupPowerShell(pem)
+    }
 }
 
 /** Where the user starts Claude Code, for the line that makes it trust the phone's certificate. */

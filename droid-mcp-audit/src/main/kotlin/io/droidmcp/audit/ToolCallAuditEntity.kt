@@ -22,6 +22,16 @@ data class ToolCallAuditEntity(
     @ColumnInfo(name = "duration_ms") val durationMs: Long,
 )
 
+/**
+ * One tool's totals in the log, from [RoomAuditSink.observeStats].
+ *
+ * @property calls how many times it was called
+ * @property failures calls that didn't succeed: the tool failed, or the call was refused or not
+ *   approved before it ran
+ * @property averageMs mean duration in milliseconds, rounded down
+ */
+data class ToolCallStats(val toolName: String, val calls: Int, val failures: Int, val averageMs: Long)
+
 /** A client and the time of its most recent call (epoch millis). */
 data class ClientLastUsed(val clientLabel: String?, val lastUsed: Long)
 

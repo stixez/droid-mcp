@@ -128,6 +128,16 @@
             android:name=".service.StopServerReceiver"
             android:exported="false" />
 
+        <!-- Wakes the app when the active hours start or end. -->
+        <receiver
+            android:name=".data.server.ServerAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Checks for a new version about once a day, and notifies. -->
+        <receiver
+            android:name=".data.update.UpdateCheckReceiver"
+            android:exported="false" />
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

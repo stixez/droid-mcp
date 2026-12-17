@@ -1,5 +1,7 @@
 package io.droidmcp.app
 
+import io.droidmcp.app.data.update.UpdateAlarm
+
 import android.app.UiModeManager
 import android.graphics.Color
 import android.os.Build
@@ -112,6 +114,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         graph.foreground.onStart()
         graph.appScope.launch { graph.updates.checkIfDue() }
+        UpdateAlarm.schedule(this)
     }
 
     override fun onResume() {
@@ -197,7 +200,8 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
                         gapSize = 0.dp,
                         drawStopIndicator = {},
                     )
-                    Row(
+                    // A computer with its own approval level is asked every time: nothing to remember.
+                    if (request.canRemember) Row(
                         Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp),
@@ -219,7 +223,7 @@ private fun ConfirmationDialogHost(center: ConfirmationCenter) {
                             ) { Text(stringResource(R.string.main_always_allow), maxLines = 1) }
                         }
                     }
-                    if (request.screenControl) {
+                    if (request.screenControl && request.canRemember) {
                         Text(
                             PendingConfirmation.SCREEN_CONTROL_WARNING,
                             style = MaterialTheme.typography.bodySmall,

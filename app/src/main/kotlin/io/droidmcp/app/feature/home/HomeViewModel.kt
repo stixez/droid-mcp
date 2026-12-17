@@ -61,6 +61,9 @@ class HomeViewModel(
             server.pausedWhileClosed.collect { setState { copy(pausedWhileClosed = it) } }
         }
         viewModelScope.launch {
+            server.stoppedWhenIdle.collect { setState { copy(stoppedWhenIdle = it) } }
+        }
+        viewModelScope.launch {
             settings.settings.collect { s ->
                 val update = s.latestVersion?.takeIf {
                     UpdateChecker.isNewer(it, currentVersion) && it != s.dismissedUpdate
@@ -132,6 +135,7 @@ class HomeViewModel(
                 emit(HomeEffect.LaunchGrant(Capabilities.BACKGROUND_LOCATION))
             }
             HomeIntent.DismissPausedWhileClosed -> server.dismissPausedWhileClosed()
+            HomeIntent.DismissStoppedWhenIdle -> server.dismissStoppedWhenIdle()
             HomeIntent.ServeOnThisNetwork -> server.serveOnThisNetwork()
             is HomeIntent.SetPreferIp -> setState { copy(preferIp = intent.value) }
             HomeIntent.CopyCertificate -> currentState.tlsCertificate?.let {
@@ -148,6 +152,9 @@ class HomeViewModel(
                     sensitive = false,
                 ),
             )
+            is HomeIntent.CopySetupCommand -> currentState.setupCommand(intent.shell)?.let {
+                emit(HomeEffect.Copy(it, Strings.get(R.string.home_copied_command), sensitive = true))
+            }
             HomeIntent.DismissCertificateChanged -> {
                 setState { copy(certificateChanged = false) }
                 viewModelScope.launch { settings.update { it.copy(certificateChanged = false) } }
@@ -169,8 +176,11 @@ internal fun HomeState.withSettings(s: AppSettings): HomeState = copy(
     port = s.activePort,
     tls = s.tlsEnabled,
     usbOnly = s.usbOnly,
+    vpnEnabled = s.vpnEnabled,
 ).let { next ->
     when {
+        // VPN access turned off while its route was picked.
+        !s.vpnEnabled && next.route == Route.Vpn && !s.usbOnly -> next.copy(route = Route.Wifi)
         // USB only can't be reached over Wi-Fi.
         s.usbOnly -> next.copy(route = Route.Usb, autoUsb = false)
         // Leaving it: back to Wi-Fi, or USB for now (picked for the user) until Wi-Fi has an address.

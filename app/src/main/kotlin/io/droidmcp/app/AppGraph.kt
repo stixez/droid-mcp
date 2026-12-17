@@ -7,6 +7,7 @@ import android.content.Context
 import io.droidmcp.app.confirm.ApprovalPolicy
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.data.update.UpdateChecker
+import io.droidmcp.app.data.update.UpdateNotification
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionRepository
 import io.droidmcp.app.data.backup.BackupManager
@@ -101,7 +102,12 @@ class AppGraph(app: Application) {
 
     val confirmations = ConfirmationCenter(app, isAppInForeground = { foreground.isForeground.value }, policy = approvals)
 
-    val updates = UpdateChecker(settings, BuildConfig.VERSION_NAME)
+    // Home's banner says it while the app is open; the notification is for when it isn't.
+    val updates = UpdateChecker(
+        settings,
+        BuildConfig.VERSION_NAME,
+        notify = { version -> if (!foreground.isForeground.value) UpdateNotification.show(app, version) },
+    )
 
     val catalog = ToolCatalog(app, currentActivity = { foreground.currentActivity() })
 
@@ -117,6 +123,10 @@ class AppGraph(app: Application) {
         network = networkUpdates,
         currentNetwork = network::current,
     )
+
+    init {
+        confirmations.hasOwnApprovals = server::hasOwnApprovals
+    }
 
     val backups = BackupManager(settings, server, tlsKeystoreFile(app))
 
