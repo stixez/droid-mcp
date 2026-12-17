@@ -155,5 +155,6 @@
         <item quantity="one">%1$d hour</item>
         <item quantity="other">%1$d hours</item>
     </plurals>
-    <string name="home_setup_one_line">Quickest: one command saves the certificate, adds the phone to Claude Code and starts it. Paste it in a terminal, in the folder where you use Claude Code.</string>
+    <string name="home_setup_one_line">Quickest: one command saves the certificate, adds the phone to Claude Code (replacing a server already named phone) and starts it. Paste it in a terminal, in the folder where you use Claude Code.</string>
+    <string name="home_certificate_mismatch_vpn">This VPN\'s address isn\'t in the phone\'s HTTPS certificate, so Claude Code will refuse it. Tailscale\'s is; with another VPN, use HTTP or a client that doesn\'t check names.</string>
 </resources>

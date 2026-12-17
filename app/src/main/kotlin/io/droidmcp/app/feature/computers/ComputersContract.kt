@@ -70,6 +70,12 @@ data class ComputersState(
     /** The list entry for the computer in [showing], for its access controls. */
     val showingUi: ComputerUi? get() = showing?.let { open -> computers.firstOrNull { it.name == open.name } }
 
+    /**
+     * The one-line HTTPS setup works: the sheet's address is the `.local` name, which the
+     * certificate carries. A Wi-Fi IP address isn't in it, so Claude Code would refuse that.
+     */
+    val canSetUpInOneLine: Boolean get() = tls && localName != null && certificate != null
+
     /** Connection details for [showing], or null. */
     val showingConnection: ConnectionInfo?
         get() {

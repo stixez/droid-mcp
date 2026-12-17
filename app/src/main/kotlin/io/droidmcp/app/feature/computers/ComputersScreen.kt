@@ -289,7 +289,7 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                if (state.certificate != null) {
+                if (state.canSetUpInOneLine) {
                     Spacer(Modifier.height(12.dp))
                     OneLineSetup(onCopy = { onIntent(ComputersIntent.CopySetup(it)) })
                 }

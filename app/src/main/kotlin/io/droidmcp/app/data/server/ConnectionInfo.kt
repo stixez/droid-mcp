@@ -18,20 +18,21 @@ data class ConnectionInfo(
 
     /**
      * One line for macOS or Linux that saves the phone's certificate [pem] as `~/droid-mcp.pem`,
-     * adds this server to Claude Code, and starts Claude Code trusting the certificate. Null if
-     * [pem] isn't a plain PEM, so nothing odd ever reaches a shell.
+     * adds this server to Claude Code in place of any server already named [name] (an earlier
+     * HTTP setup, say: `claude mcp add` refuses a name that exists), and starts Claude Code
+     * trusting the certificate. Null if [pem] isn't a plain PEM, so nothing odd ever reaches a shell.
      */
     fun claudeCodeSetupPosix(pem: String, name: String = SERVER_NAME): String? {
         val lines = pemLines(pem) ?: return null
         return "printf '%s\\n' ${lines.joinToString(" ") { "'$it'" }} > \"${'$'}HOME/$CERTIFICATE_FILE\" && " +
-            "${claudeCodeCommand(name)}; ${trustCommandPosix()}"
+            "{ claude mcp remove $name >/dev/null 2>&1; ${claudeCodeCommand(name)}; }; ${trustCommandPosix()}"
     }
 
     /** [claudeCodeSetupPosix] for Windows PowerShell. */
     fun claudeCodeSetupPowerShell(pem: String, name: String = SERVER_NAME): String? {
         val lines = pemLines(pem) ?: return null
         return "Set-Content -Path \"${'$'}HOME\\$CERTIFICATE_FILE\" -Encoding ascii -Value ${lines.joinToString(",") { "'$it'" }}; " +
-            "${claudeCodeCommand(name)}; ${trustCommandPowerShell()}"
+            "claude mcp remove $name *> ${'$'}null; ${claudeCodeCommand(name)}; ${trustCommandPowerShell()}"
     }
 
     /** Block for Codex CLI's `~/.codex/config.toml`. */

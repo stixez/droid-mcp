@@ -90,7 +90,7 @@
     <string name="settings_about">Información</string>
     <string name="settings_version">Versión %1$s · Apache 2.0</string>
     <string name="update_check">Buscar actualizaciones</string>
-    <string name="update_check_hint">Una vez al día, pregunta a GitHub si hay una versión más reciente. No se envía nada más.</string>
+    <string name="update_check_hint">Una vez al día pregunta a GitHub si hay una versión más reciente y te avisa con una notificación. No se envía nada más.</string>
     <string name="update_check_now">Buscar ahora</string>
     <string name="update_checking">Buscando…</string>
     <string name="update_available">La versión %1$s está disponible. Mira en Inicio.</string>
@@ -127,4 +127,8 @@
         <item quantity="other">Tras %1$d horas</item>
         <item quantity="many">Tras %1$d horas</item>
     </plurals>
+    <string name="update_channel">Actualizaciones de la app</string>
+    <string name="update_channel_description">Cuando sale una nueva versión de droid-mcp</string>
+    <string name="update_notification_title">Ya está disponible droid-mcp %1$s</string>
+    <string name="update_notification_text">Toca para ver las novedades y descargarla.</string>
 </resources>

@@ -90,7 +90,8 @@ class ComputersViewModel(
             ComputersIntent.CopyJson -> currentState.showingConnection?.let {
                 emit(ComputersEffect.Copy(it.jsonConfig(), Strings.get(R.string.computers_copied_config)))
             }
-            is ComputersIntent.CopySetup -> setupCommand(currentState.showingConnection, currentState.certificate, intent.shell)?.let {
+            is ComputersIntent.CopySetup -> currentState.takeIf { it.canSetUpInOneLine }
+                ?.let { setupCommand(it.showingConnection, it.certificate, intent.shell) }?.let {
                 emit(ComputersEffect.Copy(it, Strings.get(R.string.computers_copied_command)))
             }
             is ComputersIntent.AskReplaceToken -> setState { copy(confirmReplace = intent.name) }

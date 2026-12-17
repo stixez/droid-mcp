@@ -13,7 +13,8 @@ import java.net.URL
 
 /**
  * The app isn't on Google Play, so nothing tells users about new versions. Once a day (when the
- * app opens) this asks GitHub for the latest release; Home shows a banner when it's newer.
+ * app opens, or from [UpdateAlarm]) this asks GitHub for the latest release. Home shows a banner
+ * when it's newer, and [notify] tells the user once per version (a notification).
  * Only the public releases API is contacted, with no identifiers beyond what any request carries.
  */
 class UpdateChecker(
@@ -21,6 +22,8 @@ class UpdateChecker(
     private val currentVersion: String,
     private val fetchLatestTag: suspend () -> String? = ::fetchFromGitHub,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Tell the user about a newer version; called once per version, never for a dismissed one. */
+    private val notify: (version: String) -> Unit = {},
 ) {
 
     /** Check if enabled and the last check is over a day old. Never throws. */
@@ -28,7 +31,7 @@ class UpdateChecker(
         try {
             val s = settings.snapshot()
             if (!s.checkForUpdates || now() - s.lastUpdateCheck < DAY_MS) return
-            checkNow()
+            checkNow(notifyNewer = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -39,17 +42,24 @@ class UpdateChecker(
 
     /**
      * Ask GitHub now. Returns the newer version, or null when up to date or unreachable. A failed
-     * attempt is remembered too, so the next one waits an hour instead of every app open.
+     * attempt is remembered too, so the next one waits an hour instead of every app open. With
+     * [notifyNewer], a newer version the user hasn't been told about or dismissed is announced.
      */
-    suspend fun checkNow(): String? {
+    suspend fun checkNow(notifyNewer: Boolean = false): String? {
         val tag = runCatching { fetchLatestTag() }.getOrNull()
         if (tag == null) {
             settings.update { it.copy(lastUpdateCheck = now() - DAY_MS + RETRY_AFTER_FAILURE_MS) }
             return null
         }
         val latest = tag.removePrefix("v")
-        settings.update { it.copy(lastUpdateCheck = now(), latestVersion = latest) }
-        return latest.takeIf { isNewer(it, currentVersion) }
+        val newer = latest.takeIf { isNewer(it, currentVersion) }
+        var announce = false
+        settings.update {
+            announce = notifyNewer && newer != null && it.notifiedUpdate != newer && it.dismissedUpdate != newer
+            it.copy(lastUpdateCheck = now(), latestVersion = latest, notifiedUpdate = if (announce) newer else it.notifiedUpdate)
+        }
+        if (announce && newer != null) runCatching { notify(newer) }
+        return newer
     }
 
     companion object {

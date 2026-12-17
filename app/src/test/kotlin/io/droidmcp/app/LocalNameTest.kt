@@ -190,12 +190,12 @@ class LocalNameTest {
         val c = ConnectionInfo("droid-mcp.local", 8443, tls = true, token = "tok")
         assertThat(c.claudeCodeSetupPosix(pem)).isEqualTo(
             "printf '%s\\n' '-----BEGIN CERTIFICATE-----' 'MIIBkTCB+wIJ' 'AbC/9+=' '-----END CERTIFICATE-----' > \"\$HOME/droid-mcp.pem\" && " +
-                "claude mcp add --transport http phone https://droid-mcp.local:8443/mcp --header \"Authorization: Bearer tok\"; " +
+                "{ claude mcp remove phone >/dev/null 2>&1; claude mcp add --transport http phone https://droid-mcp.local:8443/mcp --header \"Authorization: Bearer tok\"; }; " +
                 "NODE_EXTRA_CA_CERTS=\"\$HOME/droid-mcp.pem\" claude",
         )
         assertThat(c.claudeCodeSetupPowerShell(pem.replace("\n", "\r\n"))).isEqualTo(
             "Set-Content -Path \"\$HOME\\droid-mcp.pem\" -Encoding ascii -Value '-----BEGIN CERTIFICATE-----','MIIBkTCB+wIJ','AbC/9+=','-----END CERTIFICATE-----'; " +
-                "claude mcp add --transport http phone https://droid-mcp.local:8443/mcp --header \"Authorization: Bearer tok\"; " +
+                "claude mcp remove phone *> \$null; claude mcp add --transport http phone https://droid-mcp.local:8443/mcp --header \"Authorization: Bearer tok\"; " +
                 "\$env:NODE_EXTRA_CA_CERTS = \"\$HOME\\droid-mcp.pem\"; claude",
         )
         // Anything but plain PEM never reaches a shell.

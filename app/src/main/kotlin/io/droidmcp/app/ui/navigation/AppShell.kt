@@ -215,7 +215,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     versionName = BuildConfig.VERSION_NAME,
                                     approvals = graph.approvals,
                                     network = graph.networkUpdates,
-                                    checkForUpdate = graph.updates::checkNow,
+                                    checkForUpdate = { graph.updates.checkNow() },
                                     localName = graph.localName.state,
                                     backups = graph.backups,
                                     documents = graph.documents,

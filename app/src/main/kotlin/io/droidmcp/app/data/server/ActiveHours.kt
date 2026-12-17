@@ -30,14 +30,14 @@ data class ActiveHours(val start: Int, val end: Int, val days: Set<Int>) {
 
     /**
      * Pure: the first moment after [after] at which [allows] changes, or null if it never does
-     * (no days, or every day all day). Only [start] and [end] can change it, so those are the
-     * only candidates, over the next eight days.
+     * (no days, or every day all day). Only [start], [end] and midnight (where "all day" changes
+     * with the day) can change it, so those are the only candidates, over the next eight days.
      */
     fun nextChange(after: LocalDateTime): LocalDateTime? {
         val now = allows(after)
         val today = after.toLocalDate()
         return (0L..8L).asSequence()
-            .flatMap { offset -> listOf(start, end).distinct().map { at(today.plusDays(offset), it) } }
+            .flatMap { offset -> listOf(0, start, end).distinct().map { at(today.plusDays(offset), it) } }
             .filter { it.isAfter(after) }
             .sorted()
             .firstOrNull { allows(it) != now }

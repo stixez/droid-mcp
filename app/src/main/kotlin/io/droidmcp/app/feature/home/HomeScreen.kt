@@ -721,7 +721,13 @@ private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
     }
     if (state.certificateMismatch) {
         Banner(
-            text = stringResource(if (localNameSupported) R.string.home_certificate_mismatch else R.string.home_certificate_mismatch_no_name),
+            text = stringResource(
+                when {
+                    state.vpnUncertified -> R.string.home_certificate_mismatch_vpn
+                    localNameSupported -> R.string.home_certificate_mismatch
+                    else -> R.string.home_certificate_mismatch_no_name
+                },
+            ),
             icon = Icons.Outlined.Lock,
             tone = BannerTone.Attention,
         )

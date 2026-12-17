@@ -146,5 +146,6 @@
         <item quantity="other">%1$d horas</item>
         <item quantity="many">%1$d horas</item>
     </plurals>
-    <string name="home_setup_one_line">Lo más rápido: un comando guarda el certificado, añade el teléfono a Claude Code y lo inicia. Pégalo en una terminal, en la carpeta donde usas Claude Code.</string>
+    <string name="home_setup_one_line">Lo más rápido: un comando guarda el certificado, añade el teléfono a Claude Code (en lugar de un servidor que ya se llame phone) y lo inicia. Pégalo en una terminal, en la carpeta donde usas Claude Code.</string>
+    <string name="home_certificate_mismatch_vpn">La dirección de esta VPN no está en el certificado HTTPS del teléfono, así que Claude Code la rechazará. La de Tailscale sí lo está; con otra VPN, usa HTTP o un cliente que no compruebe nombres.</string>
 </resources>

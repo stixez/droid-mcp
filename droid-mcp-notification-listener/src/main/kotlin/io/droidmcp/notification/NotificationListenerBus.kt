@@ -39,8 +39,10 @@ object NotificationListenerBus {
     )
 
     /**
-     * Emits whenever the set of active notifications changes: one posts, updates or goes away.
-     * Carries nothing; read [NotificationStore] for the new state. Bursts collapse to one.
+     * Emits whenever the set of active notifications changes: one that isn't ongoing posts, updates
+     * or goes away, or the listener connects or disconnects. Ongoing notifications (media,
+     * downloads, navigation) are left out, since they update constantly. Carries nothing; read
+     * [NotificationStore] for the new state. Bursts collapse to one.
      */
     val changes: SharedFlow<Unit> = _changes.asSharedFlow()
 

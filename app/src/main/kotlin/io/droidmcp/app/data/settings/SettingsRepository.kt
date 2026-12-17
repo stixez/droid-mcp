@@ -96,6 +96,8 @@ data class AppSettings(
     val latestVersion: String? = null,
     /** The user tapped "Later" on the banner for this version. */
     val dismissedUpdate: String? = null,
+    /** The version a notification has announced, so each is announced once. */
+    val notifiedUpdate: String? = null,
     /** Listen on 127.0.0.1 only: reachable through `adb forward` over USB, never over Wi-Fi. */
     val usbOnly: Boolean = false,
     /** Only serve on the Wi-Fi networks in [trustedNetworks]; pause everywhere else. */
@@ -219,6 +221,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         lastUpdateCheck = this[Keys.LAST_UPDATE_CHECK] ?: 0L,
         latestVersion = this[Keys.LATEST_VERSION],
         dismissedUpdate = this[Keys.DISMISSED_UPDATE],
+        notifiedUpdate = this[Keys.NOTIFIED_UPDATE],
         usbOnly = this[Keys.USB_ONLY] ?: false,
         trustedWifiOnly = this[Keys.TRUSTED_WIFI_ONLY] ?: false,
         trustedNetworks = this[Keys.TRUSTED_NETWORKS] ?: emptySet(),
@@ -255,6 +258,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.LAST_UPDATE_CHECK] = s.lastUpdateCheck
         if (s.latestVersion != null) this[Keys.LATEST_VERSION] = s.latestVersion else remove(Keys.LATEST_VERSION)
         if (s.dismissedUpdate != null) this[Keys.DISMISSED_UPDATE] = s.dismissedUpdate else remove(Keys.DISMISSED_UPDATE)
+        if (s.notifiedUpdate != null) this[Keys.NOTIFIED_UPDATE] = s.notifiedUpdate else remove(Keys.NOTIFIED_UPDATE)
         this[Keys.USB_ONLY] = s.usbOnly
         this[Keys.TRUSTED_WIFI_ONLY] = s.trustedWifiOnly
         this[Keys.TRUSTED_NETWORKS] = s.trustedNetworks
@@ -291,6 +295,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         val LAST_UPDATE_CHECK = longPreferencesKey("last_update_check")
         val LATEST_VERSION = stringPreferencesKey("latest_version")
         val DISMISSED_UPDATE = stringPreferencesKey("dismissed_update")
+        val NOTIFIED_UPDATE = stringPreferencesKey("notified_update")
         val USB_ONLY = booleanPreferencesKey("usb_only")
         val TRUSTED_WIFI_ONLY = booleanPreferencesKey("trusted_wifi_only")
         val TRUSTED_NETWORKS = stringSetPreferencesKey("trusted_networks")

@@ -63,6 +63,12 @@ class ActiveHoursTest {
         assertThat(ActiveHours(0, 0, (1..7).toSet()).nextChange(at(1, 12))).isNull()
     }
 
+    @Test fun `all day from a time other than midnight still changes at midnight`() {
+        val weekdays = ActiveHours(540, 540, (1..5).toSet())
+        assertThat(weekdays.nextChange(at(5, 12))).isEqualTo(at(6, 0))
+        assertThat(weekdays.nextChange(at(6, 10))).isEqualTo(at(8, 0))
+    }
+
     @Test fun `the next change skips days that aren't listed`() {
         assertThat(office.nextChange(at(1, 12))).isEqualTo(at(1, 18))
         assertThat(office.nextChange(at(1, 18))).isEqualTo(at(2, 9))

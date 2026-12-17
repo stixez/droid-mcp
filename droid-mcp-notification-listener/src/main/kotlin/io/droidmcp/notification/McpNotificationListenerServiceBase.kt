@@ -24,11 +24,13 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
         // malformed notification throw out of a listener callback — that runs
         // on the host's main thread and would crash the host process.
         runCatching { NotificationStore.reset(runCatching { activeNotifications }.getOrNull(), ::channelImportanceFor) }
+        NotificationListenerBus.changed()
     }
 
     override fun onListenerDisconnected() {
         if (instance === this) instance = null
         NotificationStore.clear()
+        NotificationListenerBus.changed()
         super.onListenerDisconnected()
     }
 
@@ -39,6 +41,7 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
         // a dead binder.
         if (instance === this) instance = null
         NotificationStore.clear()
+        NotificationListenerBus.changed()
         super.onDestroy()
     }
 
@@ -50,12 +53,15 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
         val event = runCatching { sbn.toEvent(channelImportanceFor(sbn)) }.getOrNull()
         runCatching { NotificationStore.put(sbn, event) }
         event?.let { runCatching { NotificationListenerBus.publish(it) } }
-        NotificationListenerBus.changed()
+        // Ongoing ones (media, downloads, navigation, foreground services) update constantly and
+        // aren't in the usual lists, so they'd only be noise for subscribers.
+        if (!sbn.isOngoing) NotificationListenerBus.changed()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
-        sbn?.let { runCatching { NotificationStore.remove(it.key) } }
-        NotificationListenerBus.changed()
+        sbn ?: return
+        runCatching { NotificationStore.remove(sbn.key) }
+        if (!sbn.isOngoing) NotificationListenerBus.changed()
     }
 
     /**

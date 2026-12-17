@@ -4,6 +4,7 @@ import io.droidmcp.app.R
 import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.Capability
 import io.droidmcp.app.data.server.ConnectionInfo
+import io.droidmcp.app.data.server.isTailscaleAddress
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.localHost
@@ -108,7 +109,8 @@ data class HomeState(
      * Over HTTPS, one command for [shell] that saves the certificate, adds the phone to Claude Code
      * and starts it; null over HTTP or before the certificate is known.
      */
-    fun setupCommand(shell: TrustShell): String? = setupCommand(connection, tlsCertificate, shell)
+    fun setupCommand(shell: TrustShell): String? =
+        if (certificateMismatch) null else setupCommand(connection, tlsCertificate, shell)
 
     /** Same text with the token masked, for showing on screen. */
     val configPreview: String?
@@ -134,7 +136,11 @@ data class HomeState(
      * addresses, so clients that check names (Claude Code) will refuse it.
      */
     val certificateMismatch: Boolean
-        get() = connection?.let { it.tls && route == Route.Wifi && wifiName == null } ?: false
+        get() = connection?.let { it.tls && (route == Route.Wifi && wifiName == null || vpnUncertified) } ?: false
+
+    /** HTTPS over a VPN whose address the certificate doesn't carry: only Tailscale's goes in. */
+    val vpnUncertified: Boolean
+        get() = route == Route.Vpn && !isTailscaleAddress(network?.vpnAddress)
 
     /** Routes to offer: only USB with USB only, VPN only while it's served. */
     val routes: List<Route>

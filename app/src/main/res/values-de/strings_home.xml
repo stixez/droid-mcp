@@ -143,5 +143,6 @@
         <item quantity="one">%1$d Stunde</item>
         <item quantity="other">%1$d Stunden</item>
     </plurals>
-    <string name="home_setup_one_line">Am schnellsten: Ein Befehl speichert das Zertifikat, fügt das Handy zu Claude Code hinzu und startet es. Füge ihn in einem Terminal ein, im Ordner, in dem du Claude Code nutzt.</string>
+    <string name="home_setup_one_line">Am schnellsten: Ein Befehl speichert das Zertifikat, fügt das Handy zu Claude Code hinzu (anstelle eines Servers, der schon phone heißt) und startet es. Füge ihn in einem Terminal ein, im Ordner, in dem du Claude Code nutzt.</string>
+    <string name="home_certificate_mismatch_vpn">Die Adresse dieses VPN steht nicht im HTTPS-Zertifikat des Handys, daher lehnt Claude Code sie ab. Die von Tailscale steht darin; nutze bei einem anderen VPN HTTP oder einen Client, der Namen nicht prüft.</string>
 </resources>

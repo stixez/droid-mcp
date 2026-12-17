@@ -86,7 +86,7 @@
     <string name="settings_about">关于</string>
     <string name="settings_version">版本 %1$s · Apache 2.0</string>
     <string name="update_check">检查更新</string>
-    <string name="update_check_hint">每天一次向 GitHub 查询是否有新版本。不会发送其他任何内容。</string>
+    <string name="update_check_hint">每天向 GitHub 查询一次是否有新版本，并通过通知告诉你。不会发送其他任何内容。</string>
     <string name="update_check_now">立即检查</string>
     <string name="update_checking">正在检查…</string>
     <string name="update_available">版本 %1$s 已推出。请查看主页。</string>
@@ -119,4 +119,8 @@
     <plurals name="settings_idle_stop_hours">
         <item quantity="other">%1$d 小时后</item>
     </plurals>
+    <string name="update_channel">应用更新</string>
+    <string name="update_channel_description">droid-mcp 有新版本时</string>
+    <string name="update_notification_title">droid-mcp %1$s 已发布</string>
+    <string name="update_notification_text">点按查看新功能并下载。</string>
 </resources>
