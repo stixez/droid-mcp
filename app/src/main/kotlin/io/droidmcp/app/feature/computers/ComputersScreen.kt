@@ -51,6 +51,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import io.droidmcp.app.feature.home.OneLineSetup
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -288,6 +289,10 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
                 )
+                if (state.certificate != null) {
+                    Spacer(Modifier.height(12.dp))
+                    OneLineSetup(onCopy = { onIntent(ComputersIntent.CopySetup(it)) })
+                }
             }
             if (state.host == null && state.localName == null) {
                 Text(

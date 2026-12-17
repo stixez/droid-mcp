@@ -1,5 +1,7 @@
 package io.droidmcp.app.feature.computers
 
+import io.droidmcp.app.feature.home.TrustShell
+
 import io.droidmcp.app.R
 import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.localHost
@@ -58,6 +60,8 @@ data class ComputersState(
     val localName: String? = null,
     val port: Int = 8080,
     val tls: Boolean = false,
+    /** The phone's HTTPS certificate (PEM), for the one-line setup; null over HTTP or until known. */
+    val certificate: String? = null,
     val confirmRevoke: String? = null,
     /** Computer waiting for "Replace its token?" to be confirmed. */
     val confirmReplace: String? = null,
@@ -85,6 +89,7 @@ sealed interface ComputersIntent {
     data object HideCommand : ComputersIntent
     data object CopyCommand : ComputersIntent
     data object CopyJson : ComputersIntent
+    data class CopySetup(val shell: TrustShell) : ComputersIntent
     data class AskRevoke(val name: String) : ComputersIntent
     data object ConfirmRevoke : ComputersIntent
     data object CancelRevoke : ComputersIntent

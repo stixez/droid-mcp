@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import io.droidmcp.app.feature.home.setupCommand
 
 class ComputersViewModel(
     private val pairing: PairingControl,
@@ -26,6 +27,8 @@ class ComputersViewModel(
     /** The tools offered on the phone right now, for "Choose tools". */
     private val toolChoices: suspend () -> List<ToolChoiceGroup> = { emptyList() },
     localName: Flow<LocalNameState> = flowOf(LocalNameState.Off),
+    /** The phone's HTTPS certificate (PEM) while it has one. */
+    certificate: Flow<String?> = flowOf(null),
 ) : MviViewModel<ComputersState, ComputersIntent, ComputersEffect>(ComputersState()) {
 
     init {
@@ -53,6 +56,9 @@ class ComputersViewModel(
         }
         viewModelScope.launch {
             localName.collect { n -> setState { copy(localName = (n as? LocalNameState.Active)?.name) } }
+        }
+        viewModelScope.launch {
+            certificate.collect { pem -> setState { copy(certificate = pem) } }
         }
     }
 
@@ -83,6 +89,9 @@ class ComputersViewModel(
             }
             ComputersIntent.CopyJson -> currentState.showingConnection?.let {
                 emit(ComputersEffect.Copy(it.jsonConfig(), Strings.get(R.string.computers_copied_config)))
+            }
+            is ComputersIntent.CopySetup -> setupCommand(currentState.showingConnection, currentState.certificate, intent.shell)?.let {
+                emit(ComputersEffect.Copy(it, Strings.get(R.string.computers_copied_command)))
             }
             is ComputersIntent.AskReplaceToken -> setState { copy(confirmReplace = intent.name) }
             ComputersIntent.CancelReplaceToken -> setState { copy(confirmReplace = null) }

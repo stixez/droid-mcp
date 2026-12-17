@@ -104,6 +104,12 @@ data class HomeState(
             }
         }
 
+    /**
+     * Over HTTPS, one command for [shell] that saves the certificate, adds the phone to Claude Code
+     * and starts it; null over HTTP or before the certificate is known.
+     */
+    fun setupCommand(shell: TrustShell): String? = setupCommand(connection, tlsCertificate, shell)
+
     /** Same text with the token masked, for showing on screen. */
     val configPreview: String?
         get() {
@@ -188,7 +194,18 @@ sealed interface HomeIntent {
     data object CopyCertificate : HomeIntent
     data object ShareCertificate : HomeIntent
     data class CopyTrustCommand(val shell: TrustShell) : HomeIntent
+    data class CopySetupCommand(val shell: TrustShell) : HomeIntent
     data object DismissCertificateChanged : HomeIntent
+}
+
+/** [ConnectionInfo.claudeCodeSetupPosix] or its PowerShell twin, when [connection] is HTTPS and [pem] is known. */
+fun setupCommand(connection: ConnectionInfo?, pem: String?, shell: TrustShell): String? {
+    val c = connection?.takeIf { it.tls } ?: return null
+    pem ?: return null
+    return when (shell) {
+        TrustShell.Posix -> c.claudeCodeSetupPosix(pem)
+        TrustShell.PowerShell -> c.claudeCodeSetupPowerShell(pem)
+    }
 }
 
 /** Where the user starts Claude Code, for the line that makes it trust the phone's certificate. */

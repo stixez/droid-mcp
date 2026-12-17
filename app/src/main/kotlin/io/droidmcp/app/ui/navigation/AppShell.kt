@@ -236,6 +236,7 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     lastUsed = graph.audit.observeLastUsed(),
                                     status = graph.server.status,
                                     localName = graph.localName.state,
+                                    certificate = graph.server.tlsCertificate,
                                     toolChoices = {
                                         withContext(Dispatchers.Default) {
                                             graph.catalog.resolve(graph.settings.snapshot(), graph.permissions.granted.value)

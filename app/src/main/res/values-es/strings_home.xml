@@ -146,4 +146,5 @@
         <item quantity="other">%1$d horas</item>
         <item quantity="many">%1$d horas</item>
     </plurals>
+    <string name="home_setup_one_line">Lo más rápido: un comando guarda el certificado, añade el teléfono a Claude Code y lo inicia. Pégalo en una terminal, en la carpeta donde usas Claude Code.</string>
 </resources>

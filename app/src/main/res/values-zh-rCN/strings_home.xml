@@ -136,4 +136,5 @@
     <plurals name="home_idle_hours">
         <item quantity="other">%1$d 小时</item>
     </plurals>
+    <string name="home_setup_one_line">最快的方法：一条命令即可保存证书、将手机添加到 Claude Code 并启动它。请在你使用 Claude Code 的文件夹中，将它粘贴到终端里。</string>
 </resources>

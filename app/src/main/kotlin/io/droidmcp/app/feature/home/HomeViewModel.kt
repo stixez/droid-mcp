@@ -152,6 +152,9 @@ class HomeViewModel(
                     sensitive = false,
                 ),
             )
+            is HomeIntent.CopySetupCommand -> currentState.setupCommand(intent.shell)?.let {
+                emit(HomeEffect.Copy(it, Strings.get(R.string.home_copied_command), sensitive = true))
+            }
             HomeIntent.DismissCertificateChanged -> {
                 setState { copy(certificateChanged = false) }
                 viewModelScope.launch { settings.update { it.copy(certificateChanged = false) } }

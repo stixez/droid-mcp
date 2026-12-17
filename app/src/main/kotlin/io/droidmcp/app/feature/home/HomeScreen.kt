@@ -736,6 +736,10 @@ private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
         return
     }
     if (state.client == ClientKind.ClaudeCode) {
+        if (state.setupCommand(TrustShell.Posix) != null) {
+            OneLineSetup(onCopy = { onIntent(HomeIntent.CopySetupCommand(it)) })
+            Spacer(Modifier.height(16.dp))
+        }
         Text(
             stringResource(R.string.home_certificate_claude_code, ConnectionInfo.CERTIFICATE_FILE),
             style = MaterialTheme.typography.bodyMedium,
@@ -776,6 +780,28 @@ private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
     state.tlsFingerprint?.let { fingerprint ->
         Spacer(Modifier.height(8.dp))
         FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
+    }
+}
+
+/**
+ * Copy buttons for the one command per shell that saves the certificate, adds the phone and starts
+ * Claude Code. The command holds the whole certificate and the token, so it's copied, not shown.
+ */
+@Composable
+internal fun OneLineSetup(onCopy: (TrustShell) -> Unit) {
+    Text(
+        stringResource(R.string.home_setup_one_line),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TrustShell.entries.forEach { shell ->
+            OutlinedButton(onClick = { onCopy(shell) }) {
+                Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(shell.label)
+            }
+        }
     }
 }
 

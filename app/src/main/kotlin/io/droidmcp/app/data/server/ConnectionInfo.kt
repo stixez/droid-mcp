@@ -16,6 +16,24 @@ data class ConnectionInfo(
     fun claudeCodeCommand(name: String = SERVER_NAME): String =
         "claude mcp add --transport http $name $url --header \"Authorization: Bearer $token\""
 
+    /**
+     * One line for macOS or Linux that saves the phone's certificate [pem] as `~/droid-mcp.pem`,
+     * adds this server to Claude Code, and starts Claude Code trusting the certificate. Null if
+     * [pem] isn't a plain PEM, so nothing odd ever reaches a shell.
+     */
+    fun claudeCodeSetupPosix(pem: String, name: String = SERVER_NAME): String? {
+        val lines = pemLines(pem) ?: return null
+        return "printf '%s\\n' ${lines.joinToString(" ") { "'$it'" }} > \"${'$'}HOME/$CERTIFICATE_FILE\" && " +
+            "${claudeCodeCommand(name)}; ${trustCommandPosix()}"
+    }
+
+    /** [claudeCodeSetupPosix] for Windows PowerShell. */
+    fun claudeCodeSetupPowerShell(pem: String, name: String = SERVER_NAME): String? {
+        val lines = pemLines(pem) ?: return null
+        return "Set-Content -Path \"${'$'}HOME\\$CERTIFICATE_FILE\" -Encoding ascii -Value ${lines.joinToString(",") { "'$it'" }}; " +
+            "${claudeCodeCommand(name)}; ${trustCommandPowerShell()}"
+    }
+
     /** Block for Codex CLI's `~/.codex/config.toml`. */
     fun codexConfig(name: String = SERVER_NAME): String = buildString {
         appendLine("[mcp_servers.$name]")
@@ -51,6 +69,13 @@ data class ConnectionInfo(
          * command that starts `claude`, not in Claude Code's settings.
          */
         fun trustCommandPosix(): String = "NODE_EXTRA_CA_CERTS=\"${'$'}HOME/$CERTIFICATE_FILE\" claude"
+
+        /** The PEM's lines, or null unless every one is a PEM armor or base64 line. */
+        internal fun pemLines(pem: String): List<String>? {
+            val lines = pem.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val plain = lines.all { line -> line.all { it.isLetterOrDigit() && it.code < 128 || it in "+/=- " } }
+            return lines.takeIf { plain && it.firstOrNull()?.startsWith("-----BEGIN ") == true }
+        }
 
         /** [trustCommandPosix] for PowerShell. */
         fun trustCommandPowerShell(): String = "${'$'}env:NODE_EXTRA_CA_CERTS = \"${'$'}HOME\\$CERTIFICATE_FILE\"; claude"
