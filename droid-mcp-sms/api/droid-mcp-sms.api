@@ -32,10 +32,27 @@ public final class io/droidmcp/sms/SendMessageTool : io/droidmcp/core/McpTool {
 	public fun getParameters ()Ljava/util/List;
 }
 
+public final class io/droidmcp/sms/SmsResourceProvider : io/droidmcp/core/ResourceProvider {
+	public static final field Companion Lio/droidmcp/sms/SmsResourceProvider$Companion;
+	public static final field URI Ljava/lang/String;
+	public fun <init> (Landroid/content/Context;)V
+	public fun complete (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lio/droidmcp/core/CompletionContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getRequiredTools ()Ljava/util/Set;
+	public fun getTemplates ()Ljava/util/List;
+	public fun handles (Ljava/lang/String;)Z
+	public fun list (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class io/droidmcp/sms/SmsResourceProvider$Companion {
+}
+
 public final class io/droidmcp/sms/SmsTools {
 	public static final field INSTANCE Lio/droidmcp/sms/SmsTools;
 	public final fun all (Landroid/content/Context;)Ljava/util/List;
 	public final fun hasPermissions (Landroid/content/Context;)Z
+	public final fun observeInbox (Landroid/content/Context;Lkotlin/jvm/functions/Function0;)Ljava/lang/AutoCloseable;
 	public final fun requiredPermissions ()Ljava/util/List;
+	public final fun resources (Landroid/content/Context;)Lio/droidmcp/core/ResourceProvider;
 }
 

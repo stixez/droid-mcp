@@ -50,10 +50,12 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
         val event = runCatching { sbn.toEvent(channelImportanceFor(sbn)) }.getOrNull()
         runCatching { NotificationStore.put(sbn, event) }
         event?.let { runCatching { NotificationListenerBus.publish(it) } }
+        NotificationListenerBus.changed()
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn?.let { runCatching { NotificationStore.remove(it.key) } }
+        NotificationListenerBus.changed()
     }
 
     /**

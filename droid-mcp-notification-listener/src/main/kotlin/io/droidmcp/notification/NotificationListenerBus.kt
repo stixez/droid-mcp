@@ -32,6 +32,18 @@ object NotificationListenerBus {
 
     val events: SharedFlow<NotificationEvent> = _events.asSharedFlow()
 
+    private val _changes = MutableSharedFlow<Unit>(
+        replay = 0,
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /**
+     * Emits whenever the set of active notifications changes: one posts, updates or goes away.
+     * Carries nothing; read [NotificationStore] for the new state. Bursts collapse to one.
+     */
+    val changes: SharedFlow<Unit> = _changes.asSharedFlow()
+
     /**
      * Cancel a notification by its key. Returns true on dispatch, false when
      * no listener service is currently bound or the underlying binder
@@ -42,5 +54,9 @@ object NotificationListenerBus {
 
     internal fun publish(event: NotificationEvent) {
         _events.tryEmit(event)
+    }
+
+    internal fun changed() {
+        _changes.tryEmit(Unit)
     }
 }

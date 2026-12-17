@@ -28,6 +28,13 @@ import io.droidmcp.core.transport.HttpTransport
 import io.droidmcp.core.transport.TokenStore
 import io.droidmcp.files.FilesTools
 import io.droidmcp.media.MediaTools
+import io.droidmcp.notification.NotificationListenerBus
+import io.droidmcp.notificationsreply.NotificationsReplyTools
+import io.droidmcp.notificationsreply.NotificationsResourceProvider
+import io.droidmcp.sms.SmsResourceProvider
+import io.droidmcp.sms.SmsTools
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import io.droidmcp.server.DroidMcpServerService
 import io.droidmcp.tls.SelfSignedCert
 import kotlinx.coroutines.CancellationException
@@ -263,6 +270,10 @@ class ServerController(
     @Volatile
     private var lastUse = 0L
 
+    /** Watches the SMS store while a server exists; see [SmsTools.observeInbox]. */
+    private var smsObserver: AutoCloseable? = null
+    private val smsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
     /** Moves on at each active-hours boundary, so the verdict is worked out again. */
     private val clock = MutableStateFlow(System.currentTimeMillis())
 
@@ -367,6 +378,7 @@ class ServerController(
     init {
         watchActiveHours()
         watchIdle()
+        watchResourceUpdates()
         // Grants and revocations while running: add or drop the affected tools in place. The SDK
         // announces the change to connected clients (notifications/tools/list_changed).
         scope.launch {
@@ -417,6 +429,22 @@ class ServerController(
                 delay(Duration.between(now, next).toMillis() + BOUNDARY_SLACK_MS)
                 clock.value = System.currentTimeMillis()
             }
+        }
+    }
+
+    /**
+     * Tell clients subscribed to the notifications or SMS resource when that data changes. A burst
+     * (a chat app posting and updating at once) becomes one update.
+     */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun watchResourceUpdates() {
+        scope.launch {
+            NotificationListenerBus.changes.debounce(RESOURCE_UPDATE_DELAY_MS)
+                .collect { server?.notifyResourceUpdated(NotificationsResourceProvider.URI) }
+        }
+        scope.launch {
+            smsChanged.debounce(RESOURCE_UPDATE_DELAY_MS)
+                .collect { server?.notifyResourceUpdated(SmsResourceProvider.URI) }
         }
     }
 
@@ -628,6 +656,8 @@ class ServerController(
                 FilesTools.resources(),
                 ContactsTools.resources(context),
                 CalendarTools.resources(context),
+                NotificationsReplyTools.resources(context),
+                SmsTools.resources(context),
             ).forEach(builder::addResourceProvider)
             // Always installed: a computer can ask for approvals with "Ask before risky actions" off.
             val askFirst = snapshot.confirmRiskyCalls
@@ -663,6 +693,9 @@ class ServerController(
             synchronized(ownerLock) {
                 if (owner !== activeOwner) throw CancellationException("superseded")
                 server = fresh
+                // Subscribers to the inbox resource hear about new messages.
+                smsObserver?.close()
+                smsObserver = runCatching { SmsTools.observeInbox(context) { smsChanged.tryEmit(Unit) } }.getOrNull()
                 built.value = snapshot.copy(token = token)
                 _tlsFingerprint.value = fresh.tlsFingerprint
                 _tlsCertificate.value = certificate
@@ -744,6 +777,8 @@ class ServerController(
 
     private fun clearServer() {
         server = null
+        smsObserver?.close()
+        smsObserver = null
         built.value = null
         _tlsFingerprint.value = null
         _tlsCertificate.value = null
@@ -914,6 +949,9 @@ class ServerController(
         const val PORT_RETRY_DELAY_MS = 800L
         /** How long settings must stay unchanged before the server restarts to apply them. */
         const val APPLY_DELAY_MS = 1_500L
+
+        /** Changes closer together than this reach subscribers as one `resources/updated`. */
+        const val RESOURCE_UPDATE_DELAY_MS = 500L
 
         /** Past a boundary by this much when waking for it, so the check lands on the far side. */
         const val BOUNDARY_SLACK_MS = 1_000L
