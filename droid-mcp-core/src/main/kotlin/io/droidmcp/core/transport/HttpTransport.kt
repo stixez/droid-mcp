@@ -10,6 +10,7 @@ import io.droidmcp.core.DROID_MCP_VERSION
 import io.droidmcp.core.PromptRegistry
 import io.droidmcp.core.ResourceRegistry
 import io.droidmcp.core.ToolRegistry
+import io.droidmcp.core.protocol.McpEnvelope
 import io.droidmcp.core.protocol.McpOutbound
 import io.droidmcp.core.protocol.McpProtocolImpl
 import io.ktor.http.*
@@ -33,17 +34,20 @@ import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import java.util.Collections
-import java.util.UUID
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Ktor/Netty MCP server for desktop clients, speaking the Streamable HTTP transport. Exposes the
- * JSON-RPC surface at `POST /mcp` (plus `GET /mcp` for the server stream, `DELETE /mcp` to end a
- * session, and a `/health` probe),
+ * Ktor/Netty MCP server for desktop clients, speaking the Streamable HTTP transport of MCP
+ * 2026-07-28. Exposes the JSON-RPC surface at `POST /mcp` (plus a `/health` probe),
  * enforces bearer auth via a [TokenStore] when [requireAuth] is set, optionally terminates TLS,
  * and advertises itself over mDNS (`_mcp._tcp`). Prefer building one through
  * [DroidMcp.Builder.enableHttpServer][io.droidmcp.core.DroidMcp.Builder.enableHttpServer]
@@ -53,17 +57,19 @@ import java.util.concurrent.ConcurrentHashMap
  * - an `Origin` header outside [allowedOrigins] is rejected with 403 (DNS-rebinding / drive-by
  *   browser protection — native MCP clients send no `Origin`);
  * - `POST` bodies must be `application/json` (415 otherwise) and at most [MAX_BODY_BYTES] (413);
- * - an `MCP-Protocol-Version` header outside
- *   [McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS] is rejected with 400;
- * - every request after `initialize` must carry the `Mcp-Session-Id` issued to the same client
- *   (400 when missing, 404 when unknown or owned by another client).
+ * - every request must carry `MCP-Protocol-Version` and `Mcp-Method` headers, plus `Mcp-Name` for
+ *   `tools/call`, `prompts/get` and `resources/read`, matching its body, and the `_meta` envelope
+ *   (400 with `-32020`, `-32022` for an unsupported version, or `-32602`);
+ * - `GET` and `DELETE` get 405: there are no sessions and no standalone server stream.
  *
- * A `tools/call` that reports progress or asks for elicitation answers with an SSE stream (when the
- * client accepts `text/event-stream`); every other reply is plain JSON. `GET /mcp` opens the
- * session's standalone SSE stream (one per session; a new one replaces the old), which carries
- * `notifications/{tools,resources,prompts}/list_changed` whenever [registry], [resources] or
- * [prompts] change, `notifications/resources/updated` for resources the session subscribed to
- * ([ResourceRegistry.notifyUpdated]), plus a keep-alive comment every [KEEPALIVE_MS] ms.
+ * A `tools/call` that reports progress answers with an SSE stream (when the client accepts
+ * `text/event-stream`); a tool that asks the user something answers `input_required` and resumes
+ * on the client's retry (see [McpProtocolImpl]). Every other reply is plain JSON.
+ * `subscriptions/listen` opens an SSE stream that carries the
+ * `notifications/{tools,resources,prompts}/list_changed` the client asked for whenever
+ * [registry], [resources] or [prompts] change, `notifications/resources/updated` for the URIs it
+ * named ([ResourceRegistry.notifyUpdated]), plus a keep-alive comment every [KEEPALIVE_MS] ms.
+ * Revoking or replacing a client's token ends its subscriptions.
  *
  * @param registry Tools to serve.
  * @param port Plaintext port; overridden by [TlsConfig.httpsPort] when [tls] is set.
@@ -73,7 +79,7 @@ import java.util.concurrent.ConcurrentHashMap
  * @param requireAuth Require a `Bearer` token on every request. When false the server is open.
  * @param readOnly Serve only read-only tools.
  * @param context Android context for mDNS registration; mDNS is skipped when null.
- * @param serverVersion Version reported in `initialize` and the mDNS TXT record.
+ * @param serverVersion Version reported in the mDNS TXT record.
  * @param auditSink Optional per-call audit hook.
  * @param tls TLS material; when set the server binds HTTPS and exposes [tlsFingerprint].
  * @param allowedOrigins Exact `Origin` values (scheme://host[:port]) permitted to call the server.
@@ -202,6 +208,8 @@ class HttpTransport(
     }
 
     @Volatile private var server: EmbeddedServer<*, *>? = null
+    /** False once [stop] has run, until the next [start]; a subscription opened then is ended at once. */
+    @Volatile private var accepting = true
     @Volatile private var nsdRegistration: NsdManager.RegistrationListener? = null
     private val protocol = McpProtocolImpl(
         registry,
@@ -213,48 +221,54 @@ class HttpTransport(
         clientPolicy = clientPolicy,
     )
 
-    /** Open `GET /mcp` streams, by session id. */
-    private val streams = ConcurrentHashMap<String, Channel<String>>()
+    /** One open `subscriptions/listen` stream. */
+    private class Listener(
+        val clientLabel: String,
+        val subscriptionId: JsonElement,
+        val filter: McpProtocolImpl.SubscriptionFilter,
+        val channel: Channel<String>,
+    )
+
+    /**
+     * How many times each client's token was revoked or replaced. A request remembers the value
+     * at authentication; if it changes before the request parks a question or opens a
+     * subscription, that token is dead and the request doesn't get to.
+     */
+    private val generations = ConcurrentHashMap<String, Long>()
+
+    private fun generationOf(label: String): Long = generations[label] ?: 0L
+
+    /** Open subscriptions, oldest first. Guarded by itself. */
+    private val listeners = LinkedHashSet<Listener>()
+
+    private fun listenerSnapshot(): List<Listener> = synchronized(listeners) { listeners.toList() }
 
     // Prompts and resource providers are visible only while their required tools are, so a tool
     // change can change those lists too.
     private val toolsChanged = {
-        broadcast(protocol.listChangedNotification(McpProtocolImpl.ListKind.TOOLS))
-        if (resources.providers().isNotEmpty()) broadcast(protocol.listChangedNotification(McpProtocolImpl.ListKind.RESOURCES))
-        if (prompts.listPrompts().isNotEmpty()) broadcast(protocol.listChangedNotification(McpProtocolImpl.ListKind.PROMPTS))
+        notifyListChanged(McpProtocolImpl.ListKind.TOOLS)
+        if (resources.providers().isNotEmpty()) notifyListChanged(McpProtocolImpl.ListKind.RESOURCES)
+        if (prompts.listPrompts().isNotEmpty()) notifyListChanged(McpProtocolImpl.ListKind.PROMPTS)
     }
-    private val resourcesChanged = { broadcast(protocol.listChangedNotification(McpProtocolImpl.ListKind.RESOURCES)) }
-    private val promptsChanged = { broadcast(protocol.listChangedNotification(McpProtocolImpl.ListKind.PROMPTS)) }
+    private val resourcesChanged = { notifyListChanged(McpProtocolImpl.ListKind.RESOURCES) }
+    private val promptsChanged = { notifyListChanged(McpProtocolImpl.ListKind.PROMPTS) }
 
-    /** Sent only to sessions that subscribed to the URI and can still read it. */
+    /** Sent only to subscriptions that asked for the URI and whose client can still read it. */
     private val resourceUpdated: (String) -> Unit = { uri ->
-        streams.forEach { (sessionId, stream) ->
-            val label = sessions[sessionId] ?: return@forEach
-            protocol.resourceUpdatedNotification(sessionId, label, uri)?.let { stream.trySend(it) }
+        listenerSnapshot().forEach { l ->
+            if (uri in l.filter.resourceUris && protocol.canRead(l.clientLabel, uri)) {
+                l.channel.trySend(protocol.resourceUpdatedNotification(uri, l.subscriptionId))
+            }
         }
     }
 
     init {
-        // For the transport's lifetime; with no open stream a change is simply not sent.
+        // For the transport's lifetime; with no open subscription a change is simply not sent.
         registry.addChangeListener(toolsChanged)
         resources.addChangeListener(resourcesChanged)
         resources.addUpdateListener(resourceUpdated)
         prompts.addChangeListener(promptsChanged)
     }
-
-    /**
-     * Session id -> label of the client that created it (LRU-bounded). An evicted session is
-     * also ended in the protocol, so per-session state there can't outlive it.
-     */
-    private val sessions: MutableMap<String, String> = Collections.synchronizedMap(
-        object : LinkedHashMap<String, String>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: Map.Entry<String, String>?): Boolean {
-                val evict = size > MAX_SESSIONS
-                if (evict && eldest != null) endSession(eldest.key)
-                return evict
-            }
-        }
-    )
 
     /**
      * Start the embedded server and register mDNS. No-op if already running; rethrows bind
@@ -263,6 +277,7 @@ class HttpTransport(
     @Synchronized
     fun start() {
         if (server != null) return
+        accepting = true
         val tlsConfig = tls
         server = embeddedServer(
             factory = Netty,
@@ -292,15 +307,31 @@ class HttpTransport(
         registerNsd()
     }
 
-    /** Push [message] to every open session stream. Never blocks: a full stream drops its oldest message. */
-    private fun broadcast(message: String) {
-        streams.values.forEach { it.trySend(message) }
+    /** Tell every subscription that asked for [kind] changes. Never blocks: a full stream drops its oldest message. */
+    private fun notifyListChanged(kind: McpProtocolImpl.ListKind) {
+        listenerSnapshot().forEach { l ->
+            val wanted = when (kind) {
+                McpProtocolImpl.ListKind.TOOLS -> l.filter.toolsListChanged
+                McpProtocolImpl.ListKind.RESOURCES -> l.filter.resourcesListChanged
+                McpProtocolImpl.ListKind.PROMPTS -> l.filter.promptsListChanged
+            }
+            if (wanted) l.channel.trySend(protocol.listChangedNotification(kind, l.subscriptionId))
+        }
     }
 
-    /** End [sessionId] in the protocol and close its server stream, if open. */
-    private fun endSession(sessionId: String) {
-        protocol.endSession(sessionId)
-        streams.remove(sessionId)?.close()
+    /**
+     * Close [listener]'s stream the way the spec asks of a server: a final response to its
+     * `subscriptions/listen` request, then the end of the stream.
+     */
+    private fun endListener(listener: Listener) {
+        synchronized(listeners) { listeners.remove(listener) }
+        listener.channel.trySend(protocol.subscriptionEnded(listener.subscriptionId))
+        listener.channel.close()
+    }
+
+    /** Close the subscriptions of every client [matching] (e.g. one whose token was revoked). */
+    private fun endListeners(matching: (String) -> Boolean) {
+        listenerSnapshot().filter { matching(it.clientLabel) }.forEach(::endListener)
     }
 
     /** Installs the `/mcp` and `/health` routes; `internal` so tests can mount it in `testApplication`. */
@@ -309,8 +340,11 @@ class HttpTransport(
         routing {
             route("/mcp") {
                 post {
-                    if (!checkOrigin(call) || !checkProtocolVersion(call)) return@post
+                    if (!checkOrigin(call)) return@post
                     val clientLabel = authenticate(call) ?: return@post
+                    // The body comes later; a revoke or token replacement meanwhile must still count.
+                    val generation = generationOf(clientLabel)
+                    val clientStillValid = { generationOf(clientLabel) == generation }
 
                     if (call.request.contentType().withoutParameters() != ContentType.Application.Json) {
                         call.respond(HttpStatusCode.UnsupportedMediaType, """{"error":"Content-Type must be application/json"}""")
@@ -318,106 +352,41 @@ class HttpTransport(
                     }
                     val body = readBoundedBody(call) ?: return@post
 
-                    // Parsed once here (the routing below needs `method`) and handed to the protocol.
+                    // Parsed once here (the checks below need the body) and handed to the protocol.
                     val parsed = runCatching { Json.parseToJsonElement(body) }.getOrNull()
-                    val method = ((parsed as? JsonObject)?.get("method") as? JsonPrimitive)?.contentOrNull
-                    val isInitialize = method == "initialize"
-                    val sessionId = call.request.header(SESSION_HEADER)
-
-                    if (!isInitialize) {
-                        if (sessionId == null) {
-                            call.respond(HttpStatusCode.BadRequest, """{"error":"Missing Mcp-Session-Id header"}""")
-                            return@post
-                        }
-                        if (sessions[sessionId] != clientLabel) {
-                            call.respond(HttpStatusCode.NotFound, """{"error":"Unknown session"}""")
+                    if (parsed == null) {
+                        respondJson(call, protocol.handleMessage(body, clientLabel, outbound = null), HttpStatusCode.BadRequest) // -32700
+                        return@post
+                    }
+                    val request = parsed as? JsonObject
+                    val method = (request?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                    // Requests must agree with their headers; initialize (an older client) is
+                    // answered with the versions we speak instead, and notifications carry no rules.
+                    if (request != null && method != null && method != "initialize" && request["id"] != null) {
+                        checkRequest(call, request, method)?.let { rejection ->
+                            respondJson(call, rejection, HttpStatusCode.BadRequest)
                             return@post
                         }
                     }
+                    if (request != null && method == "subscriptions/listen" && request["id"] != null) {
+                        listen(call, request, clientLabel, clientStillValid)
+                        return@post
+                    }
 
-                    // Minted up front so capabilities declared at initialize attach to it; only
-                    // registered (and returned) if initialize succeeds.
-                    val effectiveSession = if (isInitialize) UUID.randomUUID().toString() else sessionId
                     val canStream = method == "tools/call" && acceptsEventStream(call)
-
-                    respondToMessage(call, canStream, afterResult = { response ->
-                        if (isInitialize && effectiveSession != null && response.isNotEmpty() && isSuccessResponse(response)) {
-                            sessions[effectiveSession] = clientLabel
-                            call.response.header(SESSION_HEADER, effectiveSession)
-                        }
-                    }) { outbound ->
-                        if (parsed != null) {
-                            protocol.handleParsed(parsed, clientLabel, effectiveSession, outbound)
-                        } else {
-                            protocol.handleMessage(body, clientLabel, effectiveSession, outbound) // -32700
-                        }
+                    respondToMessage(call, canStream, request?.get("id")) { outbound ->
+                        protocol.handleParsed(parsed, clientLabel, outbound, clientStillValid)
                     }
                 }
 
-                // The session's standalone server stream: list_changed notifications and keep-alives.
+                // 2026-07-28 has no server stream and no sessions to end: subscriptions/listen replaces both.
                 get {
-                    if (!checkOrigin(call) || !checkProtocolVersion(call)) return@get
-                    val clientLabel = authenticate(call) ?: return@get
-                    if (!acceptsEventStream(call)) {
-                        call.respond(HttpStatusCode.NotAcceptable, """{"error":"Accept must include text/event-stream"}""")
-                        return@get
-                    }
-                    val sessionId = call.request.header(SESSION_HEADER)
-                    if (sessionId == null) {
-                        call.respond(HttpStatusCode.BadRequest, """{"error":"Missing Mcp-Session-Id header"}""")
-                        return@get
-                    }
-                    if (sessions[sessionId] != clientLabel) {
-                        call.respond(HttpStatusCode.NotFound, """{"error":"Unknown session"}""")
-                        return@get
-                    }
-                    val channel = Channel<String>(STREAM_BUFFER, BufferOverflow.DROP_OLDEST)
-                    streams.put(sessionId, channel)?.close()
-                    // A DELETE or eviction may have ended the session between the check above and
-                    // the put; its streams.remove ran before ours existed, so close it here.
-                    if (sessions[sessionId] != clientLabel) {
-                        streams.remove(sessionId, channel)
-                        channel.close()
-                        call.respond(HttpStatusCode.NotFound, """{"error":"Unknown session"}""")
-                        return@get
-                    }
-                    try {
-                        call.response.header(HttpHeaders.CacheControl, "no-cache")
-                        call.respondBytesWriter(ContentType.Text.EventStream) {
-                            // A comment first, so the client sees the stream open straight away.
-                            writeStringUtf8(": connected\n\n")
-                            flush()
-                            while (true) {
-                                // select, not withTimeoutOrNull around a receive: cancelling a
-                                // receive that already took an element would drop that message.
-                                @OptIn(ExperimentalCoroutinesApi::class)
-                                val next = select {
-                                    channel.onReceiveCatching { it }
-                                    onTimeout(KEEPALIVE_MS) { null }
-                                }
-                                if (next == null) {
-                                    writeStringUtf8(": keepalive\n\n")
-                                    flush()
-                                    continue
-                                }
-                                writeSseEvent(next.getOrNull() ?: break)
-                            }
-                        }
-                    } finally {
-                        streams.remove(sessionId, channel)
-                    }
+                    if (!checkOrigin(call)) return@get
+                    respondMethodNotAllowed(call)
                 }
-
                 delete {
-                    if (!checkOrigin(call) || !checkProtocolVersion(call)) return@delete
-                    val clientLabel = authenticate(call) ?: return@delete
-
-                    val sessionId = call.request.header(SESSION_HEADER)
-                    val removed = sessionId != null && synchronized(sessions) {
-                        if (sessions[sessionId] == clientLabel) sessions.remove(sessionId) != null else false
-                    }
-                    if (removed) endSession(sessionId)
-                    call.respond(if (removed) HttpStatusCode.OK else HttpStatusCode.NotFound)
+                    if (!checkOrigin(call)) return@delete
+                    respondMethodNotAllowed(call)
                 }
             }
 
@@ -431,6 +400,11 @@ class HttpTransport(
                 )
             }
         }
+    }
+
+    private suspend fun respondMethodNotAllowed(call: ApplicationCall) {
+        call.response.header(HttpHeaders.Allow, "POST")
+        call.respond(HttpStatusCode.MethodNotAllowed, """{"error":"Use POST"}""")
     }
 
     /**
@@ -450,22 +424,139 @@ class HttpTransport(
     }
 
     /**
+     * The JSON-RPC error for a request whose headers break the 2026-07-28 rules, or null when it
+     * is fine: `MCP-Protocol-Version` and `Mcp-Method` are required and must match the body
+     * (`-32020`, or `-32022` for a version we don't speak), and so must `Mcp-Name` for
+     * `tools/call`, `prompts/get` (the name) and `resources/read` (the URI). The `_meta` envelope
+     * is checked here too, so a request without it gets 400 like the header errors.
+     */
+    private fun checkRequest(call: ApplicationCall, request: JsonObject, method: String): String? {
+        val id = request["id"]
+        fun mismatch(message: String) = errorResponse(id, McpEnvelope.HEADER_MISMATCH, message)
+
+        val version = call.request.header(PROTOCOL_VERSION_HEADER) ?: return mismatch("Missing $PROTOCOL_VERSION_HEADER header")
+        val versionValue = decodeHeader(version) ?: return mismatch("Invalid $PROTOCOL_VERSION_HEADER header")
+        if (versionValue !in McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS) {
+            val rejection = McpEnvelope.unsupportedVersion(versionValue)
+            return errorResponse(id, rejection.code, rejection.message, rejection.data)
+        }
+        val methodHeader = call.request.header(METHOD_HEADER) ?: return mismatch("Missing $METHOD_HEADER header")
+        if (decodeHeader(methodHeader) != method) return mismatch("Header mismatch: $METHOD_HEADER does not match the body's method")
+
+        val params = request["params"] as? JsonObject ?: JsonObject(emptyMap())
+        val metaVersion = ((params["_meta"] as? JsonObject)?.get(McpEnvelope.PROTOCOL_VERSION) as? JsonPrimitive)?.contentOrNull
+        if (metaVersion != null && metaVersion != versionValue) {
+            return mismatch("Header mismatch: $PROTOCOL_VERSION_HEADER does not match the body's protocol version")
+        }
+        val nameField = when (method) {
+            "tools/call", "prompts/get" -> "name"
+            "resources/read" -> "uri"
+            else -> null
+        }
+        if (nameField != null) {
+            val nameHeader = call.request.header(NAME_HEADER) ?: return mismatch("Missing $NAME_HEADER header")
+            val bodyName = (params[nameField] as? JsonPrimitive)?.contentOrNull
+            // A body without the field is the protocol's -32602.
+            if (bodyName != null && decodeHeader(nameHeader) != bodyName) {
+                return mismatch("Header mismatch: $NAME_HEADER does not match the body's $nameField")
+            }
+        }
+        return when (val check = McpEnvelope.read(params)) {
+            is McpEnvelope.Rejection -> errorResponse(id, check.code, check.message, check.data)
+            is McpEnvelope.Request -> null
+        }
+    }
+
+    /** A header value, decoding the spec's `=?base64?…?=` form; null when that form is malformed. */
+    private fun decodeHeader(value: String): String? {
+        val trimmed = value.trim()
+        if (!trimmed.startsWith(BASE64_PREFIX) || !trimmed.endsWith(BASE64_SUFFIX) ||
+            trimmed.length < BASE64_PREFIX.length + BASE64_SUFFIX.length
+        ) return trimmed
+        val encoded = trimmed.substring(BASE64_PREFIX.length, trimmed.length - BASE64_SUFFIX.length)
+        return runCatching { Base64.getDecoder().decode(encoded).toString(Charsets.UTF_8) }.getOrNull()
+    }
+
+    private fun errorResponse(id: JsonElement?, code: Int, message: String, data: JsonElement? = null): String =
+        Json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("jsonrpc", "2.0")
+            put("id", id ?: JsonNull)
+            putJsonObject("error") {
+                put("code", code)
+                put("message", message)
+                data?.let { put("data", it) }
+            }
+        })
+
+    /**
+     * Serves a `subscriptions/listen`: an SSE stream that opens with the acknowledgement, then
+     * carries the notifications the subscription asked for, plus a keep-alive comment every
+     * [KEEPALIVE_MS] ms, until the client closes it or the server ends it. A client keeps at most
+     * [MAX_LISTENERS_PER_CLIENT] open; a new one beyond that ends its oldest.
+     */
+    private suspend fun listen(call: ApplicationCall, request: JsonObject, clientLabel: String, clientStillValid: () -> Boolean) {
+        if (!acceptsEventStream(call)) {
+            call.respond(HttpStatusCode.NotAcceptable, """{"error":"Accept must include text/event-stream"}""")
+            return
+        }
+        val open = when (val outcome = protocol.openSubscription(request, clientLabel)) {
+            is McpProtocolImpl.Listen.Refused -> {
+                respondJson(call, outcome.response, requestId = request["id"])
+                return
+            }
+            is McpProtocolImpl.Listen.Open -> outcome
+        }
+        val channel = Channel<String>(STREAM_BUFFER, BufferOverflow.DROP_OLDEST)
+        val listener = Listener(clientLabel, open.subscriptionId, open.filter, channel)
+        val evicted = synchronized(listeners) {
+            listeners += listener
+            listeners.filter { it.clientLabel == clientLabel }.dropLast(MAX_LISTENERS_PER_CLIENT)
+        }
+        evicted.forEach(::endListener)
+        // The server may have stopped, or the token been revoked, since this request began; their
+        // sweeps ran before the add (checked after it, so one of the two always catches it).
+        if (!accepting || !clientStillValid()) endListener(listener)
+        try {
+            call.response.header(HttpHeaders.CacheControl, "no-cache")
+            call.response.header(ACCEL_BUFFERING_HEADER, "no")
+            call.respondBytesWriter(ContentType.Text.EventStream) {
+                writeSseEvent(open.acknowledgement)
+                while (true) {
+                    // select, not withTimeoutOrNull around a receive: cancelling a
+                    // receive that already took an element would drop that message.
+                    @OptIn(ExperimentalCoroutinesApi::class)
+                    val next = select {
+                        channel.onReceiveCatching { it }
+                        onTimeout(KEEPALIVE_MS) { null }
+                    }
+                    if (next == null) {
+                        writeStringUtf8(": keepalive\n\n")
+                        flush()
+                        continue
+                    }
+                    writeSseEvent(next.getOrNull() ?: break)
+                }
+            }
+        } finally {
+            synchronized(listeners) { listeners.remove(listener) }
+            channel.close()
+        }
+    }
+
+    /**
      * Runs [handle] and answers [call]. When [canStream], messages the protocol sends while the
-     * call runs (progress, elicitation requests) switch the reply to an SSE stream that carries
-     * them followed by the final response; a call that sends nothing still gets plain JSON, so
-     * clients that never ask for progress see no difference. [afterResult] runs before any
-     * header is written (JSON path only).
+     * call runs (progress) switch the reply to an SSE stream that carries them followed by the
+     * final response; a call that sends nothing still gets plain JSON, so clients that never ask
+     * for progress see no difference.
      */
     private suspend fun respondToMessage(
         call: ApplicationCall,
         canStream: Boolean,
-        afterResult: (String) -> Unit,
+        requestId: JsonElement?,
         handle: suspend (McpOutbound?) -> String,
     ) = coroutineScope {
         if (!canStream) {
-            val response = handle(null)
-            afterResult(response)
-            respondJson(call, response)
+            respondJson(call, handle(null), requestId = requestId)
             return@coroutineScope
         }
         val events = Channel<String>(Channel.UNLIMITED)
@@ -477,12 +568,11 @@ class HttpTransport(
             result.onAwait { null }
         } ?: events.tryReceive().getOrNull()
         if (firstEvent == null) {
-            val response = result.await()
-            afterResult(response)
-            respondJson(call, response)
+            respondJson(call, result.await(), requestId = requestId)
             return@coroutineScope
         }
         call.response.header(HttpHeaders.CacheControl, "no-cache")
+        call.response.header(ACCEL_BUFFERING_HEADER, "no")
         call.respondBytesWriter(ContentType.Text.EventStream) {
             writeSseEvent(firstEvent)
             while (true) {
@@ -503,12 +593,46 @@ class HttpTransport(
         }
     }
 
-    private suspend fun respondJson(call: ApplicationCall, response: String) {
-        if (response.isNotEmpty()) {
-            call.respondText(response, ContentType.Application.Json)
-        } else {
+    /**
+     * Writes a JSON-RPC reply, with the status the spec pairs with its error: 404 for an unknown
+     * method, 400 for malformed requests and version errors ([checkRequest] answers the header and
+     * envelope ones before the protocol sees them, with [status] 400). An empty reply
+     * (a notification, a cancelled request) is 202.
+     */
+    private suspend fun respondJson(
+        call: ApplicationCall,
+        response: String,
+        status: HttpStatusCode? = null,
+        requestId: JsonElement? = null,
+    ) {
+        if (response.isEmpty()) {
             call.respond(HttpStatusCode.Accepted)
+            return
         }
+        val chosen = status ?: when (errorCode(response, requestId)) {
+            null -> HttpStatusCode.OK
+            -32601 -> HttpStatusCode.NotFound
+            -32700, -32600, McpEnvelope.HEADER_MISMATCH, McpEnvelope.UNSUPPORTED_PROTOCOL_VERSION -> HttpStatusCode.BadRequest
+            else -> HttpStatusCode.OK
+        }
+        call.respondText(response, ContentType.Application.Json, chosen)
+    }
+
+    /**
+     * The JSON-RPC error code of [response], read from its fixed prefix rather than by parsing a
+     * reply that may carry megabytes of image data. The protocol writes `jsonrpc`, `id`, then
+     * `error` or `result`; the id is the request's, or null when it couldn't be read.
+     */
+    private fun errorCode(response: String, requestId: JsonElement?): Int? {
+        for (id in listOfNotNull(requestId, JsonNull).distinct()) {
+            val prefix = """{"jsonrpc":"2.0","id":$id,"error":{"code":"""
+            if (response.startsWith(prefix)) {
+                return response.substring(prefix.length, minOf(response.length, prefix.length + 12))
+                    .takeWhile { it == '-' || it.isDigit() }
+                    .toIntOrNull()
+            }
+        }
+        return null
     }
 
     private suspend fun ByteWriteChannel.writeSseEvent(json: String) {
@@ -522,14 +646,6 @@ class HttpTransport(
             ?.split(',')
             ?.any { it.substringBefore(';').trim().equals("text/event-stream", ignoreCase = true) }
             ?: false
-
-    /** 400 when an `MCP-Protocol-Version` header names a revision this server doesn't speak. */
-    private suspend fun checkProtocolVersion(call: ApplicationCall): Boolean {
-        val version = call.request.header(PROTOCOL_VERSION_HEADER) ?: return true
-        if (version in McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS) return true
-        call.respond(HttpStatusCode.BadRequest, """{"error":"Unsupported MCP-Protocol-Version"}""")
-        return false
-    }
 
     /** Reads the body up to [MAX_BODY_BYTES]; responds 413 and returns null when it is larger. */
     private suspend fun readBoundedBody(call: ApplicationCall): String? {
@@ -546,25 +662,19 @@ class HttpTransport(
         return bytes.toString(Charsets.UTF_8)
     }
 
-    private fun isSuccessResponse(response: String): Boolean = runCatching {
-        (Json.parseToJsonElement(response) as? JsonObject)?.containsKey("result") == true
-    }.getOrDefault(false)
-
     /** Stop the server and unregister mDNS. No-op if not running. */
     @Synchronized
     fun stop() {
         unregisterNsd()
-        // Close open server streams first so their responses finish instead of holding the
-        // engine's grace period open.
-        streams.values.forEach { it.close() }
-        server?.stop(1000, 2000)
+        val running = server
         server = null
-        // Only now, with no request left in flight, so an initialize served during the grace
-        // period can't register a session that outlives stop().
-        synchronized(sessions) {
-            sessions.keys.forEach(::endSession)
-            sessions.clear()
-        }
+        accepting = false
+        // End open subscriptions first so their responses finish instead of holding the
+        // engine's grace period open.
+        endListeners { true }
+        running?.stop(1000, 2000)
+        // Tools waiting on a client's answer won't get one from this server any more.
+        protocol.abandonWaitingCalls()
     }
 
     /** Whether the embedded server is currently running. */
@@ -575,26 +685,47 @@ class HttpTransport(
      * tokens are unaffected. Returns the new token, or `null` on an open server.
      * Surface the new value in a fresh pairing QR.
      */
-    fun rotateToken(): String? = tokenStore?.rotatePrimary()
+    fun rotateToken(): String? = tokenStore?.rotatePrimary()?.also { dropClient(TokenStore.PRIMARY_LABEL) }
 
     /**
      * Mint a revocable token for a named client. Re-pairing an existing label
      * replaces its token. Returns the new token, or `null` on an open server.
      */
-    fun pairClient(label: String): String? = tokenStore?.pair(label)
+    fun pairClient(label: String): String? = tokenStore?.pair(label)?.also {
+        // The old token stops working, so do its subscriptions and questions.
+        dropClient(label)
+    }
 
     /**
      * Re-register a persisted paired client with its existing token. No-op on an open server.
+     * Restoring a known label with a different token replaces its token: the old token's
+     * subscriptions and the calls waiting for its answers end.
      * @throws IllegalArgumentException if the token is shorter than [MIN_TOKEN_LENGTH].
      */
     fun restoreClient(client: TokenStore.PairedClient) {
         val store = tokenStore ?: return
         require(client.token.length >= MIN_TOKEN_LENGTH) { "token must be at least $MIN_TOKEN_LENGTH characters" }
+        val previous = store.pairedClients().firstOrNull { it.label == client.label }
         store.restore(client)
+        // Restoring a label with a new token replaces the old one (the app's "Replace token").
+        if (previous != null && previous.token != client.token) dropClient(client.label)
     }
 
     /** Revoke a paired client's token. @return true if a client with that label existed. */
-    fun revokeClient(label: String): Boolean = tokenStore?.revoke(label) ?: false
+    fun revokeClient(label: String): Boolean = (tokenStore?.revoke(label) ?: false).also { revoked ->
+        if (revoked) dropClient(label)
+    }
+
+    /**
+     * [label]'s token was revoked or replaced: end its subscriptions and the tool calls waiting
+     * for its answer, so the old token's connections and a new holder of the label get neither.
+     */
+    private fun dropClient(label: String) {
+        // First, so a request authenticated before this point fails its later check.
+        generations.merge(label, 1L, Long::plus)
+        endListeners { it == label }
+        protocol.abandonWaitingCalls { it == label }
+    }
 
     /** Snapshot of paired clients (excludes the primary). Empty on an open server. */
     fun pairedClients(): List<TokenStore.PairedClient> = tokenStore?.pairedClients() ?: emptyList()
@@ -621,14 +752,19 @@ class HttpTransport(
     }
 
     companion object {
-        private const val MAX_SESSIONS = 1024
         private const val MAX_NSD_NAME_LENGTH = 63
         private const val BEARER_PREFIX = "Bearer "
-        private const val SESSION_HEADER = "Mcp-Session-Id"
         private const val PROTOCOL_VERSION_HEADER = "MCP-Protocol-Version"
-        /** Messages a slow `GET /mcp` reader can fall behind by before the oldest are dropped. */
+        private const val METHOD_HEADER = "Mcp-Method"
+        private const val NAME_HEADER = "Mcp-Name"
+        private const val ACCEL_BUFFERING_HEADER = "X-Accel-Buffering"
+        private const val BASE64_PREFIX = "=?base64?"
+        private const val BASE64_SUFFIX = "?="
+        /** Messages a slow subscription reader can fall behind by before the oldest are dropped. */
         private const val STREAM_BUFFER = 64
-        /** Interval between keep-alive comments on an idle `GET /mcp` stream. */
+        /** Open `subscriptions/listen` streams one client may keep. */
+        private const val MAX_LISTENERS_PER_CLIENT = 8
+        /** Interval between keep-alive comments on an idle `subscriptions/listen` stream. */
         const val KEEPALIVE_MS: Long = 25_000
         /** Largest accepted `POST /mcp` body, in bytes. */
         const val MAX_BODY_BYTES: Int = 4 * 1024 * 1024

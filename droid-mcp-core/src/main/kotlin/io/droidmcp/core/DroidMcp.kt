@@ -59,7 +59,7 @@ class DroidMcp private constructor(
     fun unregisterResourceProvider(provider: ResourceProvider) = resources.unregister(provider)
 
     /**
-     * Tell clients subscribed to [uri] (MCP `resources/subscribe`) that its contents changed, e.g.
+     * Tell clients subscribed to [uri] (MCP `subscriptions/listen`) that its contents changed, e.g.
      * from a `ContentObserver` or a notification listener. Each one gets
      * `notifications/resources/updated` and can read it again. Unknown URIs are ignored.
      */

@@ -4,23 +4,26 @@ How a desktop MCP client reaches the phone's server. With the droid-mcp app, **C
 
 ## Endpoint
 
-The server speaks MCP Streamable HTTP at `/mcp` (protocol 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05).
+The server speaks MCP 2026-07-28 over Streamable HTTP at `/mcp`. That revision has no `initialize` handshake and no sessions: each request stands alone. Clients from before it, which open with `initialize`, get 400 with error `-32022`, whose `data.supported` names the version to speak.
 
 | Request | Behavior |
 |---|---|
-| `POST /mcp` | JSON-RPC. `Content-Type: application/json` (else 415), at most 4 MB (else 413). |
-| `GET /mcp` | The session's event stream for `list_changed` and `resources/updated` notifications. Needs `Accept: text/event-stream` and a session ID. |
-| `DELETE /mcp` | Ends the session. |
+| `POST /mcp` | JSON-RPC, one message per request. `Content-Type: application/json` (else 415), at most 4 MB (else 413). |
+| `GET /mcp`, `DELETE /mcp` | 405. Notifications come through `subscriptions/listen` instead. |
 | `GET /health` | Tool count and read-only state. Needs the token. |
 
 Every request is checked for:
 
 1. **Origin.** A browser `Origin` not in `allowedOrigins` gets 403. Native clients send none.
-2. **Protocol version.** An unsupported `MCP-Protocol-Version` gets 400.
-3. **Token.** `Authorization: Bearer <token>`; missing or wrong gets 401.
-4. **Session.** `initialize` returns `Mcp-Session-Id`; send it on every later request. Missing gets 400; unknown, or issued to another token, gets 404.
+2. **Token.** `Authorization: Bearer <token>`; missing or wrong gets 401.
+3. **Headers.** `MCP-Protocol-Version` and `Mcp-Method` must be present and match the body, and so must `Mcp-Name` for `tools/call` and `prompts/get` (the name) and `resources/read` (the URI). Otherwise 400 with `-32020`; a version the server doesn't speak gets `-32022`. Values in the `=?base64?…?=` form are decoded first.
+4. **Envelope.** `params._meta` must carry `io.modelcontextprotocol/protocolVersion` (matching the header) and `io.modelcontextprotocol/clientCapabilities`. Otherwise 400 with `-32602`.
 
-Replies are plain JSON, except a `tools/call` whose tool reports progress or asks for input while it runs. That reply is an event stream, if the client accepts `text/event-stream`. The `GET /mcp` stream sends a keep-alive every 25 s; opening a second one closes the first.
+`server/discover` describes the server: supported versions, capabilities and `serverInfo`. Every result carries `resultType`; lists, `resources/read` and `server/discover` also carry `ttlMs` and `cacheScope` (always `private`, since what a client sees depends on its token). An unknown method gets 404 with `-32601`.
+
+Replies are plain JSON, except a `tools/call` whose tool reports progress while it runs: with a `progressToken` and `Accept: text/event-stream`, that reply is an event stream of `notifications/progress` ending with the result. Closing it cancels the call.
+
+A tool that asks the user something while it runs (`elicit`, for clients that declare `elicitation` in their capabilities) uses a multi round-trip request: the `tools/call` result is `resultType: "input_required"` with the question under `inputRequests.elicitation` and an opaque `requestState`. The tool waits on the phone; the client asks its user, then sends the same `tools/call` again with `inputResponses.elicitation` and that `requestState`, and gets the result (or the next question). A `requestState` works once, only for the client it was issued to (its token's label) and with the same tool and arguments, and lapses when the tool's timeout runs out (5 minutes by default; `toolTimeout(...)` changes it) or after 10 minutes, whichever comes first; the tool then sees a cancel. Revoking or replacing that client's token does the same, and a tool that was disabled or taken from the client while it waited isn't resumed. A client can have 8 calls waiting at once; past that, the tool's question gets a cancel.
 
 ## Tokens
 
@@ -32,7 +35,7 @@ Replies are plain JSON, except a `tools/call` whose tool reports progress or ask
 
 ## Live resources
 
-Clients can subscribe to a resource and hear when it changes, instead of polling. After `initialize` reports `resources.subscribe: true`, send `resources/subscribe` with the URI; each change then arrives on the session's `GET /mcp` stream as `notifications/resources/updated` with that URI, and the client reads it again. `resources/unsubscribe` stops it, and ending the session drops them all. A URI no provider serves for that client gets -32002; a session can hold 100 subscriptions.
+Clients can subscribe to a resource and hear when it changes, instead of polling. `subscriptions/listen` (with `Accept: text/event-stream`) opens a stream for what `params.notifications` asks for: `toolsListChanged`, `promptsListChanged`, `resourcesListChanged`, and `resourceSubscriptions`, a list of URIs. The first message, `notifications/subscriptions/acknowledged`, says what the server agreed to: URIs this client can't read are left out, and one subscription watches at most 100. Then each change arrives as `notifications/resources/updated` (or `…/list_changed`), tagged with the subscription's id (the request's id) in `_meta["io.modelcontextprotocol/subscriptionId"]`, and the client reads it again. The client ends a subscription by closing the stream. The server ends one with a final response when it stops, when the client's token is revoked or replaced (including `restoreClient` with a new token for a known label), or when the client opens more than 8. A keep-alive comment comes every 25 s.
 
 Two providers are made for this:
 

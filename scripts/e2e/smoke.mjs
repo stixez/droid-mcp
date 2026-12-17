@@ -1,4 +1,4 @@
-// End-to-end MCP check against a running droid-mcp server, the way a desktop client talks to it.
+// End-to-end MCP 2026-07-28 check against a running droid-mcp server, the way a desktop client talks to it.
 //
 //   node scripts/e2e/smoke.mjs <url> <token>
 //
@@ -14,7 +14,7 @@ if (!url || !token) {
   process.exit(2)
 }
 
-let session = null
+const VERSION = '2026-07-28'
 let nextId = 1
 
 function fail(message) {
@@ -27,24 +27,38 @@ function check(condition, message) {
   console.log(`ok   ${message}`)
 }
 
-/** One JSON-RPC message. Returns the HTTP status, and for requests the result or the error. */
-async function send(method, params, { notify = false, auth = token, allowError = false } = {}) {
+/** The headers and `_meta` envelope a 2026-07-28 client sends with every request. */
+function envelope(method, params = {}) {
+  const meta = {
+    'io.modelcontextprotocol/protocolVersion': VERSION,
+    'io.modelcontextprotocol/clientCapabilities': {},
+    'io.modelcontextprotocol/clientInfo': { name: 'droid-mcp-e2e', version: '1' },
+    ...(params._meta ?? {}),
+  }
   const headers = {
     'content-type': 'application/json',
     accept: 'application/json, text/event-stream',
+    'mcp-protocol-version': VERSION,
+    'mcp-method': method,
   }
+  const name = method === 'resources/read' ? params.uri : ['tools/call', 'prompts/get'].includes(method) ? params.name : undefined
+  if (name !== undefined) headers['mcp-name'] = name
+  return { headers, params: { ...params, _meta: meta } }
+}
+
+/** One JSON-RPC request. Returns the HTTP status, and the result or the error. */
+async function send(method, params, { auth = token, allowError = false, raw = false } = {}) {
+  const id = nextId++
+  const { headers, params: wrapped } = raw ? { headers: { 'content-type': 'application/json' }, params } : envelope(method, params)
   if (auth) headers.authorization = `Bearer ${auth}`
-  if (session) headers['mcp-session-id'] = session
-  const id = notify ? undefined : nextId++
-  const body = { jsonrpc: '2.0', method, ...(params === undefined ? {} : { params }), ...(notify ? {} : { id }) }
+  const body = { jsonrpc: '2.0', id, method, ...(wrapped === undefined ? {} : { params: wrapped }) }
   const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })
-  if (notify || !res.ok) return { status: res.status }
-  session ??= res.headers.get('mcp-session-id')
+  if (res.status === 401) return { status: res.status }
   const type = res.headers.get('content-type') ?? ''
   const text = await res.text()
   let message
   if (type.includes('text/event-stream')) {
-    // Streamable HTTP may answer with an event stream; the response is the event carrying our id.
+    // A reply may come as an event stream; the response is the event carrying our id.
     message = text
       .split(/\r?\n/)
       .filter((line) => line.startsWith('data:'))
@@ -54,32 +68,29 @@ async function send(method, params, { notify = false, auth = token, allowError =
     message = JSON.parse(text)
   }
   if (!message) fail(`${method}: no response in ${text.slice(0, 200)}`)
-  if (message.error && !allowError) fail(`${method}: ${JSON.stringify(message.error)}`)
-  return { status: res.status, result: message.result, error: message.error }
+  if (message.error && !allowError) fail(`${method}: ${res.status} ${JSON.stringify(message.error)}`)
+  return { status: res.status, result: message.result, error: message.error, headers: res.headers }
 }
 
-const anonymous = await send('initialize', {}, { auth: null })
+const anonymous = await send('server/discover', {}, { auth: null })
 check(anonymous.status === 401, `refuses a request without the token (${anonymous.status})`)
-const wrong = await send('initialize', {}, { auth: 'not-the-token' })
+const wrong = await send('server/discover', {}, { auth: 'not-the-token' })
 check(wrong.status === 401, `refuses a wrong token (${wrong.status})`)
 
-const init = await send('initialize', {
-  protocolVersion: '2025-06-18',
-  capabilities: {},
-  clientInfo: { name: 'droid-mcp-e2e', version: '1' },
-})
-check(init.result?.serverInfo?.name, `initialize: ${init.result?.serverInfo?.name} ${init.result?.serverInfo?.version}, protocol ${init.result?.protocolVersion}`)
-check(init.result?.capabilities?.tools, 'initialize: offers tools')
-check(session, 'initialize: starts a session')
+const legacy = await send('initialize', { protocolVersion: '2025-06-18', capabilities: {} }, { raw: true, allowError: true })
+check(legacy.status === 400 && legacy.error?.code === -32022, `a legacy initialize is told to speak ${legacy.error?.data?.supported}`)
 
-const initialized = await send('notifications/initialized', undefined, { notify: true })
-check(initialized.status === 202 || initialized.status === 200, `notifications/initialized accepted (${initialized.status})`)
+const discover = await send('server/discover', {})
+const serverInfo = discover.result?._meta?.['io.modelcontextprotocol/serverInfo']
+check(serverInfo?.name, `server/discover: ${serverInfo?.name} ${serverInfo?.version}, protocol ${discover.result?.supportedVersions}`)
+check(discover.result?.supportedVersions?.includes(VERSION), `speaks ${VERSION}`)
+check(discover.result?.capabilities?.tools, 'server/discover: offers tools')
+check(!discover.headers.get('mcp-session-id'), 'no session')
 
-check((await send('ping')).result !== undefined, 'ping')
-
-const tools = (await send('tools/list')).result?.tools ?? []
-check(tools.length >= 20, `tools/list: ${tools.length} tools`)
-const deviceInfo = tools.find((t) => t.name === 'get_device_info')
+const tools = (await send('tools/list', {})).result
+check(tools?.resultType === 'complete' && tools?.cacheScope === 'private', 'tools/list carries resultType and caching hints')
+check(tools.tools.length >= 20, `tools/list: ${tools.tools.length} tools`)
+const deviceInfo = tools.tools.find((t) => t.name === 'get_device_info')
 check(deviceInfo, 'tools/list: has get_device_info')
 check(deviceInfo.annotations?.readOnlyHint === true, 'get_device_info is marked read-only')
 
@@ -91,36 +102,63 @@ check(typeof info.sdk_version === 'number' && info.sdk_version >= 28, `device: $
 const missing = await send('tools/call', { name: 'no_such_tool', arguments: {} }, { allowError: true })
 check(missing.error || missing.result?.isError, 'an unknown tool is an error, not a crash')
 
-const resources = (await send('resources/list')).result?.resources
+const resources = (await send('resources/list', {})).result?.resources
 check(Array.isArray(resources), `resources/list: ${resources?.length} resources`)
+
+/** Opens a subscriptions/listen stream; resolves with a reader of its JSON messages. */
+async function listen(notifications, signal) {
+  const { headers, params } = envelope('subscriptions/listen', { notifications })
+  headers.authorization = `Bearer ${token}`
+  const id = nextId++
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ jsonrpc: '2.0', id, method: 'subscriptions/listen', params }),
+    signal,
+  })
+  check(res.ok && (res.headers.get('content-type') ?? '').includes('text/event-stream'), `subscriptions/listen opens a stream (${res.status})`)
+  const reader = res.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  return async function next() {
+    for (;;) {
+      // Only whole lines: a data line can arrive in pieces.
+      const end = buffer.indexOf('\n')
+      if (end >= 0) {
+        const line = buffer.slice(0, end).replace(/\r$/, '')
+        buffer = buffer.slice(end + 1)
+        if (line.startsWith('data:')) return JSON.parse(line.slice(5))
+        continue
+      }
+      const { value, done } = await reader.read()
+      if (done) return null
+      buffer += decoder.decode(value, { stream: true })
+    }
+  }
+}
 
 // Live resources: a client can subscribe to be told when they change.
 const live = resources.find((r) => r.uri.startsWith('droidmcp://notifications/') || r.uri.startsWith('droidmcp://sms/'))
-if (init.result?.capabilities?.resources?.subscribe && live) {
-  check((await send('resources/subscribe', { uri: live.uri })).result !== undefined, `resources/subscribe ${live.uri}`)
-  check((await send('resources/unsubscribe', { uri: live.uri })).result !== undefined, `resources/unsubscribe ${live.uri}`)
+if (discover.result?.capabilities?.resources?.subscribe && live) {
+  const abort = new AbortController()
+  const next = await listen({ resourceSubscriptions: [live.uri] }, abort.signal)
+  const ack = await next()
+  check(ack?.method === 'notifications/subscriptions/acknowledged', 'the subscription is acknowledged first')
+  check(ack.params?.notifications?.resourceSubscriptions?.includes(live.uri), `subscribed to ${live.uri}`)
+  abort.abort()
 }
 
 // A subscribed client hears about a new SMS (the emulator can receive one from adb).
 const inbox = resources.find((r) => r.uri === 'droidmcp://sms/inbox')
 if (process.env.E2E_ADB && inbox) {
   const abort = new AbortController()
-  const stream = await fetch(url, {
-    method: 'GET',
-    headers: { accept: 'text/event-stream', authorization: `Bearer ${token}`, 'mcp-session-id': session },
-    signal: abort.signal,
-  })
-  check(stream.ok, `opens the event stream (${stream.status})`)
-  await send('resources/subscribe', { uri: inbox.uri })
+  const next = await listen({ resourceSubscriptions: [inbox.uri] }, abort.signal)
+  await next() // the acknowledgement
   const heard = (async () => {
-    const reader = stream.body.getReader()
-    const decoder = new TextDecoder()
-    let seen = ''
     for (;;) {
-      const { value, done } = await reader.read()
-      if (done) return false
-      seen += decoder.decode(value, { stream: true })
-      if (seen.includes('notifications/resources/updated') && seen.includes(inbox.uri)) return true
+      const message = await next()
+      if (!message) return false
+      if (message.method === 'notifications/resources/updated' && message.params?.uri === inbox.uri) return true
     }
   })().catch(() => false)
   const marker = `droid-mcp e2e ${Date.now()}`
@@ -130,7 +168,6 @@ if (process.env.E2E_ADB && inbox) {
   const updated = await Promise.race([heard, timeout])
   abort.abort()
   check(updated, 'the subscriber gets notifications/resources/updated for the inbox')
-  await send('resources/unsubscribe', { uri: inbox.uri })
   // The first update can come as the SMS arrives, before the messaging app files it in the inbox,
   // and another follows; a client reads again on each, so allow a few seconds.
   let latest = ''
@@ -141,7 +178,7 @@ if (process.env.E2E_ADB && inbox) {
   check(latest.includes(marker), 'the inbox resource shows the new message')
 }
 
-const closed = await fetch(url, { method: 'DELETE', headers: { authorization: `Bearer ${token}`, 'mcp-session-id': session } })
-check(closed.status < 300, `ending the session (${closed.status})`)
+const get = await fetch(url, { method: 'GET', headers: { authorization: `Bearer ${token}` } })
+check(get.status === 405, `GET /mcp is gone (${get.status})`)
 
 console.log('all checks passed')

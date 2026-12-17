@@ -17,7 +17,8 @@ By default the server listens on every interface, so anyone on the same Wi-Fi ca
 |---|---|
 | Call tools without credentials | Bearer token, on by default: random 32 bytes, or 16+ characters if you supply one. Compared in constant time. |
 | A web page on the phone calls `127.0.0.1:8080` (drive-by, DNS rebinding) | Foreign `Origin` gets 403; only `application/json` bodies are accepted, which rules out CORS "simple" requests. |
-| Use another client's session | Sessions are tied to the token that created them. |
+| Answer another client's question (elicitation) | A `requestState` is random, works once, only for the client it was issued to and with the same tool and arguments, and lapses with the tool's timeout (10 minutes at most). Revoking or replacing that client's token drops it, and the tool is checked again before it resumes. |
+| Make a proxy route or log one tool while another runs | `Mcp-Method` and `Mcp-Name` must match the body, or the request gets 400. |
 | Sniff traffic | Optional TLS with a pinned self-signed certificate. Without it the token travels in plain text, so treat the network as trusted, or listen on loopback only. |
 | Reuse a leaked token | `rotateToken()`, or revoke one client's token (`revokeClient`). |
 | One client reaches more than it should | `restrictClientTools` limits each paired client to the tools you choose; others are hidden and refused. `confirmClientToolCalls` can make one client ask first for every call. |
@@ -26,7 +27,7 @@ By default the server listens on every interface, so anyone on the same Wi-Fi ca
 | Change things on an observe-only setup | `readOnly = true` lists and runs only read-only tools. |
 | Call a tool you didn't mean to expose | `setDisabledTools` hides it from listing and calling; its resources and prompts disappear too. |
 | Find the server | mDNS advertises version, auth, read-only and TLS flags, never the token. `/health` needs auth. |
-| Exhaust resources | 4 MB body cap, capped sessions, call timeouts, shell output caps. |
+| Exhaust resources | 4 MB body cap, 8 subscriptions per client, 8 calls waiting for input per client (64 in all), call timeouts, shell output caps. |
 
 In the droid-mcp app:
 

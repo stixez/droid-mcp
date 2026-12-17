@@ -64,8 +64,8 @@ dependencyResolutionManagement {
 
 // build.gradle.kts: pick modules, or droid-mcp-all for everything except the opt-in ones
 dependencies {
-    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.18.0")
-    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.18.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.19.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.19.0")
 }
 ```
 
@@ -99,7 +99,7 @@ Calls run off the main thread with a timeout. Beyond that, the builder can:
 - enable HTTPS (`enableTls`)
 - go read-only (`readOnly = true`)
 
-[Connecting clients](docs/PAIRING.md) covers tokens, sessions and TLS.
+[Connecting clients](docs/PAIRING.md) covers the protocol, tokens and TLS.
 
 <details>
 <summary>Packaging error about duplicate <code>META-INF</code> files?</summary>
@@ -140,7 +140,7 @@ Your app requests permissions; the library never does. Each module has `required
 
 ## Security
 
-The server needs a bearer token and checks Origin, sessions and body size. File tools stay in shared storage, and web tools refuse private addresses. It listens on every network the phone joins unless you bind it to localhost for USB (`host = HttpTransport.LOOPBACK`), so use trusted networks, TLS or USB. The app asks before serving unencrypted on a new Wi-Fi. See the [security model](docs/SECURITY.md). droid-mcp sends no analytics; ML Kit (`mlkit`, `qr`) reports usage to Google.
+The server needs a bearer token and checks Origin, the MCP headers and body size. File tools stay in shared storage, and web tools refuse private addresses. It listens on every network the phone joins unless you bind it to localhost for USB (`host = HttpTransport.LOOPBACK`), so use trusted networks, TLS or USB. The app asks before serving unencrypted on a new Wi-Fi. See the [security model](docs/SECURITY.md). droid-mcp sends no analytics; ML Kit (`mlkit`, `qr`) reports usage to Google.
 
 ## Requirements
 
@@ -151,7 +151,7 @@ Android 9 (API 28)+ at runtime; `compileSdk` 36+, AGP 8.9.1+ and Kotlin 2.3+ to 
 | | |
 |---|---|
 | [Tools](docs/TOOLS.md) | Every tool, its parameters and permissions |
-| [Connecting clients](docs/PAIRING.md) | Tokens, sessions, live resources, mDNS, `.local` names, TLS, Tailscale, Claude Code over HTTPS |
+| [Connecting clients](docs/PAIRING.md) | The protocol (MCP 2026-07-28), tokens, live resources, mDNS, `.local` names, TLS, Tailscale, Claude Code over HTTPS |
 | [Security](docs/SECURITY.md) | Threat model and what the host app owns |
 | [Shell tools](docs/SHELL.md) | Shizuku and root |
 | [Versioning](docs/VERSIONING.md) | How releases change things |

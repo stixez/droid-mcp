@@ -78,7 +78,7 @@ class McpResourcesPromptsTest {
     )
 
     private suspend fun McpProtocolImpl.call(method: String, params: String = "{}"): JsonObject =
-        Json.parseToJsonElement(handleMessage("""{"jsonrpc":"2.0","id":7,"method":"$method","params":$params}""")).jsonObject
+        Json.parseToJsonElement(send("""{"jsonrpc":"2.0","id":7,"method":"$method","params":$params}""")).jsonObject
 
     @Test
     fun `resources list returns provider resources`() = runTest {
@@ -146,7 +146,7 @@ class McpResourcesPromptsTest {
         ).apply { register(tool("reader")) }
         val p = McpProtocolImpl(tools, resources = ResourceRegistry().apply { register(Gated()) })
         val error = p.call("resources/read", """{"uri":"gated://x"}""")["error"]!!.jsonObject
-        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32001)
+        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(McpProtocolImpl.REQUEST_DECLINED)
         assertThat(asked).containsExactly("reader")
     }
 
@@ -159,7 +159,7 @@ class McpResourcesPromptsTest {
         }
         val p = McpProtocolImpl(ToolRegistry(), resources = ResourceRegistry().apply { register(leaky) })
         val error = p.call("resources/read", """{"uri":"any://x"}""")["error"]!!.jsonObject
-        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32002)
+        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32602)
     }
 
     @Test
@@ -187,11 +187,11 @@ class McpResourcesPromptsTest {
     }
 
     @Test
-    fun `unknown or unreadable resources are -32002 with the uri`() = runTest {
+    fun `unknown or unreadable resources are -32602 with the uri`() = runTest {
         val p = protocol()
         for (uri in listOf("other://x", "note://secret", "note://99")) {
             val error = p.call("resources/read", """{"uri":"$uri"}""")["error"]!!.jsonObject
-            assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32002)
+            assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32602)
             assertThat(error["data"]!!.jsonObject["uri"]!!.jsonPrimitive.content).isEqualTo(uri)
         }
     }
@@ -215,7 +215,7 @@ class McpResourcesPromptsTest {
         assertThat(p.call("resources/list")["result"]!!.jsonObject["resources"]!!.jsonArray).isEmpty()
         assertThat(p.call("resources/templates/list")["result"]!!.jsonObject["resourceTemplates"]!!.jsonArray).isEmpty()
         val error = p.call("resources/read", """{"uri":"gated://x"}""")["error"]!!.jsonObject
-        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32002)
+        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32602)
     }
 
     @Test
@@ -235,7 +235,7 @@ class McpResourcesPromptsTest {
         val p = McpProtocolImpl(ToolRegistry(), resources = ResourceRegistry().apply { register(broken); register(Notes(2)) })
         assertThat(p.call("resources/list")["result"]!!.jsonObject["resources"]!!.jsonArray).hasSize(2)
         val error = p.call("resources/read", """{"uri":"broken://1"}""")["error"]!!.jsonObject
-        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32002)
+        assertThat(error["code"]!!.jsonPrimitive.int).isEqualTo(-32602)
     }
 
     @Test
@@ -246,8 +246,8 @@ class McpResourcesPromptsTest {
             auditSink = { entries += it },
             resources = ResourceRegistry().apply { register(Notes(2)) },
         )
-        p.handleMessage("""{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"note://1"}}""", "laptop")
-        p.handleMessage("""{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"note://9"}}""", "laptop")
+        p.send("""{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"note://1"}}""", "laptop")
+        p.send("""{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"note://9"}}""", "laptop")
         assertThat(entries.map { it.toolName }).containsExactly("resources/read", "resources/read")
         assertThat(entries.map { it.success }).containsExactly(true, false).inOrder()
         assertThat(entries[0].clientLabel).isEqualTo("laptop")

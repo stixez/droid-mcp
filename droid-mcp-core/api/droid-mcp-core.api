@@ -688,6 +688,8 @@ public final class io/droidmcp/core/protocol/McpProtocolImpl : io/droidmcp/core/
 	public static final field COMPLETION_COMPLETE Ljava/lang/String;
 	public static final field COMPLETION_TIMEOUT_MS J
 	public static final field Companion Lio/droidmcp/core/protocol/McpProtocolImpl$Companion;
+	public static final field INPUT_WAIT_MS J
+	public static final field REQUEST_DECLINED I
 	public static final field RESOURCES_READ Ljava/lang/String;
 	public static final field TOOL_NOT_ALLOWED Ljava/lang/String;
 	public synthetic fun <init> (Lio/droidmcp/core/ToolRegistry;Ljava/lang/String;Ljava/lang/String;ZLio/droidmcp/core/AuditSink;Lio/droidmcp/core/ResourceRegistry;Lio/droidmcp/core/PromptRegistry;Z)V
