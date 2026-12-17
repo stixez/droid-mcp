@@ -138,4 +138,6 @@
     </plurals>
     <string name="home_setup_one_line">最快的方法：一条命令即可保存证书、将手机添加到 Claude Code（替换已名为 phone 的服务器）并启动它。请在你使用 Claude Code 的文件夹中，将它粘贴到终端里。</string>
     <string name="home_certificate_mismatch_vpn">此 VPN 的地址不在手机的 HTTPS 证书中，因此 Claude Code 会拒绝连接。Tailscale 的地址在证书中；使用其他 VPN 时，请改用 HTTP 或不检查名称的客户端。</string>
+    <string name="home_paused_outside_hours">%1$s。</string>
+    <string name="home_paused_until_hours">服务器已暂停，直到设定的时段重新开始。</string>
 </resources>

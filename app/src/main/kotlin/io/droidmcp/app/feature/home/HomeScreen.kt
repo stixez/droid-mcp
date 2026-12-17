@@ -321,7 +321,12 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                 }
                 is ServerStatus.Paused -> Text(
                     stringResource(
-                        if (status.canServeHere) R.string.home_paused_serve_here else R.string.home_paused_waiting,
+                        when {
+                            // Back by itself at the stated time; a network has nothing to do with it.
+                            status.outsideHours -> R.string.home_paused_outside_hours
+                            status.canServeHere -> R.string.home_paused_serve_here
+                            else -> R.string.home_paused_waiting
+                        },
                         // Some reasons already end with a full stop ("... turn on Location.").
                         status.detail.trimEnd('.', '。'),
                     ),
@@ -413,6 +418,8 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                     text = stringResource(
                         if ((state.status as? ServerStatus.Paused)?.canServeHere == true) {
                             R.string.home_paused_until_serve_here
+                        } else if ((state.status as? ServerStatus.Paused)?.outsideHours == true) {
+                            R.string.home_paused_until_hours
                         } else if (state.status is ServerStatus.Paused) {
                             R.string.home_paused_until_trusted
                         } else {
