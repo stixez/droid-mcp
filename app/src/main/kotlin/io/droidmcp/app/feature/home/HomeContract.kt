@@ -54,6 +54,8 @@ data class HomeState(
     val restartNeeded: Boolean = false,
     /** Trusted Wi-Fi paused while the app was closed; offer "All the time" location. */
     val pausedWhileClosed: Boolean = false,
+    /** The server stopped on its own after this many minutes without a tool call; null otherwise. */
+    val stoppedWhenIdle: Int? = null,
     val missingEssentials: List<String> = emptyList(),
     /** The user dismissed the nudge about [missingEssentials]. */
     val essentialsHintDismissed: Boolean = false,
@@ -180,6 +182,7 @@ sealed interface HomeIntent {
     data object OpenComputers : HomeIntent
     data object AllowBackgroundLocation : HomeIntent
     data object DismissPausedWhileClosed : HomeIntent
+    data object DismissStoppedWhenIdle : HomeIntent
     data object ServeOnThisNetwork : HomeIntent
     data class SetPreferIp(val value: Boolean) : HomeIntent
     data object CopyCertificate : HomeIntent

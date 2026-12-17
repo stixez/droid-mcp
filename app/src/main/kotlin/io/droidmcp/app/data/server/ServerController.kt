@@ -39,7 +39,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -52,6 +54,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.Duration
+import java.time.LocalDateTime
 import java.net.BindException
 
 /** What the server is doing right now. */
@@ -79,6 +83,8 @@ sealed interface ServerStatus {
         val canServeHere: Boolean = false,
         /** Only opening the app can end it: Android hides the Wi-Fi name from background apps. */
         val needsAppOpen: Boolean = false,
+        /** Outside the active hours; ends on its own when they start. */
+        val outsideHours: Boolean = false,
     ) : ServerStatus {
         /** [reason] without its "Paused: " prefix, capitalised, for places that already say it's paused. */
         val detail: String
@@ -135,6 +141,11 @@ interface ServerControl {
     val pausedWhileClosed: StateFlow<Boolean>
 
     fun dismissPausedWhileClosed()
+
+    /** Minutes without use after which the server stopped on its own; null once it starts again. */
+    val stoppedWhenIdle: StateFlow<Int?>
+
+    fun dismissStoppedWhenIdle()
 
     /**
      * Paused on a Wi-Fi without HTTPS that the user hasn't served on: serve on it. A readable
@@ -245,6 +256,16 @@ class ServerController(
     private val _pausedWhileClosed = MutableStateFlow(false)
     override val pausedWhileClosed: StateFlow<Boolean> = _pausedWhileClosed.asStateFlow()
 
+    private val _stoppedWhenIdle = MutableStateFlow<Int?>(null)
+    override val stoppedWhenIdle: StateFlow<Int?> = _stoppedWhenIdle.asStateFlow()
+
+    /** Time of the last tool call, or of the server starting or resuming; for [AppSettings.idleStopMinutes]. */
+    @Volatile
+    private var lastUse = 0L
+
+    /** Moves on at each active-hours boundary, so the verdict is worked out again. */
+    private val clock = MutableStateFlow(System.currentTimeMillis())
+
     /** Latest saved settings, for quick synchronous reads. Starts with defaults until DataStore loads. */
     val currentSettings: StateFlow<AppSettings> =
         settings.settings.stateIn(scope, SharingStarted.Eagerly, AppSettings())
@@ -344,6 +365,8 @@ class ServerController(
     }
 
     init {
+        watchActiveHours()
+        watchIdle()
         // Grants and revocations while running: add or drop the affected tools in place. The SDK
         // announces the change to connected clients (notifications/tools/list_changed).
         scope.launch {
@@ -368,9 +391,10 @@ class ServerController(
         scope.launch {
             restartNeeded.debounce(APPLY_DELAY_MS).filter { it }.collect { restartIfRunning() }
         }
-        // Pause and resume as the network changes: trusted Wi-Fi only, or unencrypted on a new Wi-Fi.
+        // Pause and resume as the network changes (trusted Wi-Fi only, or unencrypted on a new
+        // Wi-Fi) and as the active hours start and end.
         scope.launch {
-            combine(network, currentSettings, built, servedHere) { net, s, used, here ->
+            combine(network, currentSettings, built, servedHere, clock) { net, s, used, here, _ ->
                 if (here != null && net.address != here) servedHere.value = null
                 verdict(net, s, used, here)
             }
@@ -380,7 +404,54 @@ class ServerController(
         }
     }
 
+    /** Wake at each active-hours boundary; the alarm covers a phone asleep at that moment. */
+    private fun watchActiveHours() = scope.launch {
+        currentSettings.map { it.activeHours() }.distinctUntilChanged().collectLatest { hours ->
+            clock.value = System.currentTimeMillis()
+            ActiveHoursAlarm.cancel(context)
+            if (hours == null) return@collectLatest
+            while (true) {
+                val now = LocalDateTime.now()
+                val next = hours.nextChange(now) ?: break
+                ActiveHoursAlarm.set(context, next)
+                delay(Duration.between(now, next).toMillis() + BOUNDARY_SLACK_MS)
+                clock.value = System.currentTimeMillis()
+            }
+        }
+    }
+
+    /** [ActiveHoursAlarm] went off: check the hours again. */
+    fun onActiveHoursAlarm() {
+        clock.value = System.currentTimeMillis()
+    }
+
+    /** Stop after [AppSettings.idleStopMinutes] without a tool call, counted only while running. */
+    private fun watchIdle() = scope.launch {
+        combine(currentSettings.map { it.idleStopMinutes }, _status.map { it is ServerStatus.Running }) { m, up -> m to up }
+            .distinctUntilChanged()
+            .collectLatest { (minutes, running) ->
+                if (minutes <= 0 || !running) return@collectLatest
+                // Starting, resuming or turning this on starts the count.
+                lastUse = maxOf(lastUse, System.currentTimeMillis())
+                val limit = minutes * 60_000L
+                while (true) {
+                    val idle = System.currentTimeMillis() - lastUse
+                    if (idle >= limit) {
+                        stop()
+                        _stoppedWhenIdle.value = minutes
+                        break
+                    }
+                    delay(limit - idle + BOUNDARY_SLACK_MS)
+                }
+            }
+    }
+
+    override fun dismissStoppedWhenIdle() {
+        _stoppedWhenIdle.value = null
+    }
+
     override fun start() {
+        _stoppedWhenIdle.value = null
         val current = _status.value
         if (current is ServerStatus.Running || current is ServerStatus.Starting || current is ServerStatus.Paused) return
         starts++
@@ -545,7 +616,7 @@ class ServerController(
                     // USB only: adb forward reaches loopback; Wi-Fi can't reach it at all.
                     host = if (snapshot.usbOnly) HttpTransport.LOOPBACK else HttpTransport.ALL_INTERFACES,
                 )
-                .withAuditSink(auditSink())
+                .withAuditSink(auditSink().let { sink -> AuditSink { lastUse = System.currentTimeMillis(); sink.record(it) } })
                 .addBuiltInPrompts()
                 // Read on every request, so access changes apply without a restart.
                 .restrictClientTools { label, tool -> clientAllows(computers, label, tool.name, tool.annotations.readOnlyHint) }
@@ -678,9 +749,12 @@ class ServerController(
         _tlsCertificate.value = null
     }
 
-    /** Null when the network is fine to serve on, else why not. HTTPS and USB only as built, if running. */
+    /**
+     * Null when the server may serve now, else why not: the active hours first, then the network.
+     * HTTPS and USB only as built, if running.
+     */
     private fun verdict(net: LocalNetwork, s: AppSettings, used: AppSettings?, here: String?): TrustVerdict? =
-        trustVerdict(
+        s.activeHours()?.let { hoursVerdict(it, LocalDateTime.now()) } ?: trustVerdict(
             net,
             saved = s,
             bound = used ?: s,
@@ -723,7 +797,7 @@ class ServerController(
         if (verdict.needsAppOpen && !Capabilities.BACKGROUND_LOCATION.isGranted(context)) {
             _pausedWhileClosed.value = true
         }
-        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.needsAppOpen)
+        return ServerStatus.Paused(verdict.reason, verdict.canServeHere, needsAppOpen = verdict.needsAppOpen, outsideHours = verdict.outsideHours)
     }
 
     override fun dismissPausedWhileClosed() {
@@ -840,6 +914,9 @@ class ServerController(
         const val PORT_RETRY_DELAY_MS = 800L
         /** How long settings must stay unchanged before the server restarts to apply them. */
         const val APPLY_DELAY_MS = 1_500L
+
+        /** Past a boundary by this much when waking for it, so the check lands on the far side. */
+        const val BOUNDARY_SLACK_MS = 1_000L
     }
 }
 

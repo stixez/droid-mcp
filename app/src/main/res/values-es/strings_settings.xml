@@ -106,4 +106,25 @@
     <string name="settings_vpn_none">Ahora no hay ninguna VPN activa. Abre Tailscale en el teléfono y conéctate.</string>
     <string name="settings_vpn_tailscale">Dirección de Tailscale: %1$s</string>
     <string name="settings_vpn_other">Dirección VPN: %1$s</string>
+    <string name="settings_active_hours">Solo en un horario</string>
+    <string name="settings_active_hours_hint">Fuera de él, el servidor se pausa y vuelve solo cuando empieza.</string>
+    <string name="settings_active_from">Desde %1$s</string>
+    <string name="settings_active_until">Hasta %1$s</string>
+    <string name="settings_active_outside">En pausa fuera de estas horas y días.</string>
+    <string name="settings_active_overnight">Sigue pasada la medianoche, hasta la mañana siguiente.</string>
+    <string name="settings_active_all_day">Todo el día en los días elegidos.</string>
+    <string name="settings_active_no_days">No hay días elegidos, así que el servidor sigue en pausa.</string>
+    <string name="settings_idle_stop">Detener si no se usa</string>
+    <string name="settings_idle_stop_hint">Apagar el servidor tras este tiempo sin llamadas a herramientas. Vuelve a iniciarlo desde la app o desde Ajustes rápidos.</string>
+    <string name="settings_idle_stop_never">Nunca</string>
+    <plurals name="settings_idle_stop_minutes">
+        <item quantity="one">Tras %1$d minuto</item>
+        <item quantity="other">Tras %1$d minutos</item>
+        <item quantity="many">Tras %1$d minutos</item>
+    </plurals>
+    <plurals name="settings_idle_stop_hours">
+        <item quantity="one">Tras %1$d hora</item>
+        <item quantity="other">Tras %1$d horas</item>
+        <item quantity="many">Tras %1$d horas</item>
+    </plurals>
 </resources>

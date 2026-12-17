@@ -107,4 +107,23 @@
     <string name="settings_vpn_none">No VPN is on right now. Open Tailscale on the phone and connect.</string>
     <string name="settings_vpn_tailscale">Tailscale address: %1$s</string>
     <string name="settings_vpn_other">VPN address: %1$s</string>
+    <string name="settings_active_hours">Only at set hours</string>
+    <string name="settings_active_hours_hint">Outside them the server pauses, and comes back on its own when they start.</string>
+    <string name="settings_active_from">From %1$s</string>
+    <string name="settings_active_until">Until %1$s</string>
+    <string name="settings_active_outside">Paused outside these hours and days.</string>
+    <string name="settings_active_overnight">Runs past midnight, into the next morning.</string>
+    <string name="settings_active_all_day">All day on the chosen days.</string>
+    <string name="settings_active_no_days">No days chosen, so the server stays paused.</string>
+    <string name="settings_idle_stop">Stop when unused</string>
+    <string name="settings_idle_stop_hint">Turn the server off after this long without a tool call. Start it again from the app or the Quick Settings tile.</string>
+    <string name="settings_idle_stop_never">Never</string>
+    <plurals name="settings_idle_stop_minutes">
+        <item quantity="one">After %1$d minute</item>
+        <item quantity="other">After %1$d minutes</item>
+    </plurals>
+    <plurals name="settings_idle_stop_hours">
+        <item quantity="one">After %1$d hour</item>
+        <item quantity="other">After %1$d hours</item>
+    </plurals>
 </resources>

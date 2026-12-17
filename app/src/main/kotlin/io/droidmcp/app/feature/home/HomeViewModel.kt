@@ -61,6 +61,9 @@ class HomeViewModel(
             server.pausedWhileClosed.collect { setState { copy(pausedWhileClosed = it) } }
         }
         viewModelScope.launch {
+            server.stoppedWhenIdle.collect { setState { copy(stoppedWhenIdle = it) } }
+        }
+        viewModelScope.launch {
             settings.settings.collect { s ->
                 val update = s.latestVersion?.takeIf {
                     UpdateChecker.isNewer(it, currentVersion) && it != s.dismissedUpdate
@@ -132,6 +135,7 @@ class HomeViewModel(
                 emit(HomeEffect.LaunchGrant(Capabilities.BACKGROUND_LOCATION))
             }
             HomeIntent.DismissPausedWhileClosed -> server.dismissPausedWhileClosed()
+            HomeIntent.DismissStoppedWhenIdle -> server.dismissStoppedWhenIdle()
             HomeIntent.ServeOnThisNetwork -> server.serveOnThisNetwork()
             is HomeIntent.SetPreferIp -> setState { copy(preferIp = intent.value) }
             HomeIntent.CopyCertificate -> currentState.tlsCertificate?.let {

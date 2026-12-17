@@ -102,4 +102,21 @@
     <string name="settings_vpn_none">当前没有开启 VPN。请在手机上打开 Tailscale 并连接。</string>
     <string name="settings_vpn_tailscale">Tailscale 地址：%1$s</string>
     <string name="settings_vpn_other">VPN 地址：%1$s</string>
+    <string name="settings_active_hours">仅在设定时间</string>
+    <string name="settings_active_hours_hint">不在设定时间内时服务器会暂停，到时间后自动恢复。</string>
+    <string name="settings_active_from">从 %1$s</string>
+    <string name="settings_active_until">到 %1$s</string>
+    <string name="settings_active_outside">在这些时间和日期之外暂停。</string>
+    <string name="settings_active_overnight">跨过午夜，持续到第二天早上。</string>
+    <string name="settings_active_all_day">所选日期全天运行。</string>
+    <string name="settings_active_no_days">未选择任何日期，因此服务器会一直暂停。</string>
+    <string name="settings_idle_stop">闲置时停止</string>
+    <string name="settings_idle_stop_hint">在这么长时间没有工具调用后关闭服务器。可在应用或快捷设置中重新启动。</string>
+    <string name="settings_idle_stop_never">从不</string>
+    <plurals name="settings_idle_stop_minutes">
+        <item quantity="other">%1$d 分钟后</item>
+    </plurals>
+    <plurals name="settings_idle_stop_hours">
+        <item quantity="other">%1$d 小时后</item>
+    </plurals>
 </resources>

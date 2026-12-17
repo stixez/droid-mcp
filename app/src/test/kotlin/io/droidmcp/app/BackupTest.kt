@@ -65,6 +65,13 @@ class BackupTest {
         pairedComputers = listOf(laptop),
         localName = "pixel",
         latestVersion = "9.9.9",
+        vpnEnabled = true,
+        tailscaleAddress = "100.101.102.103",
+        activeHoursEnabled = true,
+        activeFrom = 22 * 60,
+        activeUntil = 6 * 60,
+        activeDays = setOf(6, 7),
+        idleStopMinutes = 60,
     )
 
     /** A new phone: own token, setup not done, defaults. */
@@ -89,6 +96,11 @@ class BackupTest {
         assertThat(s.trustedFingerprints).isEqualTo(old.trustedFingerprints)
         assertThat(s.alwaysAllowedTools).containsExactly("open_url")
         assertThat(s.localName).isEqualTo("pixel")
+        assertThat(s.vpnEnabled).isTrue()
+        // The Tailscale address belongs to the old phone; the new one learns its own.
+        assertThat(s.tailscaleAddress).isNull()
+        assertThat(s.activeHours()).isEqualTo(io.droidmcp.app.data.server.ActiveHours(22 * 60, 6 * 60, setOf(6, 7)))
+        assertThat(s.idleStopMinutes).isEqualTo(60)
         // What belongs to the phone isn't taken from the old one.
         assertThat(s.setupCompleted).isFalse()
         assertThat(s.rootGranted).isFalse()

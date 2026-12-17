@@ -92,6 +92,7 @@ import io.droidmcp.app.ui.relativeTime
 import io.droidmcp.app.ui.grant.startSafely
 import kotlinx.coroutines.delay
 import io.droidmcp.app.ui.theme.AppTheme
+import io.droidmcp.app.ui.text.Strings
 
 @Composable
 fun HomeRoute(
@@ -172,6 +173,20 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
                     onAction = { onIntent(HomeIntent.AllowBackgroundLocation) },
                     dismissLabel = stringResource(R.string.common_not_now),
                     onDismiss = { onIntent(HomeIntent.DismissPausedWhileClosed) },
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+
+        val idleMinutes = state.stoppedWhenIdle
+        if (idleMinutes != null && state.status is ServerStatus.Stopped) {
+            item(key = "stopped-when-idle") {
+                Banner(
+                    text = stringResource(R.string.home_stopped_when_idle, idleDuration(idleMinutes)),
+                    icon = Icons.Outlined.Restore,
+                    tone = BannerTone.Info,
+                    dismissLabel = stringResource(R.string.common_close),
+                    onDismiss = { onIntent(HomeIntent.DismissStoppedWhenIdle) },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -271,8 +286,11 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                     when (status) {
                         is ServerStatus.Running -> R.string.home_title_running
                         ServerStatus.Starting -> R.string.home_title_starting
-                        is ServerStatus.Paused ->
-                            if (status.canServeHere) R.string.home_title_serve_here else R.string.home_title_waiting_trusted
+                        is ServerStatus.Paused -> when {
+                            status.outsideHours -> R.string.home_title_outside_hours
+                            status.canServeHere -> R.string.home_title_serve_here
+                            else -> R.string.home_title_waiting_trusted
+                        }
                         is ServerStatus.Failed -> R.string.home_title_failed
                         ServerStatus.Stopped -> R.string.home_title_stopped
                     },
@@ -760,3 +778,8 @@ private fun CertificateSteps(state: HomeState, onIntent: (HomeIntent) -> Unit) {
         FingerprintRow(fingerprint, onCopy = { onIntent(HomeIntent.CopyFingerprint) })
     }
 }
+
+/** "30 minutes" or "2 hours", for the banner after an idle stop. */
+internal fun idleDuration(minutes: Int): String =
+    if (minutes % 60 == 0) Strings.plural(R.plurals.home_idle_hours, minutes / 60, minutes / 60)
+    else Strings.plural(R.plurals.home_idle_minutes, minutes, minutes)

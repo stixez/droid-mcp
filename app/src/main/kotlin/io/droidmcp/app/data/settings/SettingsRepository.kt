@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.droidmcp.app.data.server.ActiveHours
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
@@ -123,6 +124,15 @@ data class AppSettings(
     val vpnEnabled: Boolean = false,
     /** The phone's last Tailscale address, named in the HTTPS certificate while [vpnEnabled]. */
     val tailscaleAddress: String? = null,
+    /** Serve only during [activeFrom]..[activeUntil] on [activeDays]; pause outside them. */
+    val activeHoursEnabled: Boolean = false,
+    /** Minutes after midnight. */
+    val activeFrom: Int = ActiveHours.DEFAULT_START,
+    val activeUntil: Int = ActiveHours.DEFAULT_END,
+    /** 1 = Monday … 7 = Sunday. */
+    val activeDays: Set<Int> = ActiveHours.WEEKDAYS,
+    /** Stop the server after this many minutes without a tool call; 0 never. */
+    val idleStopMinutes: Int = 0,
 ) {
     /** The port the server binds: the fixed HTTPS port when HTTPS is on, else [port]. */
     val activePort: Int get() = if (tlsEnabled) TLS_PORT else port
@@ -130,6 +140,9 @@ data class AppSettings(
     /** Host names the HTTPS certificate must carry, so clients that check names accept it. */
     fun certificateHosts(localNameSupported: Boolean): List<String> =
         listOfNotNull("localhost", if (localNameSupported && localNameEnabled) "$localName.local" else null)
+
+    /** The active hours while they're on, else null. */
+    fun activeHours(): ActiveHours? = if (activeHoursEnabled) ActiveHours(activeFrom, activeUntil, activeDays) else null
 
     /** IP addresses the HTTPS certificate must carry: loopback for USB, and Tailscale's when served. */
     fun certificateAddresses(): List<String> =
@@ -217,6 +230,11 @@ class SettingsRepository(context: Context) : SettingsStore {
         certificateChanged = this[Keys.CERTIFICATE_CHANGED] ?: false,
         vpnEnabled = this[Keys.VPN_ENABLED] ?: false,
         tailscaleAddress = this[Keys.TAILSCALE_ADDRESS],
+        activeHoursEnabled = this[Keys.ACTIVE_HOURS] ?: false,
+        activeFrom = this[Keys.ACTIVE_FROM]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: ActiveHours.DEFAULT_START,
+        activeUntil = this[Keys.ACTIVE_UNTIL]?.takeIf { it in 0 until MINUTES_PER_DAY } ?: ActiveHours.DEFAULT_END,
+        activeDays = this[Keys.ACTIVE_DAYS]?.mapNotNull { it.toIntOrNull()?.takeIf { d -> d in 1..7 } }?.toSet() ?: ActiveHours.WEEKDAYS,
+        idleStopMinutes = this[Keys.IDLE_STOP] ?: 0,
     )
 
     private fun MutablePreferences.write(s: AppSettings) {
@@ -248,6 +266,11 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.CERTIFICATE_CHANGED] = s.certificateChanged
         this[Keys.VPN_ENABLED] = s.vpnEnabled
         if (s.tailscaleAddress != null) this[Keys.TAILSCALE_ADDRESS] = s.tailscaleAddress else remove(Keys.TAILSCALE_ADDRESS)
+        this[Keys.ACTIVE_HOURS] = s.activeHoursEnabled
+        this[Keys.ACTIVE_FROM] = s.activeFrom
+        this[Keys.ACTIVE_UNTIL] = s.activeUntil
+        this[Keys.ACTIVE_DAYS] = s.activeDays.map { it.toString() }.toSet()
+        this[Keys.IDLE_STOP] = s.idleStopMinutes
     }
 
     private object Keys {
@@ -279,10 +302,16 @@ class SettingsRepository(context: Context) : SettingsStore {
         val CERTIFICATE_CHANGED = booleanPreferencesKey("certificate_changed")
         val VPN_ENABLED = booleanPreferencesKey("vpn_enabled")
         val TAILSCALE_ADDRESS = stringPreferencesKey("tailscale_address")
+        val ACTIVE_HOURS = booleanPreferencesKey("active_hours")
+        val ACTIVE_FROM = intPreferencesKey("active_from")
+        val ACTIVE_UNTIL = intPreferencesKey("active_until")
+        val ACTIVE_DAYS = stringSetPreferencesKey("active_days")
+        val IDLE_STOP = intPreferencesKey("idle_stop_minutes")
     }
 
     companion object {
         private val random = SecureRandom()
+        private const val MINUTES_PER_DAY = 24 * 60
         private const val FIELD_SEPARATOR = '\u001f'
 
         /**

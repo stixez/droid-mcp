@@ -128,4 +128,12 @@
     <string name="home_certificate_changed_dismiss">知道了</string>
     <string name="home_certificate_mismatch_no_name">证书中写的是 localhost，而不是手机的 IP 地址，所以 Claude Code 和大多数客户端会拒绝此地址。请改用 USB 连接。</string>
     <string name="home_vpn_missing">手机当前未连接 VPN。请在手机上连接 Tailscale，或选择 Wi-Fi。</string>
+    <string name="home_title_outside_hours">暂停至设定时间</string>
+    <string name="home_stopped_when_idle">连续 %1$s 没有工具调用，已自动停止。</string>
+    <plurals name="home_idle_minutes">
+        <item quantity="other">%1$d 分钟</item>
+    </plurals>
+    <plurals name="home_idle_hours">
+        <item quantity="other">%1$d 小时</item>
+    </plurals>
 </resources>

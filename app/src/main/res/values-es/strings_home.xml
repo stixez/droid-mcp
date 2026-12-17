@@ -134,4 +134,16 @@
     <string name="home_certificate_changed_dismiss">Entendido</string>
     <string name="home_certificate_mismatch_no_name">El certificado nombra localhost, no la dirección IP del móvil, así que Claude Code y la mayoría de los clientes rechazarán esta dirección. Conéctate por USB.</string>
     <string name="home_vpn_missing">El teléfono no está en una VPN ahora. Conecta Tailscale en el teléfono o elige Wi-Fi.</string>
+    <string name="home_title_outside_hours">En pausa hasta el horario</string>
+    <string name="home_stopped_when_idle">Se detuvo solo tras %1$s sin llamadas a herramientas.</string>
+    <plurals name="home_idle_minutes">
+        <item quantity="one">%1$d minuto</item>
+        <item quantity="other">%1$d minutos</item>
+        <item quantity="many">%1$d minutos</item>
+    </plurals>
+    <plurals name="home_idle_hours">
+        <item quantity="one">%1$d hora</item>
+        <item quantity="other">%1$d horas</item>
+        <item quantity="many">%1$d horas</item>
+    </plurals>
 </resources>
