@@ -35,6 +35,18 @@ enum class AccessLevel {
     Chosen,
 }
 
+/** When the phone asks before a paired computer's calls run. */
+enum class ApprovalLevel {
+    /** As "Ask before risky actions" on the Tools screen says for everyone. */
+    Phone,
+
+    /** Before anything that sends, changes, deletes or goes online, even with that switch off. */
+    Risky,
+
+    /** Before every call, reads included. */
+    Every,
+}
+
 /** A computer with its own token, revocable on its own, and its own limit on tools. */
 data class PairedComputer(
     val name: String,
@@ -43,6 +55,7 @@ data class PairedComputer(
     val access: AccessLevel = AccessLevel.Everything,
     /** The tools it may use when [access] is [AccessLevel.Chosen]; ignored otherwise. */
     val allowedTools: Set<String> = emptySet(),
+    val approvals: ApprovalLevel = ApprovalLevel.Phone,
 ) {
     /** Pure: whether this computer may see and call the tool [toolName]. */
     fun allows(toolName: String, readOnly: Boolean): Boolean = when (access) {
@@ -259,26 +272,35 @@ class SettingsRepository(context: Context) : SettingsStore {
         private const val FIELD_SEPARATOR = '\u001f'
 
         /**
-         * One entry per computer: name, token, time, access level and allowed tools (comma
-         * separated), joined by a unit separator nobody types. Entries from before access levels
-         * have only the first three fields and read as [AccessLevel.Everything].
+         * One entry per computer: name, token, time, access level, allowed tools (comma
+         * separated) and approval level, joined by a unit separator nobody types. Entries from
+         * before access levels have only the first three fields and read as
+         * [AccessLevel.Everything]; entries from before approval levels have five and read as
+         * [ApprovalLevel.Phone].
          */
         internal fun encodeComputers(list: List<PairedComputer>): Set<String> =
             list.map {
-                listOf(it.name, it.token, it.createdAt.toString(), it.access.name, it.allowedTools.sorted().joinToString(","))
-                    .joinToString(FIELD_SEPARATOR.toString())
+                listOf(
+                    it.name, it.token, it.createdAt.toString(), it.access.name,
+                    it.allowedTools.sorted().joinToString(","), it.approvals.name,
+                ).joinToString(FIELD_SEPARATOR.toString())
             }.toSet()
 
         internal fun decodeComputers(raw: Set<String>): List<PairedComputer> =
             raw.mapNotNull { entry ->
                 val parts = entry.split(FIELD_SEPARATOR)
-                if (parts.size != 3 && parts.size != 5) return@mapNotNull null
+                if (parts.size != 3 && parts.size != 5 && parts.size != 6) return@mapNotNull null
                 val computer = PairedComputer(parts[0], parts[1], parts[2].toLongOrNull() ?: 0L)
                 if (parts.size == 3) return@mapNotNull computer
                 // An unknown level (from a newer version) falls back to the narrowest one.
                 val access = AccessLevel.entries.firstOrNull { it.name == parts[3] } ?: AccessLevel.Chosen
-                computer.copy(access = access, allowedTools = parts[4].split(',').filter { it.isNotBlank() }.toSet())
+                val approvals = if (parts.size == 6) approvalLevel(parts[5]) else ApprovalLevel.Phone
+                computer.copy(access = access, allowedTools = parts[4].split(',').filter { it.isNotBlank() }.toSet(), approvals = approvals)
             }.sortedBy { it.createdAt }
+
+        /** An unknown name (from a newer version) asks the most. */
+        internal fun approvalLevel(name: String?): ApprovalLevel =
+            ApprovalLevel.entries.firstOrNull { it.name == name } ?: ApprovalLevel.Every
 
         internal fun encodeFingerprints(map: Map<String, String>): Set<String> =
             map.map { (fingerprint, name) -> "$fingerprint$FIELD_SEPARATOR$name" }.toSet()

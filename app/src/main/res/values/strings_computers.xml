@@ -76,4 +76,13 @@
         <item quantity="other">%1$d chosen</item>
     </plurals>
     <string name="computers_chooser_empty">No tools are switched on yet. Allow some in Tools first.</string>
+    <string name="computers_approvals_title">When to ask on the phone</string>
+    <string name="computers_approvals_phone">As set in Tools</string>
+    <string name="computers_approvals_phone_subtitle">Follows \"Ask before risky actions\"</string>
+    <string name="computers_approvals_risky">Before risky actions</string>
+    <string name="computers_approvals_risky_subtitle">Sending, deleting, changing things and web requests, even with that switch off</string>
+    <string name="computers_approvals_every">Before every call</string>
+    <string name="computers_approvals_every_subtitle">Reading too, such as messages or the battery level</string>
+    <string name="computers_approvals_summary_risky">Asks before risky actions</string>
+    <string name="computers_approvals_summary_every">Asks before every call</string>
 </resources>

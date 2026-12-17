@@ -75,4 +75,13 @@
         <item quantity="many">%1$d elegidas</item>
     </plurals>
     <string name="computers_chooser_empty">Aún no hay herramientas activadas. Permite algunas primero en Herramientas.</string>
+    <string name="computers_approvals_title">Cuándo preguntar en el teléfono</string>
+    <string name="computers_approvals_phone">Como en Herramientas</string>
+    <string name="computers_approvals_phone_subtitle">Sigue «Preguntar antes de acciones arriesgadas»</string>
+    <string name="computers_approvals_risky">Antes de acciones arriesgadas</string>
+    <string name="computers_approvals_risky_subtitle">Enviar, borrar, cambiar cosas y peticiones web, aunque ese interruptor esté apagado</string>
+    <string name="computers_approvals_every">Antes de cada llamada</string>
+    <string name="computers_approvals_every_subtitle">También al leer, como mensajes o el nivel de batería</string>
+    <string name="computers_approvals_summary_risky">Pregunta antes de acciones arriesgadas</string>
+    <string name="computers_approvals_summary_every">Pregunta antes de cada llamada</string>
 </resources>

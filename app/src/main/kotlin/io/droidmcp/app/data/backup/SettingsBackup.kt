@@ -4,7 +4,9 @@ import io.droidmcp.app.R
 import io.droidmcp.app.data.server.validateLocalName
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
+import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.settings.ThemeMode
 import io.droidmcp.app.ui.text.Strings
 import kotlinx.serialization.json.Json
@@ -103,6 +105,7 @@ object SettingsBackup {
                     put("createdAt", c.createdAt)
                     put("access", c.access.name)
                     putJsonArray("allowedTools") { c.allowedTools.sorted().forEach { add(it) } }
+                    put("approvals", c.approvals.name)
                     if (withSecrets) put("token", c.token)
                 }
             }
@@ -141,6 +144,8 @@ object SettingsBackup {
                     createdAt = c["createdAt"]?.jsonPrimitive?.long ?: 0L,
                     access = AccessLevel.entries.firstOrNull { it.name == c["access"]?.jsonPrimitive?.content } ?: AccessLevel.Chosen,
                     allowedTools = (c["allowedTools"] as? JsonArray)?.map { it.jsonPrimitive.content }?.toSet() ?: emptySet(),
+                    // Backups from before approval levels have none: the phone's setting, as then.
+                    approvals = (c["approvals"] as? JsonPrimitive)?.content?.let(SettingsRepository::approvalLevel) ?: ApprovalLevel.Phone,
                 )
             }
                 // A file can say anything: keep only names the app itself would accept, once each.

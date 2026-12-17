@@ -38,7 +38,7 @@ class ComputersViewModel(
                 setState {
                     copy(
                         computers = s.pairedComputers.map {
-                            ComputerUi(it.name, it.createdAt, lastUse[it.name], it.access, it.allowedTools.size)
+                            ComputerUi(it.name, it.createdAt, lastUse[it.name], it.access, it.allowedTools.size, it.approvals)
                         },
                         port = live?.port ?: s.activePort,
                         tls = live?.tls ?: s.tlsEnabled,
@@ -107,6 +107,7 @@ class ComputersViewModel(
                 }
                 viewModelScope.launch { pairing.setComputerAccess(intent.name, intent.access, emptySet()) }
             }
+            is ComputersIntent.SetApprovals -> viewModelScope.launch { pairing.setComputerApprovals(intent.name, intent.approvals) }
             is ComputersIntent.OpenChooser -> viewModelScope.launch {
                 val computer = settings.snapshot().pairedComputers.firstOrNull { it.name == intent.name } ?: return@launch
                 val groups = toolChoices()

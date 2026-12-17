@@ -10,6 +10,7 @@ import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.permissions.PermissionSource
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.AppSettings
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.settings.SettingsStore
@@ -20,6 +21,7 @@ import io.droidmcp.calendar.CalendarTools
 import io.droidmcp.contacts.ContactsTools
 import io.droidmcp.core.AuditSink
 import io.droidmcp.core.DroidMcp
+import io.droidmcp.core.McpTool
 import io.droidmcp.core.ToolCallConfirmer
 import io.droidmcp.core.ToolRegistry
 import io.droidmcp.core.transport.HttpTransport
@@ -169,6 +171,9 @@ interface PairingControl {
      * their tools again. [tools] matters only for [AccessLevel.Chosen].
      */
     suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>)
+
+    /** When the phone asks before [name]'s calls run. Applies to its next call. */
+    suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel)
 }
 
 /**
@@ -181,6 +186,19 @@ fun clientAllows(computers: Map<String, PairedComputer>, label: String, toolName
     computers[label]?.let { return it.allows(toolName, readOnly) }
     return label == TokenStore.PRIMARY_LABEL || label == HttpTransport.ANONYMOUS_LABEL
 }
+
+/**
+ * Pure: whether a call from [label] to [tool] waits for the user. [askFirst] is "Ask before risky
+ * actions" as the server was built with; [risky] says whether the tool sends, changes, deletes or
+ * goes online (or taps while an approval waits). A paired computer's own level comes first;
+ * everyone else (the shared token, in-process calls) follows [askFirst].
+ */
+fun needsApproval(computers: Map<String, PairedComputer>, label: String?, askFirst: Boolean, risky: Boolean): Boolean =
+    when (label?.let { computers[it] }?.approvals) {
+        ApprovalLevel.Every -> true
+        ApprovalLevel.Risky -> risky
+        ApprovalLevel.Phone, null -> askFirst && risky
+    }
 
 /**
  * Owns the one [DroidMcp] instance for the whole app. It lives in the app graph rather than in a
@@ -444,6 +462,16 @@ class ServerController(
         }
     }
 
+    override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) {
+        buildLock.withLock {
+            settings.update { s ->
+                s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) it.copy(approvals = approvals) else it })
+            }
+            // Read on every call, so the next one already follows it.
+            rememberComputers(settings.snapshot().pairedComputers)
+        }
+    }
+
     override suspend fun replaceToken(name: String): PairedComputer? = buildLock.withLock {
         val old = settings.snapshot().pairedComputers.firstOrNull { it.name == name } ?: return@withLock null
         val fresh = old.copy(token = SettingsRepository.newToken())
@@ -516,17 +544,12 @@ class ServerController(
                 ContactsTools.resources(context),
                 CalendarTools.resources(context),
             ).forEach(builder::addResourceProvider)
-            if (snapshot.confirmRiskyCalls) {
-                builder.confirmToolCalls(
-                    // UI tools that never ask (guide_user) still go through the confirmer while an
-                    // approval waits, so it can refuse them then.
-                    requiresConfirmation = { tool ->
-                        ToolRegistry.CONFIRM_BY_DEFAULT(tool) ||
-                            (tool.name in ConfirmationCenter.UI_DRIVERS && pendingApproval())
-                    },
-                    confirmer = confirmer,
-                )
-            }
+            // Always installed: a computer can ask for approvals with "Ask before risky actions" off.
+            val askFirst = snapshot.confirmRiskyCalls
+            builder.confirmClientToolCalls(
+                requiresConfirmation = { tool, label -> needsApproval(computers, label, askFirst, isRisky(tool)) },
+                confirmer = confirmer,
+            )
             var certificate: String? = null
             if (snapshot.tlsEnabled) {
                 // The names let clients that check them (Claude Code via NODE_EXTRA_CA_CERTS)
@@ -626,6 +649,13 @@ class ServerController(
     }
 
     // ---- Internals -------------------------------------------------------------------------
+
+    /**
+     * Sends, changes, deletes or goes online. UI tools that never ask (guide_user) count while an
+     * approval waits, so the confirmer can refuse them then.
+     */
+    private fun isRisky(tool: McpTool): Boolean =
+        ToolRegistry.CONFIRM_BY_DEFAULT(tool) || (tool.name in ConfirmationCenter.UI_DRIVERS && pendingApproval())
 
     private fun clearServer() {
         server = null

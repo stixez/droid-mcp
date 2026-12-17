@@ -15,6 +15,7 @@ import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.feature.computers.ComputersIntent
 import io.droidmcp.app.feature.computers.ComputersViewModel
 import io.droidmcp.app.data.server.ServerStatus
@@ -519,6 +520,7 @@ class ViewModelTest {
                 return fresh
             }
             override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) = Unit
+            override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) = Unit
         }
         val lastUsed = MutableStateFlow<Map<String?, Long>>(emptyMap())
         val vm = ComputersViewModel(pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), lastUsed)
@@ -558,6 +560,7 @@ class ViewModelTest {
             override suspend fun revokeComputer(name: String) = Unit
             override suspend fun replaceToken(name: String) = error("unused")
             override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) = Unit
+            override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) = Unit
         }
         val vm = ComputersViewModel(pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), MutableStateFlow(emptyMap()), status)
         advanceUntilIdle()

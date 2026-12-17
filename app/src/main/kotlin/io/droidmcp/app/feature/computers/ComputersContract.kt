@@ -4,6 +4,7 @@ import io.droidmcp.app.R
 import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.ui.text.Strings
 
@@ -15,6 +16,7 @@ data class ComputerUi(
     val access: AccessLevel = AccessLevel.Everything,
     /** How many tools it may use when [access] is [AccessLevel.Chosen]. */
     val chosenCount: Int = 0,
+    val approvals: ApprovalLevel = ApprovalLevel.Phone,
 )
 
 /** A tool the user can tick for a computer. */
@@ -91,6 +93,7 @@ sealed interface ComputersIntent {
     data object CancelReplaceToken : ComputersIntent
     data class OpenActivity(val name: String) : ComputersIntent
     data class SetAccess(val name: String, val access: AccessLevel) : ComputersIntent
+    data class SetApprovals(val name: String, val approvals: ApprovalLevel) : ComputersIntent
     data class OpenChooser(val name: String) : ComputersIntent
     data class SearchChooser(val query: String) : ComputersIntent
     data class ToggleChoice(val tool: String) : ComputersIntent

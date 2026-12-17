@@ -4,7 +4,9 @@ import com.google.common.truth.Truth.assertThat
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
 import io.droidmcp.app.data.server.clientAllows
+import io.droidmcp.app.data.server.needsApproval
 import io.droidmcp.app.data.settings.AccessLevel
+import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.feature.computers.ComputerUi
@@ -53,6 +55,51 @@ class ComputerAccessTest {
         val decoded = SettingsRepository.decodeComputers(setOf(future)).single()
         assertThat(decoded.access).isEqualTo(AccessLevel.Chosen)
         assertThat(decoded.allowedTools).containsExactly("get_battery")
+    }
+
+    @Test fun `approval levels survive encoding, old entries follow the phone, unknown ones ask most`() {
+        val list = listOf(
+            PairedComputer("Laptop", "tok-0123456789abcdef", 5, approvals = ApprovalLevel.Risky),
+            PairedComputer("Kiosk", "tok-aaaaaaaaaaaaaaaa", 7, AccessLevel.Chosen, setOf("get_battery"), ApprovalLevel.Every),
+        )
+        assertThat(SettingsRepository.decodeComputers(SettingsRepository.encodeComputers(list))).isEqualTo(list)
+        val fiveFields = "Old\u001ftok-cccccccccccccccc\u001f3\u001fReadOnly\u001f"
+        assertThat(SettingsRepository.decodeComputers(setOf(fiveFields)).single().approvals).isEqualTo(ApprovalLevel.Phone)
+        val future = "New\u001ftok-dddddddddddddddd\u001f4\u001fEverything\u001f\u001fSometimes"
+        assertThat(SettingsRepository.decodeComputers(setOf(future)).single().approvals).isEqualTo(ApprovalLevel.Every)
+    }
+
+    @Test fun `who waits for approval`() {
+        val computers = listOf(
+            PairedComputer("Phone-like", "t1-0123456789abcdef", 1),
+            PairedComputer("Careful", "t2-0123456789abcdef", 2, approvals = ApprovalLevel.Risky),
+            PairedComputer("Kiosk", "t3-0123456789abcdef", 3, approvals = ApprovalLevel.Every),
+        ).associateBy { it.name }
+        // "Ask before risky actions" on: risky calls ask, except where a computer asks more.
+        assertThat(needsApproval(computers, "primary", askFirst = true, risky = true)).isTrue()
+        assertThat(needsApproval(computers, "primary", askFirst = true, risky = false)).isFalse()
+        assertThat(needsApproval(computers, "Phone-like", askFirst = true, risky = true)).isTrue()
+        assertThat(needsApproval(computers, "Kiosk", askFirst = true, risky = false)).isTrue()
+        // Off: only the computers that ask on their own.
+        assertThat(needsApproval(computers, "primary", askFirst = false, risky = true)).isFalse()
+        assertThat(needsApproval(computers, null, askFirst = false, risky = true)).isFalse()
+        assertThat(needsApproval(computers, "Phone-like", askFirst = false, risky = true)).isFalse()
+        assertThat(needsApproval(computers, "Careful", askFirst = false, risky = true)).isTrue()
+        assertThat(needsApproval(computers, "Careful", askFirst = false, risky = false)).isFalse()
+        assertThat(needsApproval(computers, "Kiosk", askFirst = false, risky = false)).isTrue()
+    }
+
+    @Test fun `approval level is saved from the sheet and shown in the list`() = runTest(dispatcher) {
+        val settings = FakeSettingsStore(
+            io.droidmcp.app.data.settings.AppSettings(pairedComputers = listOf(PairedComputer("Laptop", "t".repeat(32), 1))),
+        )
+        val vm = ComputersViewModel(RecordingPairing(settings), settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), MutableStateFlow(emptyMap()))
+        advanceUntilIdle()
+        vm.onIntent(ComputersIntent.SetApprovals("Laptop", ApprovalLevel.Every))
+        advanceUntilIdle()
+        assertThat(vm.state.value.computers.single().approvals).isEqualTo(ApprovalLevel.Every)
+        assertThat(io.droidmcp.app.feature.computers.approvalsSummary(ApprovalLevel.Every)).isEqualTo("Asks before every call")
+        assertThat(io.droidmcp.app.feature.computers.approvalsSummary(ApprovalLevel.Phone)).isNull()
     }
 
     @Test fun `the server policy`() {
@@ -113,6 +160,11 @@ class ComputerAccessTest {
             accessCalls += Triple(name, access, tools)
             settings.update { s ->
                 s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) it.copy(access = access, allowedTools = tools) else it })
+            }
+        }
+        override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) {
+            settings.update { s ->
+                s.copy(pairedComputers = s.pairedComputers.map { if (it.name == name) it.copy(approvals = approvals) else it })
             }
         }
     }
