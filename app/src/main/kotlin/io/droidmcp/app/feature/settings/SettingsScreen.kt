@@ -9,6 +9,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import io.droidmcp.app.data.backup.SettingsBackup
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.rememberLauncherForActivityResult
+import io.droidmcp.app.data.server.isTailscaleAddress
 import io.droidmcp.app.data.server.localNameSupported
 import io.droidmcp.app.data.server.localHost
 import io.droidmcp.app.data.server.LocalNameState
@@ -382,6 +383,24 @@ fun SettingsContent(state: SettingsState, onIntent: (SettingsIntent) -> Unit, co
                     checked = state.usbOnly,
                     onChange = { onIntent(SettingsIntent.SetUsbOnly(it)) },
                 )
+                // USB only listens on loopback, where no VPN reaches.
+                if (!state.usbOnly) {
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.settings_vpn),
+                        subtitle = stringResource(R.string.settings_vpn_hint),
+                        checked = state.vpnEnabled,
+                        onChange = { onIntent(SettingsIntent.SetVpnEnabled(it)) },
+                    )
+                    if (state.vpnEnabled) {
+                        Text(
+                            vpnStatusText(state.vpnAddress),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (state.vpnAddress == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                        )
+                    }
+                }
                 RowDivider()
                 SwitchRow(
                     title = stringResource(R.string.settings_trusted_wifi_only),
@@ -627,6 +646,13 @@ private fun LocalNameEditor(state: SettingsState, onIntent: (SettingsIntent) -> 
 }
 
 /** Pure: a line about the responder for the saved name, and whether it's a problem; null to say nothing. */
+/** Under the VPN switch: where computers reach the phone, or that no VPN is on. */
+internal fun vpnStatusText(address: String?): String = when {
+    address == null -> Strings.get(R.string.settings_vpn_none)
+    isTailscaleAddress(address) -> Strings.get(R.string.settings_vpn_tailscale, address)
+    else -> Strings.get(R.string.settings_vpn_other, address)
+}
+
 internal fun localNameStatusText(state: SettingsState): Pair<String, Boolean>? = when (val s = state.localNameStatus) {
     is LocalNameState.Active -> Strings.get(R.string.settings_local_name_active, localHost(s.name)) to false
     is LocalNameState.Checking -> Strings.get(R.string.settings_local_name_checking, localHost(s.name)) to false

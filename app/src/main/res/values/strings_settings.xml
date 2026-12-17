@@ -102,4 +102,9 @@
     <string name="settings_licences_font">%1$s uses JetBrains Mono:</string>
     <string name="settings_language">Language</string>
     <string name="settings_local_name_needs_https">Used only with HTTPS, so your computer can check it\'s really this phone</string>
+    <string name="settings_vpn">Tailscale and VPNs</string>
+    <string name="settings_vpn_hint">Also answer on the phone\'s VPN address, so a computer on your tailnet can reach it away from home. Off, those requests are refused.</string>
+    <string name="settings_vpn_none">No VPN is on right now. Open Tailscale on the phone and connect.</string>
+    <string name="settings_vpn_tailscale">Tailscale address: %1$s</string>
+    <string name="settings_vpn_other">VPN address: %1$s</string>
 </resources>

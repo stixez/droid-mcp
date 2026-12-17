@@ -100,12 +100,15 @@ private data class BakedSettings(
     val usbOnly: Boolean,
     /** The names in the HTTPS certificate; only matter while HTTPS is on. */
     val certificateHosts: List<String>?,
+    /** The IP addresses in the HTTPS certificate, likewise. */
+    val certificateAddresses: List<String>?,
 ) {
     // With HTTPS the server always binds the HTTPS port, so the HTTP port doesn't matter then.
     constructor(s: AppSettings) : this(
         s.activePort,
         s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.confirmRiskyCalls, s.token, s.usbOnly,
         s.certificateHosts(localNameSupported).takeIf { s.tlsEnabled },
+        s.certificateAddresses().takeIf { s.tlsEnabled },
     )
 }
 
@@ -321,6 +324,10 @@ class ServerController(
     @Volatile
     private var verdictKnown = false
 
+    /** The VPN address the network flow last saw, read on every request by [servesLocalAddress]. */
+    @Volatile
+    private var vpnAddress: String? = null
+
     /** Address the user chose to serve on while the Wi-Fi name was hidden; cleared when it changes. */
     private val servedHere = MutableStateFlow<String?>(null)
 
@@ -344,6 +351,11 @@ class ServerController(
                 rememberRoot(granted)
                 syncTools()
             }
+        }
+        // The Tailscale address, for requests to check against and for the HTTPS certificate.
+        scope.launch {
+            combine(network, currentSettings) { net, s -> vpnAddress = net.vpnAddress; net.takeIf { learnVpnAddress(it, s) != null } }
+                .collect { net -> if (net != null) settings.update { s -> learnVpnAddress(net, s) ?: s } }
         }
         // Keep trusted networks recognisable while Android hides their names (see learnTrust).
         scope.launch {
@@ -537,6 +549,8 @@ class ServerController(
                 .addBuiltInPrompts()
                 // Read on every request, so access changes apply without a restart.
                 .restrictClientTools { label, tool -> clientAllows(computers, label, tool.name, tool.annotations.readOnlyHint) }
+                // Read on every request, so turning VPN access on or off applies at once.
+                .acceptConnectionsOn { local -> servesLocalAddress(local, currentSettings.value.vpnEnabled, vpnAddress) }
             // Providers check their own permissions and stay empty without them.
             listOf(
                 MediaTools.resources(context),
@@ -560,7 +574,7 @@ class ServerController(
                     keystore,
                     httpsPort = AppSettings.TLS_PORT,
                     dnsNames = snapshot.certificateHosts(localNameSupported),
-                    ipAddresses = listOf(HttpTransport.LOOPBACK),
+                    ipAddresses = snapshot.certificateAddresses(),
                 )
                 certificate = tls.certificatePem
                 builder.enableTls(tls)

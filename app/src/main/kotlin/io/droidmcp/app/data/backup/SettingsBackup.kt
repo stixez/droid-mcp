@@ -96,6 +96,7 @@ object SettingsBackup {
             put("localNameEnabled", s.localNameEnabled)
             put("localName", s.localName)
             put("essentialsHintDismissed", s.essentialsHintDismissed)
+            put("vpnEnabled", s.vpnEnabled)
         }
         // Without secrets the computers keep their names and limits, and get new tokens on restore.
         putJsonArray("computers") {
@@ -170,6 +171,7 @@ object SettingsBackup {
                 localNameEnabled = bool("localNameEnabled", current.localNameEnabled),
                 localName = (s["localName"] as? JsonPrimitive)?.content?.takeIf { validateLocalName(it) == null } ?: current.localName,
                 essentialsHintDismissed = bool("essentialsHintDismissed", current.essentialsHintDismissed),
+                vpnEnabled = bool("vpnEnabled", current.vpnEnabled),
                 pairedComputers = computers,
                 token = (secrets?.get("token") as? JsonPrimitive)?.content ?: current.token,
             )

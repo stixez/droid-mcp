@@ -24,6 +24,10 @@ data class SettingsState(
     val checkForUpdates: Boolean = true,
     val checkingForUpdates: Boolean = false,
     val usbOnly: Boolean = false,
+    /** Also answer on Tailscale and other VPNs. */
+    val vpnEnabled: Boolean = false,
+    /** The phone's VPN address right now, or null without a VPN. */
+    val vpnAddress: String? = null,
     val trustedWifiOnly: Boolean = false,
     val trustedNetworks: List<String> = emptyList(),
     /** Fingerprints of networks trusted without a name (hidden at the time, or wired). */
@@ -72,6 +76,7 @@ sealed interface SettingsIntent {
     data class SetCheckForUpdates(val value: Boolean) : SettingsIntent
     data object CheckForUpdatesNow : SettingsIntent
     data class SetUsbOnly(val value: Boolean) : SettingsIntent
+    data class SetVpnEnabled(val value: Boolean) : SettingsIntent
     data class SetTrustedWifiOnly(val value: Boolean) : SettingsIntent
     data object TrustCurrentNetwork : SettingsIntent
     data class ForgetNetwork(val ssid: String) : SettingsIntent

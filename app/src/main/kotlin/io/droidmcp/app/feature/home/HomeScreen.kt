@@ -286,6 +286,7 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
                         Route.Usb -> "localhost"
                         Route.Wifi -> state.wifiName?.let { localHost(it) } ?: state.network?.address
                             ?: stringResource(R.string.home_no_network)
+                        Route.Vpn -> state.network?.vpnAddress ?: stringResource(R.string.home_no_network)
                     }
                     Text(
                         pluralStringResource(
@@ -375,7 +376,7 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
 
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // USB only: the server can't be reached over Wi-Fi, so don't offer it.
-                Route.entries.filter { !state.usbOnly || it == Route.Usb }.forEach { route ->
+                state.routes.forEach { route ->
                     FilterChip(
                         selected = state.route == route,
                         onClick = { onIntent(HomeIntent.SelectRoute(route)) },
@@ -457,6 +458,15 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Banner(
                     text = stringResource(R.string.home_off_wifi),
+                    icon = Icons.Outlined.WifiOff,
+                    tone = BannerTone.Attention,
+                )
+            }
+
+            if (state.vpnMissing) {
+                Spacer(Modifier.height(12.dp))
+                Banner(
+                    text = stringResource(R.string.home_vpn_missing),
                     icon = Icons.Outlined.WifiOff,
                     tone = BannerTone.Attention,
                 )

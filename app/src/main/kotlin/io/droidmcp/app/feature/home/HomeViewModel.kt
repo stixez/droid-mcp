@@ -169,8 +169,11 @@ internal fun HomeState.withSettings(s: AppSettings): HomeState = copy(
     port = s.activePort,
     tls = s.tlsEnabled,
     usbOnly = s.usbOnly,
+    vpnEnabled = s.vpnEnabled,
 ).let { next ->
     when {
+        // VPN access turned off while its route was picked.
+        !s.vpnEnabled && next.route == Route.Vpn && !s.usbOnly -> next.copy(route = Route.Wifi)
         // USB only can't be reached over Wi-Fi.
         s.usbOnly -> next.copy(route = Route.Usb, autoUsb = false)
         // Leaving it: back to Wi-Fi, or USB for now (picked for the user) until Wi-Fi has an address.

@@ -54,6 +54,7 @@ class SettingsViewModel(
                         startOnBoot = s.startOnBoot,
                         checkForUpdates = s.checkForUpdates,
                         usbOnly = s.usbOnly,
+                        vpnEnabled = s.vpnEnabled,
                         trustedWifiOnly = s.trustedWifiOnly,
                         trustedNetworks = s.trustedNetworks.sorted(),
                         unnamedNetworks = s.trustedFingerprints.filterValues { it.isEmpty() }.keys.sorted(),
@@ -71,7 +72,7 @@ class SettingsViewModel(
         viewModelScope.launch { localName.collect { setState { copy(localNameStatus = it) } } }
         viewModelScope.launch {
             network.collect { n ->
-                setState { copy(currentSsid = n.ssid, onWifi = n.onWifi) }
+                setState { copy(currentSsid = n.ssid, onWifi = n.onWifi, vpnAddress = n.vpnAddress) }
                 // Turned on before the Wi-Fi name was readable: once it is, trust this network, the
                 // same as turning it on here with the name known.
                 val ssid = n.ssid
@@ -139,6 +140,7 @@ class SettingsViewModel(
                 }
             }
             is SettingsIntent.SetUsbOnly -> update { it.copy(usbOnly = intent.value) }
+            is SettingsIntent.SetVpnEnabled -> update { it.copy(vpnEnabled = intent.value) }
             SettingsIntent.StartExport -> setState { copy(backup = BackupDialog.Export()) }
             is SettingsIntent.EditBackupPassword -> setState {
                 copy(

@@ -37,6 +37,11 @@ data class LocalNetwork(
      * recognised after a reboot. Weaker than the name: another network can use the same values.
      */
     val fingerprint: String? = null,
+    /**
+     * The phone's IPv4 address on a VPN, such as Tailscale's `100.x`, or null without one. Served
+     * only when the user turns on VPN access ([io.droidmcp.app.data.settings.AppSettings.vpnEnabled]).
+     */
+    val vpnAddress: String? = null,
 )
 
 /**
@@ -63,7 +68,12 @@ class NetworkAddress(context: Context) {
     fun current(): LocalNetwork {
         val cm = connectivity ?: return LocalNetwork(null, onWifi = false)
         @Suppress("DEPRECATION") // allNetworks is the only way to see non-default networks without a callback.
-        val candidates = cm.allNetworks.mapNotNull { network ->
+        val networks = cm.allNetworks
+        val vpn = networks.firstNotNullOfOrNull { network ->
+            val caps = cm.getNetworkCapabilities(network) ?: return@firstNotNullOfOrNull null
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) ipv4(cm.getLinkProperties(network)) else null
+        }
+        val candidates = networks.mapNotNull { network ->
             val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
             val links = cm.getLinkProperties(network)
@@ -74,12 +84,12 @@ class NetworkAddress(context: Context) {
         }
         val (network, best) = candidates.firstOrNull { it.second.onWifi }
             ?: candidates.firstOrNull()
-            ?: return LocalNetwork(null, onWifi = false)
-        if (!best.onWifi || best.wired) return best
+            ?: return LocalNetwork(null, onWifi = false, vpnAddress = vpn)
+        if (!best.onWifi || best.wired) return best.copy(vpnAddress = vpn)
         val handle = network.networkHandle
         val ssid = currentSsid()
         if (ssid != null) known = handle to ssid
-        return best.copy(ssid = ssid ?: known?.takeIf { it.first == handle }?.second)
+        return best.copy(ssid = ssid ?: known?.takeIf { it.first == handle }?.second, vpnAddress = vpn)
     }
 
     /** The connected Wi-Fi's name, without quotes; null when unknown or hidden. */

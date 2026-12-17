@@ -133,4 +133,5 @@
     <string name="home_certificate_changed">El certificado HTTPS ha cambiado. Los ordenadores que confían en el anterior, o que fijaron su huella, no podrán conectarse hasta que les envíes el nuevo.</string>
     <string name="home_certificate_changed_dismiss">Entendido</string>
     <string name="home_certificate_mismatch_no_name">El certificado nombra localhost, no la dirección IP del móvil, así que Claude Code y la mayoría de los clientes rechazarán esta dirección. Conéctate por USB.</string>
+    <string name="home_vpn_missing">El teléfono no está en una VPN ahora. Conecta Tailscale en el teléfono o elige Wi-Fi.</string>
 </resources>

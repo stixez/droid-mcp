@@ -119,6 +119,10 @@ data class AppSettings(
     val localName: String = DEFAULT_LOCAL_NAME,
     /** The HTTPS certificate was made again (new names, or an upgrade); Home says so until dismissed. */
     val certificateChanged: Boolean = false,
+    /** Also answer on Tailscale and other VPNs; off, requests that arrive there get 403. */
+    val vpnEnabled: Boolean = false,
+    /** The phone's last Tailscale address, named in the HTTPS certificate while [vpnEnabled]. */
+    val tailscaleAddress: String? = null,
 ) {
     /** The port the server binds: the fixed HTTPS port when HTTPS is on, else [port]. */
     val activePort: Int get() = if (tlsEnabled) TLS_PORT else port
@@ -126,6 +130,10 @@ data class AppSettings(
     /** Host names the HTTPS certificate must carry, so clients that check names accept it. */
     fun certificateHosts(localNameSupported: Boolean): List<String> =
         listOfNotNull("localhost", if (localNameSupported && localNameEnabled) "$localName.local" else null)
+
+    /** IP addresses the HTTPS certificate must carry: loopback for USB, and Tailscale's when served. */
+    fun certificateAddresses(): List<String> =
+        listOfNotNull("127.0.0.1", tailscaleAddress?.takeIf { vpnEnabled })
 
     companion object {
         const val DEFAULT_PORT = 8080
@@ -207,6 +215,8 @@ class SettingsRepository(context: Context) : SettingsStore {
         localNameEnabled = this[Keys.LOCAL_NAME_ENABLED] ?: true,
         localName = this[Keys.LOCAL_NAME] ?: AppSettings.DEFAULT_LOCAL_NAME,
         certificateChanged = this[Keys.CERTIFICATE_CHANGED] ?: false,
+        vpnEnabled = this[Keys.VPN_ENABLED] ?: false,
+        tailscaleAddress = this[Keys.TAILSCALE_ADDRESS],
     )
 
     private fun MutablePreferences.write(s: AppSettings) {
@@ -236,6 +246,8 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.LOCAL_NAME_ENABLED] = s.localNameEnabled
         this[Keys.LOCAL_NAME] = s.localName
         this[Keys.CERTIFICATE_CHANGED] = s.certificateChanged
+        this[Keys.VPN_ENABLED] = s.vpnEnabled
+        if (s.tailscaleAddress != null) this[Keys.TAILSCALE_ADDRESS] = s.tailscaleAddress else remove(Keys.TAILSCALE_ADDRESS)
     }
 
     private object Keys {
@@ -265,6 +277,8 @@ class SettingsRepository(context: Context) : SettingsStore {
         val LOCAL_NAME_ENABLED = booleanPreferencesKey("local_name_enabled")
         val LOCAL_NAME = stringPreferencesKey("local_name")
         val CERTIFICATE_CHANGED = booleanPreferencesKey("certificate_changed")
+        val VPN_ENABLED = booleanPreferencesKey("vpn_enabled")
+        val TAILSCALE_ADDRESS = stringPreferencesKey("tailscale_address")
     }
 
     companion object {

@@ -101,4 +101,9 @@
     <string name="settings_licences_font">%1$s usa JetBrains Mono:</string>
     <string name="settings_language">Idioma</string>
     <string name="settings_local_name_needs_https">Solo se usa con HTTPS, para que tu ordenador pueda comprobar que es de verdad este móvil</string>
+    <string name="settings_vpn">Tailscale y VPN</string>
+    <string name="settings_vpn_hint">Responder también en la dirección VPN del teléfono, para que un ordenador de tu tailnet lo alcance fuera de casa. Si está apagado, esas peticiones se rechazan.</string>
+    <string name="settings_vpn_none">Ahora no hay ninguna VPN activa. Abre Tailscale en el teléfono y conéctate.</string>
+    <string name="settings_vpn_tailscale">Dirección de Tailscale: %1$s</string>
+    <string name="settings_vpn_other">Dirección VPN: %1$s</string>
 </resources>

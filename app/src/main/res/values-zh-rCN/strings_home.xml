@@ -127,4 +127,5 @@
     <string name="home_certificate_changed">HTTPS 证书已更换。信任旧证书或固定了旧指纹的电脑，在你把新证书发给它们之前都无法连接。</string>
     <string name="home_certificate_changed_dismiss">知道了</string>
     <string name="home_certificate_mismatch_no_name">证书中写的是 localhost，而不是手机的 IP 地址，所以 Claude Code 和大多数客户端会拒绝此地址。请改用 USB 连接。</string>
+    <string name="home_vpn_missing">手机当前未连接 VPN。请在手机上连接 Tailscale，或选择 Wi-Fi。</string>
 </resources>

@@ -97,4 +97,9 @@
     <string name="settings_licences_font">%1$s 使用 JetBrains Mono：</string>
     <string name="settings_language">语言</string>
     <string name="settings_local_name_needs_https">仅在使用 HTTPS 时启用，这样电脑可以确认确实是这台手机</string>
+    <string name="settings_vpn">Tailscale 和 VPN</string>
+    <string name="settings_vpn_hint">也在手机的 VPN 地址上响应，让你 tailnet 中的电脑在外面也能连接。关闭时会拒绝这些请求。</string>
+    <string name="settings_vpn_none">当前没有开启 VPN。请在手机上打开 Tailscale 并连接。</string>
+    <string name="settings_vpn_tailscale">Tailscale 地址：%1$s</string>
+    <string name="settings_vpn_other">VPN 地址：%1$s</string>
 </resources>

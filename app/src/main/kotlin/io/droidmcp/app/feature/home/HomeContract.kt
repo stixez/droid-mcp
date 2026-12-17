@@ -22,6 +22,9 @@ enum class ClientKind(val label: String) {
 enum class Route(val label: String) {
     Wifi("Wi-Fi"),
     Usb("USB"),
+
+    /** Tailscale or another VPN; offered only with VPN access on. */
+    Vpn("VPN"),
 }
 
 data class HomeState(
@@ -45,6 +48,8 @@ data class HomeState(
     val autoUsb: Boolean = false,
     /** The server listens on localhost only, so USB is the only route. */
     val usbOnly: Boolean = false,
+    /** Requests on the VPN address are served, so [Route.Vpn] is offered. */
+    val vpnEnabled: Boolean = false,
     val tokenVisible: Boolean = false,
     val restartNeeded: Boolean = false,
     /** Trusted Wi-Fi paused while the app was closed; offer "All the time" location. */
@@ -82,6 +87,7 @@ data class HomeState(
             val host = when (route) {
                 Route.Usb -> "localhost"
                 Route.Wifi -> wifiName?.let(::localHost) ?: network?.address ?: return null
+                Route.Vpn -> network?.vpnAddress ?: return null
             }
             return ConnectionInfo(host = host, port = p, tls = secure, token = t)
         }
@@ -121,6 +127,17 @@ data class HomeState(
      */
     val certificateMismatch: Boolean
         get() = connection?.let { it.tls && route == Route.Wifi && wifiName == null } ?: false
+
+    /** Routes to offer: only USB with USB only, VPN only while it's served. */
+    val routes: List<Route>
+        get() = when {
+            usbOnly -> listOf(Route.Usb)
+            vpnEnabled -> listOf(Route.Wifi, Route.Usb, Route.Vpn)
+            else -> listOf(Route.Wifi, Route.Usb)
+        }
+
+    /** The VPN route is picked but the phone has no VPN address right now. */
+    val vpnMissing: Boolean get() = route == Route.Vpn && network != null && network.vpnAddress == null
 
     /** The port clients reach: the running server's, else the saved one. */
     val activePort: Int get() = connection?.port ?: (status as? ServerStatus.Running)?.port ?: port

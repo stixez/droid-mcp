@@ -132,4 +132,5 @@
     <string name="home_certificate_changed">Das HTTPS-Zertifikat hat sich geändert. Computer, die dem alten vertrauen oder seinen Fingerabdruck fest hinterlegt haben, können sich erst wieder verbinden, wenn du ihnen das neue schickst.</string>
     <string name="home_certificate_changed_dismiss">Verstanden</string>
     <string name="home_certificate_mismatch_no_name">Das Zertifikat nennt localhost, nicht die IP-Adresse des Handys, daher lehnen Claude Code und die meisten Clients diese Adresse ab. Verbinde dich stattdessen per USB.</string>
+    <string name="home_vpn_missing">Das Handy ist gerade in keinem VPN. Verbinde Tailscale auf dem Handy oder wähle WLAN.</string>
 </resources>
