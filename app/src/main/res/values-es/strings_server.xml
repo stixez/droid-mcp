@@ -54,6 +54,6 @@
     <string name="localname_error_too_long">Usa menos de 64 caracteres</string>
     <string name="localname_error_characters">Usa letras minúsculas, números y guiones</string>
     <string name="localname_error_dash">No empieces ni termines con un guion</string>
-    <string name="server_pause_outside_hours">fuera del horario. Vuelve a las %1$s</string>
+    <string name="server_pause_outside_hours">fuera del horario establecido. Vuelve: %1$s</string>
     <string name="server_pause_no_active_days">no hay días elegidos en el horario</string>
 </resources>

@@ -100,11 +100,11 @@
     <string name="settings_language">Sprache</string>
     <string name="settings_local_name_needs_https">Wird nur mit HTTPS genutzt, damit dein Computer prüfen kann, dass es wirklich dieses Handy ist</string>
     <string name="settings_vpn">Tailscale und VPNs</string>
-    <string name="settings_vpn_hint">Auch über die VPN-Adresse des Handys antworten, damit ein Computer in deinem Tailnet es unterwegs erreicht. Aus: Solche Anfragen werden abgelehnt.</string>
+    <string name="settings_vpn_hint">Auch über die VPN-Adresse des Handys antworten, damit ein Computer in deinem Tailnet es unterwegs erreicht. Ist es aus, werden solche Anfragen abgelehnt.</string>
     <string name="settings_vpn_none">Gerade ist kein VPN aktiv. Öffne Tailscale auf dem Handy und verbinde dich.</string>
     <string name="settings_vpn_tailscale">Tailscale-Adresse: %1$s</string>
     <string name="settings_vpn_other">VPN-Adresse: %1$s</string>
-    <string name="settings_active_hours">Nur zu festen Zeiten</string>
+    <string name="settings_active_hours">Nur zu bestimmten Zeiten</string>
     <string name="settings_active_hours_hint">Außerhalb davon pausiert der Server und läuft von selbst wieder, sobald sie beginnen.</string>
     <string name="settings_active_from">Von %1$s</string>
     <string name="settings_active_until">Bis %1$s</string>
@@ -126,5 +126,5 @@
     <string name="update_channel">App-Updates</string>
     <string name="update_channel_description">Wenn eine neue Version von droid-mcp erscheint</string>
     <string name="update_notification_title">droid-mcp %1$s ist da</string>
-    <string name="update_notification_text">Tippe, um die Neuerungen zu sehen und es herunterzuladen.</string>
+    <string name="update_notification_text">Tippe, um die Neuerungen zu sehen und die neue Version herunterzuladen.</string>
 </resources>

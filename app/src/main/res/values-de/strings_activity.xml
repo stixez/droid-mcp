@@ -61,7 +61,7 @@
     <string name="activity_no_arguments">Keine</string>
     <string name="activity_export">Exportieren</string>
     <string name="activity_export_filtered">Die gefilterten Aufrufe exportieren</string>
-    <string name="activity_export_csv">Als CSV, für Tabellen</string>
+    <string name="activity_export_csv">Als CSV, für Tabellenkalkulationen</string>
     <string name="activity_export_json">Als JSON</string>
     <string name="activity_export_none_match">Keine Aufrufe passen zu diesen Filtern</string>
     <string name="activity_stats_summary">%1$s · %2$d %% erfolgreich · %3$d ms im Schnitt</string>

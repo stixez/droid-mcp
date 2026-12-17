@@ -106,8 +106,8 @@
     <string name="settings_vpn_none">Ahora no hay ninguna VPN activa. Abre Tailscale en el teléfono y conéctate.</string>
     <string name="settings_vpn_tailscale">Dirección de Tailscale: %1$s</string>
     <string name="settings_vpn_other">Dirección VPN: %1$s</string>
-    <string name="settings_active_hours">Solo en un horario</string>
-    <string name="settings_active_hours_hint">Fuera de él, el servidor se pausa y vuelve solo cuando empieza.</string>
+    <string name="settings_active_hours">Solo en un horario establecido</string>
+    <string name="settings_active_hours_hint">Fuera de ese horario, el servidor se pausa y vuelve solo cuando empieza.</string>
     <string name="settings_active_from">Desde %1$s</string>
     <string name="settings_active_until">Hasta %1$s</string>
     <string name="settings_active_outside">En pausa fuera de estas horas y días.</string>
@@ -130,5 +130,5 @@
     <string name="update_channel">Actualizaciones de la app</string>
     <string name="update_channel_description">Cuando sale una nueva versión de droid-mcp</string>
     <string name="update_notification_title">Ya está disponible droid-mcp %1$s</string>
-    <string name="update_notification_text">Toca para ver las novedades y descargarla.</string>
+    <string name="update_notification_text">Toca para ver las novedades y descargar la nueva versión.</string>
 </resources>
