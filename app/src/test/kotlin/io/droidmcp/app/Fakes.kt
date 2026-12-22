@@ -75,6 +75,7 @@ class FakeServer : ServerControl {
 
 class FakePermissions(initial: Set<String> = emptySet()) : PermissionSource {
     override val granted = MutableStateFlow(initial)
+    override val partial = MutableStateFlow(emptySet<String>())
     var refreshes = 0
     override fun refresh() {
         refreshes++

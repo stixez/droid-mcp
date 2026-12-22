@@ -82,7 +82,7 @@
     <string name="group_clipboard">剪贴板</string>
     <string name="group_accessibility">屏幕控制</string>
     <string name="group_ime">键盘</string>
-    <string name="group_screenshot">屏幕截图</string>
+    <string name="group_screenshot">截图和录屏</string>
     <string name="group_print">打印</string>
     <string name="group_guide">指示并等待</string>
 
@@ -101,4 +101,6 @@
 
     <!-- Tool groups: advanced -->
     <string name="group_shell">Shell（Shizuku 或 root）</string>
+    <string name="group_calls">通话</string>
+    <string name="group_health_connect">Health Connect</string>
 </resources>

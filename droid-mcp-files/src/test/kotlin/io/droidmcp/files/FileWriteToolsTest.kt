@@ -81,6 +81,24 @@ class FileWriteToolsTest {
     }
 
     @Test
+    fun `overwrite leaves no temporary file behind`() = runTest {
+        val target = File(download, "list.txt").apply { writeText("a longer old text") }
+        assertThat(WriteFileTool().run("path" to target.path, "content" to "new", "mode" to "overwrite").isSuccess).isTrue()
+        assertThat(target.readText()).isEqualTo("new")
+        assertThat(download.list()!!.toList()).containsExactly("list.txt")
+    }
+
+    @Test
+    fun `Android folder is off-limits in any letter case`() = runTest {
+        listOf("Android", "android", "ANDROID").forEach { name ->
+            val path = File(root, "$name/data/x.txt").path
+            assertThat(PathValidator.isProtected(path)).isTrue()
+            assertThat(WriteFileTool().run("path" to path, "content" to "x", "create_dirs" to true).errorMessage).contains("Android/")
+        }
+        assertThat(PathValidator.isInAndroidDir(File(root, "Androids/x.txt").path)).isFalse()
+    }
+
+    @Test
     fun `write creates parents only when asked`() = runTest {
         val target = File(download, "a/b/note.txt")
         assertThat(WriteFileTool().run("path" to target.path, "content" to "x").isSuccess).isFalse()

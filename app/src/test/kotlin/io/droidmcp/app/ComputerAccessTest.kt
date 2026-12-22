@@ -14,7 +14,10 @@ import io.droidmcp.app.feature.computers.ComputersEffect
 import io.droidmcp.app.feature.computers.ComputersIntent
 import io.droidmcp.app.feature.computers.ComputersViewModel
 import io.droidmcp.app.feature.computers.ToolChoice
+import io.droidmcp.app.data.tools.ToolCatalog
 import io.droidmcp.app.feature.computers.ToolChoiceGroup
+import io.droidmcp.app.feature.computers.ToolPreset
+import android.content.ContextWrapper
 import io.droidmcp.app.feature.computers.ToolChooser
 import io.droidmcp.app.feature.computers.accessSummary
 import io.droidmcp.app.feature.computers.chosenToolsMessage
@@ -233,5 +236,55 @@ class ComputerAccessTest {
         advanceUntilIdle()
         assertThat(pairing.accessCalls).isEmpty()
         assertThat(vm.state.value.computers.single().access).isEqualTo(AccessLevel.Everything)
+    }
+
+    private val presetGroups = listOf(
+        ToolChoiceGroup("sms", "Messages", listOf(ToolChoice("read_messages", true), ToolChoice("send_message", false))),
+        ToolChoiceGroup("calls", "Calls", listOf(ToolChoice("make_call", false))),
+        ToolChoiceGroup("audio", "Sound", listOf(ToolChoice("get_audio_devices", true), ToolChoice("set_volume", false))),
+    )
+
+    @Test fun `a preset covers its groups' tools, and phone status only those that read`() {
+        assertThat(ToolPreset.Messages.tools(presetGroups)).containsExactly("read_messages", "send_message")
+        assertThat(ToolPreset.Status.tools(presetGroups)).containsExactly("get_audio_devices")
+        assertThat(ToolPreset.Files.tools(presetGroups)).isEmpty()
+        // Nor is one the user switched off on the Tools screen.
+        val off = listOf(ToolChoiceGroup("sms", "Messages", listOf(ToolChoice("read_messages", true), ToolChoice("send_message", false, enabled = false))))
+        assertThat(ToolPreset.Messages.tools(off)).containsExactly("read_messages")
+        // Placing calls is never part of a set: it has to be picked by hand.
+        ToolPreset.entries.forEach { assertThat(it.tools(presetGroups)).doesNotContain("make_call") }
+    }
+
+    @Test fun `presets draw from groups that exist`() {
+        val ids = ToolCatalog(ContextWrapper(null)) { null }.groups.map { it.id }
+        ToolPreset.entries.forEach { assertThat(ids).containsAtLeastElementsIn(it.groupIds) }
+    }
+
+    @Test fun `picking a preset saves its tools at once and shows as chosen`() = runTest(dispatcher) {
+        val settings = FakeSettingsStore(
+            io.droidmcp.app.data.settings.AppSettings(pairedComputers = listOf(PairedComputer("Laptop", "t".repeat(32), 1))),
+        )
+        val pairing = RecordingPairing(settings)
+        val vm = ComputersViewModel(
+            pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), MutableStateFlow(emptyMap()),
+            toolChoices = { presetGroups },
+        )
+        advanceUntilIdle()
+        vm.onIntent(ComputersIntent.Show("Laptop"))
+        advanceUntilIdle()
+        // Sets with nothing to offer aren't shown.
+        assertThat(vm.state.value.presets.keys).containsExactly(ToolPreset.Messages, ToolPreset.Status)
+        assertThat(vm.state.value.presetOf(vm.state.value.computers.single())).isNull()
+
+        vm.onIntent(ComputersIntent.ApplyPreset("Laptop", ToolPreset.Messages))
+        advanceUntilIdle()
+        assertThat(pairing.accessCalls.single()).isEqualTo(Triple("Laptop", AccessLevel.Chosen, setOf("read_messages", "send_message")))
+        assertThat(vm.state.value.presetOf(vm.state.value.computers.single())).isEqualTo(ToolPreset.Messages)
+        assertThat(vm.effects.first()).isEqualTo(ComputersEffect.Message("Laptop can use 2 tools"))
+
+        // A set that covers nothing changes nothing, rather than taking every tool away.
+        vm.onIntent(ComputersIntent.ApplyPreset("Laptop", ToolPreset.Files))
+        advanceUntilIdle()
+        assertThat(pairing.accessCalls).hasSize(1)
     }
 }

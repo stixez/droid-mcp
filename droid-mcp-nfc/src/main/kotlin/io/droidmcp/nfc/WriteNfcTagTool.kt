@@ -13,6 +13,7 @@ import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Writes a single NDEF record (text or URI) to the most recently scanned tag.
@@ -58,7 +59,7 @@ class WriteNfcTagTool(private val context: Context) : McpTool {
         }
 
         val tag = NfcTagCache.lastTag
-            ?: return@withContext ToolResult.error("No NFC tag available. Hold a tag near the device first.")
+            ?: return@withContext ToolResult.error(NO_TAG_MESSAGE)
 
         val ndef = Ndef.get(tag)
             ?: return@withContext ToolResult.error("Tag does not support NDEF")
@@ -91,6 +92,9 @@ class WriteNfcTagTool(private val context: Context) : McpTool {
                 "bytes_written" to message.toByteArray().size,
             ))
         } catch (e: Exception) {
+            if (e is IOException || e is SecurityException) {
+                return@withContext ToolResult.error("Failed to write NFC tag: it is no longer in range. Hold it to the phone again and keep it there.")
+            }
             ToolResult.error("Failed to write NFC tag: ${e.message}")
         } finally {
             try { ndef.close() } catch (_: Exception) {}

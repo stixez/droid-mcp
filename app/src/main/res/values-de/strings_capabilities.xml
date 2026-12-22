@@ -55,8 +55,8 @@
     <string name="cap_dnd_description">„Bitte nicht stören“ ein- und ausschalten.</string>
     <string name="cap_modify_settings_title">Systemeinstellungen ändern</string>
     <string name="cap_modify_settings_description">Helligkeit und Klingelton ändern.</string>
-    <string name="cap_screen_capture_title">Screenshots</string>
-    <string name="cap_screen_capture_description">Den Bildschirm als Bild aufnehmen. Android fragt nach jedem Neustart der App erneut.</string>
+    <string name="cap_screen_capture_title">Screenshots und Aufnahme</string>
+    <string name="cap_screen_capture_description">Den Bildschirm als Bild oder Video aufnehmen. Android fragt nach jedem Neustart der App erneut.</string>
 
     <!-- Advanced -->
     <string name="cap_keyboard_title">droid-mcp-Tastatur</string>
@@ -68,4 +68,8 @@
     <!-- Offered only from the paused-server card on Home, never in Setup -->
     <string name="cap_background_location_title">Standort immer erlauben</string>
     <string name="cap_background_location_description">Lässt vertrauenswürdiges WLAN den Netzwerknamen prüfen, während die App geschlossen ist.</string>
+    <string name="cap_calls_title">Anrufe tätigen</string>
+    <string name="cap_calls_description">Eine Nummer anrufen, der du zustimmst. Das Handy fragt dich vor jedem Anruf.</string>
+    <string name="cap_health_title">Gesundheitsdaten</string>
+    <string name="cap_health_description">Schritte, Schlaf, Herzfrequenz, Trainings und Gewicht aus Health Connect lesen. Du wählst aus, was.</string>
 </resources>

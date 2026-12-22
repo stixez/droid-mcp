@@ -17,6 +17,7 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.request.*
@@ -59,7 +60,8 @@ import java.util.concurrent.ConcurrentHashMap
  * - `POST` bodies must be `application/json` (415 otherwise) and at most [MAX_BODY_BYTES] (413);
  * - every request must carry `MCP-Protocol-Version` and `Mcp-Method` headers, plus `Mcp-Name` for
  *   `tools/call`, `prompts/get` and `resources/read`, matching its body, and the `_meta` envelope
- *   (400 with `-32020`, `-32022` for an unsupported version, or `-32602`);
+ *   (400 with `-32020`, `-32022` for an unsupported version, or `-32602`), unless it comes from an
+ *   older client (below);
  * - `GET` and `DELETE` get 405: there are no sessions and no standalone server stream.
  *
  * A `tools/call` that reports progress answers with an SSE stream (when the client accepts
@@ -70,6 +72,13 @@ import java.util.concurrent.ConcurrentHashMap
  * [registry], [resources] or [prompts] change, `notifications/resources/updated` for the URIs it
  * named ([ResourceRegistry.notifyUpdated]), plus a keep-alive comment every [KEEPALIVE_MS] ms.
  * Revoking or replacing a client's token ends its subscriptions.
+ *
+ * **Older clients** ([McpProtocolImpl.LEGACY_PROTOCOL_VERSIONS]) open with `initialize` and send
+ * neither the envelope nor the `Mcp-*` headers. They are served on the same endpoint, behind the
+ * same auth, origin, approval and per-client checks, without a session id: tools, resources, prompts
+ * and completions work; elicitation, subscriptions and change notifications don't. A request with an
+ * `Mcp-Method` or `Mcp-Name` header is never taken for an older client's, so those headers always
+ * match what runs.
  *
  * @param registry Tools to serve.
  * @param port Plaintext port; overridden by [TlsConfig.httpsPort] when [tls] is set.
@@ -337,6 +346,9 @@ class HttpTransport(
     /** Installs the `/mcp` and `/health` routes; `internal` so tests can mount it in `testApplication`. */
     internal fun Application.installMcpModule() {
         install(ContentNegotiation) { json() }
+        // A client that hangs up cancels its call, so a tool (or an approval) nobody waits for stops.
+        // A call parked on a question isn't affected: its request was answered.
+        install(HttpRequestLifecycle) { cancelCallOnClose = true }
         routing {
             route("/mcp") {
                 post {
@@ -360,26 +372,28 @@ class HttpTransport(
                     }
                     val request = parsed as? JsonObject
                     val method = (request?.get("method") as? JsonPrimitive)?.takeIf { it.isString }?.content
-                    // Requests must agree with their headers; initialize (an older client) is
-                    // answered with the versions we speak instead, and notifications carry no rules.
-                    if (request != null && method != null && method != "initialize" && request["id"] != null) {
+                    val legacy = request != null && method != null && isLegacy(call, request, method)
+                    // Requests must agree with their headers; an older client sends none, and
+                    // notifications carry no rules.
+                    if (request != null && method != null && !legacy && request["id"] != null) {
                         checkRequest(call, request, method)?.let { rejection ->
                             respondJson(call, rejection, HttpStatusCode.BadRequest)
                             return@post
                         }
                     }
-                    if (request != null && method == "subscriptions/listen" && request["id"] != null) {
+                    if (request != null && !legacy && method == "subscriptions/listen" && request["id"] != null) {
                         listen(call, request, clientLabel, clientStillValid)
                         return@post
                     }
 
                     val canStream = method == "tools/call" && acceptsEventStream(call)
-                    respondToMessage(call, canStream, request?.get("id")) { outbound ->
-                        protocol.handleParsed(parsed, clientLabel, outbound, clientStillValid)
+                    respondToMessage(call, canStream, request?.get("id"), legacy) { outbound ->
+                        protocol.handleParsed(parsed, clientLabel, outbound, clientStillValid, legacy)
                     }
                 }
 
-                // 2026-07-28 has no server stream and no sessions to end: subscriptions/listen replaces both.
+                // 2026-07-28 has no server stream and no sessions to end: subscriptions/listen replaces
+                // both. Older clients take 405 to mean the server offers neither.
                 get {
                     if (!checkOrigin(call)) return@get
                     respondMethodNotAllowed(call)
@@ -424,6 +438,20 @@ class HttpTransport(
     }
 
     /**
+     * Whether [request] comes from a client older than 2026-07-28: its `_meta` names no protocol
+     * version, and it is either `initialize` or has no `Mcp-Method` or `Mcp-Name` header and, in
+     * `MCP-Protocol-Version`, nothing (before 2025-06-18) or an older version. Anything else is held
+     * to the 2026-07-28 rules.
+     */
+    private fun isLegacy(call: ApplicationCall, request: JsonObject, method: String): Boolean {
+        if (McpEnvelope.isPresent(request["params"] as? JsonObject)) return false
+        if (method == "initialize") return true
+        if (call.request.header(METHOD_HEADER) != null || call.request.header(NAME_HEADER) != null) return false
+        val version = call.request.header(PROTOCOL_VERSION_HEADER) ?: return true
+        return version.trim() in McpProtocolImpl.LEGACY_PROTOCOL_VERSIONS
+    }
+
+    /**
      * The JSON-RPC error for a request whose headers break the 2026-07-28 rules, or null when it
      * is fine: `MCP-Protocol-Version` and `Mcp-Method` are required and must match the body
      * (`-32020`, or `-32022` for a version we don't speak), and so must `Mcp-Name` for
@@ -437,7 +465,7 @@ class HttpTransport(
         val version = call.request.header(PROTOCOL_VERSION_HEADER) ?: return mismatch("Missing $PROTOCOL_VERSION_HEADER header")
         val versionValue = decodeHeader(version) ?: return mismatch("Invalid $PROTOCOL_VERSION_HEADER header")
         if (versionValue !in McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS) {
-            val rejection = McpEnvelope.unsupportedVersion(versionValue)
+            val rejection = McpEnvelope.unsupportedVersion(versionValue, McpProtocolImpl.LEGACY_PROTOCOL_VERSIONS)
             return errorResponse(id, rejection.code, rejection.message, rejection.data)
         }
         val methodHeader = call.request.header(METHOD_HEADER) ?: return mismatch("Missing $METHOD_HEADER header")
@@ -461,7 +489,7 @@ class HttpTransport(
                 return mismatch("Header mismatch: $NAME_HEADER does not match the body's $nameField")
             }
         }
-        return when (val check = McpEnvelope.read(params)) {
+        return when (val check = McpEnvelope.read(params, McpProtocolImpl.LEGACY_PROTOCOL_VERSIONS)) {
             is McpEnvelope.Rejection -> errorResponse(id, check.code, check.message, check.data)
             is McpEnvelope.Request -> null
         }
@@ -553,10 +581,11 @@ class HttpTransport(
         call: ApplicationCall,
         canStream: Boolean,
         requestId: JsonElement?,
+        legacy: Boolean,
         handle: suspend (McpOutbound?) -> String,
     ) = coroutineScope {
         if (!canStream) {
-            respondJson(call, handle(null), requestId = requestId)
+            respondJson(call, handle(null), requestId = requestId, legacy = legacy)
             return@coroutineScope
         }
         val events = Channel<String>(Channel.UNLIMITED)
@@ -568,7 +597,7 @@ class HttpTransport(
             result.onAwait { null }
         } ?: events.tryReceive().getOrNull()
         if (firstEvent == null) {
-            respondJson(call, result.await(), requestId = requestId)
+            respondJson(call, result.await(), requestId = requestId, legacy = legacy)
             return@coroutineScope
         }
         call.response.header(HttpHeaders.CacheControl, "no-cache")
@@ -597,13 +626,15 @@ class HttpTransport(
      * Writes a JSON-RPC reply, with the status the spec pairs with its error: 404 for an unknown
      * method, 400 for malformed requests and version errors ([checkRequest] answers the header and
      * envelope ones before the protocol sees them, with [status] 400). An empty reply
-     * (a notification, a cancelled request) is 202.
+     * (a notification, a cancelled request) is 202. For a [legacy] client an unknown method stays 200:
+     * to it, 404 means its session ended.
      */
     private suspend fun respondJson(
         call: ApplicationCall,
         response: String,
         status: HttpStatusCode? = null,
         requestId: JsonElement? = null,
+        legacy: Boolean = false,
     ) {
         if (response.isEmpty()) {
             call.respond(HttpStatusCode.Accepted)
@@ -611,7 +642,7 @@ class HttpTransport(
         }
         val chosen = status ?: when (errorCode(response, requestId)) {
             null -> HttpStatusCode.OK
-            -32601 -> HttpStatusCode.NotFound
+            -32601 -> if (legacy) HttpStatusCode.OK else HttpStatusCode.NotFound
             -32700, -32600, McpEnvelope.HEADER_MISMATCH, McpEnvelope.UNSUPPORTED_PROTOCOL_VERSION -> HttpStatusCode.BadRequest
             else -> HttpStatusCode.OK
         }
@@ -690,6 +721,7 @@ class HttpTransport(
     /**
      * Mint a revocable token for a named client. Re-pairing an existing label
      * replaces its token. Returns the new token, or `null` on an open server.
+     * @throws IllegalArgumentException if [label] is blank or [TokenStore.PRIMARY_LABEL].
      */
     fun pairClient(label: String): String? = tokenStore?.pair(label)?.also {
         // The old token stops working, so do its subscriptions and questions.

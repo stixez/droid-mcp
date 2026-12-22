@@ -1,7 +1,6 @@
 package io.droidmcp.telephony
 
 import android.content.Context
-import android.os.Build
 import android.telephony.TelephonyManager
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.OutputSchema
@@ -14,7 +13,7 @@ import io.droidmcp.core.ToolResult
  * `callState` getter needs `READ_PHONE_STATE`: without it, apps targeting API &lt; 31 silently
  * get `CALL_STATE_IDLE` (so this tool may falsely report `"idle"`), while apps targeting API 31+
  * get a `SecurityException` instead — caught here and surfaced as a clear error rather than a
- * generic failure. Output: `state` (`"idle"` | `"ringing"` | `"active"` | `"unknown"`).
+ * generic failure. Covers every SIM. Output: `state` (`"idle"` | `"ringing"` | `"active"` | `"unknown"`).
  */
 class GetCallStateTool(private val context: Context) : McpTool {
 
@@ -30,12 +29,7 @@ class GetCallStateTool(private val context: Context) : McpTool {
         val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
 
         val callState = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                telephonyManager.callStateForSubscription
-            } else {
-                @Suppress("DEPRECATION")
-                telephonyManager.callState
-            }
+            deviceCallState(telephonyManager)
         } catch (e: SecurityException) {
             return ToolResult.error("READ_PHONE_STATE permission not granted")
         }

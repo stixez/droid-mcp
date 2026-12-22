@@ -2,6 +2,7 @@ package io.droidmcp.app.feature.computers
 
 import io.droidmcp.app.feature.home.TrustShell
 
+import androidx.annotation.StringRes
 import io.droidmcp.app.R
 import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.localHost
@@ -19,13 +20,47 @@ data class ComputerUi(
     /** How many tools it may use when [access] is [AccessLevel.Chosen]. */
     val chosenCount: Int = 0,
     val approvals: ApprovalLevel = ApprovalLevel.Phone,
+    /** The tools it may use when [access] is [AccessLevel.Chosen]. */
+    val chosen: Set<String> = emptySet(),
 )
 
 /** A tool the user can tick for a computer. */
-data class ToolChoice(val name: String, val readOnly: Boolean)
+data class ToolChoice(
+    val name: String,
+    val readOnly: Boolean,
+    /** Switched on on the Tools screen. */
+    val enabled: Boolean = true,
+)
 
 /** Tools offered on the phone right now, grouped as on the Tools screen. [id] is stable; [title] is translated. */
 data class ToolChoiceGroup(val id: String, val title: String, val tools: List<ToolChoice>)
+
+/**
+ * A ready-made choice of tools for a computer, named after what it's for. Picking one saves the
+ * tools it covers at that moment, like ticking them by hand: tools allowed on the phone later
+ * aren't added on their own.
+ */
+enum class ToolPreset(
+    @StringRes private val titleRes: Int,
+    private val groups: Set<String>,
+    private val readOnly: Boolean = false,
+) {
+    Messages(R.string.computers_preset_messages, setOf("sms", "contacts", "calendar", "calllog", "notifications-reply")),
+    Screen(R.string.computers_preset_screen, setOf("accessibility", "ime", "screenshot", "guide", "apps", "intent", "clipboard", "screen")),
+    Files(R.string.computers_preset_files, setOf("media", "files", "downloads", "camera", "qr", "mlkit")),
+    /** Only looks: `toggle_wifi` or `set_volume` don't belong to checking on the phone. */
+    Status(R.string.computers_preset_status, setOf("device", "screen", "settings", "network", "wifi", "bluetooth", "audio", "sensors", "keyguard"), readOnly = true),
+    ;
+
+    val title: String get() = Strings.get(titleRes)
+
+    /** The ids of the [groups][ToolChoiceGroup.id] it draws from. */
+    val groupIds: Set<String> get() = groups
+
+    /** Pure: the tools of [offered] this preset covers. Not those switched off on the phone: picking them by hand can. */
+    fun tools(offered: List<ToolChoiceGroup>): Set<String> =
+        offered.filter { it.id in groups }.flatMap { it.tools }.filter { it.enabled && (it.readOnly || !readOnly) }.map { it.name }.toSet()
+}
 
 /** The "Choose tools" dialog for one computer. */
 data class ToolChooser(
@@ -66,7 +101,13 @@ data class ComputersState(
     /** Computer waiting for "Replace its token?" to be confirmed. */
     val confirmReplace: String? = null,
     val chooser: ToolChooser? = null,
+    /** What each preset covers with the tools on offer now; those that would cover nothing are left out. */
+    val presets: Map<ToolPreset, Set<String>> = emptyMap(),
 ) {
+    /** The preset [computer] has exactly the tools of, or null. */
+    fun presetOf(computer: ComputerUi): ToolPreset? =
+        if (computer.access != AccessLevel.Chosen) null else presets.entries.firstOrNull { it.value == computer.chosen }?.key
+
     /** The list entry for the computer in [showing], for its access controls. */
     val showingUi: ComputerUi? get() = showing?.let { open -> computers.firstOrNull { it.name == open.name } }
 
@@ -105,6 +146,7 @@ sealed interface ComputersIntent {
     data class OpenActivity(val name: String) : ComputersIntent
     data class SetAccess(val name: String, val access: AccessLevel) : ComputersIntent
     data class SetApprovals(val name: String, val approvals: ApprovalLevel) : ComputersIntent
+    data class ApplyPreset(val name: String, val preset: ToolPreset) : ComputersIntent
     data class OpenChooser(val name: String) : ComputersIntent
     data class SearchChooser(val query: String) : ComputersIntent
     data class ToggleChoice(val tool: String) : ComputersIntent

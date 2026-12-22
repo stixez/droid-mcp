@@ -7,6 +7,7 @@
     <string name="server_pause_untrusted_wifi">„%1$s“ ist kein vertrauenswürdiges Netzwerk</string>
     <string name="server_pause_new_unencrypted">„%1$s“ ist neu und der Datenverkehr ist nicht verschlüsselt</string>
     <string name="server_pause_wired_new">dieses kabelgebundene Netzwerk ist neu und der Datenverkehr ist nicht verschlüsselt</string>
+    <string name="server_pause_second_wifi">das Handy ist auch in einem zweiten WLAN, dessen Namen Android nicht anzeigt</string>
     <string name="server_pause_no_wifi_permission">WLAN-Name kann nicht gelesen werden. Erlaube WLAN-Details in droid-mcp.</string>
     <string name="server_pause_location_off">WLAN-Name kann nicht gelesen werden, solange der Standort aus ist.</string>
     <string name="server_pause_hidden_in_background">Android verbirgt den WLAN-Namen vor Apps im Hintergrund. Öffne droid-mcp, um dieses Netzwerk zu prüfen.</string>

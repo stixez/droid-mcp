@@ -2,7 +2,10 @@ package io.droidmcp.wallpaper
 
 import android.app.WallpaperManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.os.Environment
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.OutputSchema
@@ -28,7 +31,7 @@ import java.io.File
  * reported as a failure.
  *
  * Output keys: `success`, `path`, `target`, `width`/`height` (the decoded, possibly downsampled
- * bitmap), `original_width`, `original_height`, `sample_size`.
+ * bitmap, turned upright by its EXIF orientation), `original_width`, `original_height`, `sample_size`.
  */
 class SetWallpaperTool(private val context: Context) : McpTool {
 
@@ -96,7 +99,7 @@ class SetWallpaperTool(private val context: Context) : McpTool {
 
         // Pass 2: downsampled decode.
         val bitmap = try {
-            BitmapFactory.decodeFile(canonical, BitmapFactory.Options().apply { inSampleSize = sampleSize })
+            BitmapFactory.decodeFile(canonical, BitmapFactory.Options().apply { inSampleSize = sampleSize })?.let { upright(it, canonical) }
         } catch (e: OutOfMemoryError) {
             return ToolResult.error("Image too large to decode: $path")
         } ?: return ToolResult.error("Failed to decode image file: $path. ${readErrorHint(null)}")
@@ -128,6 +131,29 @@ class SetWallpaperTool(private val context: Context) : McpTool {
         } finally {
             bitmap.recycle()
         }
+    }
+
+    /**
+     * [bitmap] turned the way the photo's EXIF orientation says. Cameras store photos as the sensor
+     * sees them, and decoding ignores the tag. Recycles [bitmap] when it returns a new one.
+     */
+    private fun upright(bitmap: Bitmap, path: String): Bitmap {
+        val orientation = runCatching {
+            ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val matrix = Matrix().apply {
+            when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> setRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> setScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { setRotate(90f); postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_90 -> setRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> { setRotate(-90f); postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> setRotate(270f)
+            }
+        }
+        if (matrix.isIdentity) return bitmap
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also { if (it !== bitmap) bitmap.recycle() }
     }
 
     /** Explains the usual reasons a path under external storage can't be read. */

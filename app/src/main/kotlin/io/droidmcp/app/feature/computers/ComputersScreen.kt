@@ -3,8 +3,12 @@ package io.droidmcp.app.feature.computers
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +50,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -270,6 +275,7 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
         Column(
             Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 24.dp),
@@ -312,7 +318,7 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                 OutlinedButton(onClick = { onIntent(ComputersIntent.CopyJson) }) { Text(stringResource(R.string.computers_copy_json)) }
             }
             state.showingUi?.let {
-                AccessSection(it, onIntent)
+                AccessSection(it, state.presets.keys, state.presetOf(it), onIntent)
                 ApprovalsSection(it, onIntent)
             }
             Row(Modifier.padding(top = 8.dp)) {
@@ -332,7 +338,12 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
 }
 
 @Composable
-private fun AccessSection(computer: ComputerUi, onIntent: (ComputersIntent) -> Unit) {
+private fun AccessSection(
+    computer: ComputerUi,
+    presets: Set<ToolPreset>,
+    current: ToolPreset?,
+    onIntent: (ComputersIntent) -> Unit,
+) {
     Text(
         stringResource(R.string.computers_access_title),
         style = MaterialTheme.typography.titleMedium,
@@ -366,6 +377,28 @@ private fun AccessSection(computer: ComputerUi, onIntent: (ComputersIntent) -> U
         TextButton(onClick = { onIntent(ComputersIntent.OpenChooser(computer.name)) }, modifier = Modifier.padding(start = 40.dp)) {
             Text(stringResource(R.string.computers_change_tools))
         }
+    }
+    if (presets.isNotEmpty()) {
+        Text(
+            stringResource(R.string.computers_presets_title),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            presets.forEach { preset ->
+                FilterChip(
+                    selected = preset == current,
+                    onClick = { onIntent(ComputersIntent.ApplyPreset(computer.name, preset)) },
+                    label = { Text(preset.title) },
+                )
+            }
+        }
+        Text(
+            stringResource(R.string.computers_presets_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
     }
     Text(
         stringResource(R.string.computers_access_note),

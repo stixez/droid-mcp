@@ -152,7 +152,7 @@ class TakePhotoTool(private val context: Context) : McpTool {
                         }
                         override fun onError(camera: CameraDevice, error: Int) {
                             camera.close()
-                            if (cont.isActive) cont.resumeWithException(RuntimeException("Camera error: $error"))
+                            if (cont.isActive) cont.resumeWithException(CameraTools.deviceError(error))
                         }
                     }, handler)
                 }
@@ -275,7 +275,7 @@ class TakePhotoTool(private val context: Context) : McpTool {
                 if (result["data_format"] == "png") "image/png" else "image/jpeg",
             )
         } catch (e: Exception) {
-            ToolResult.error("Failed to take photo: ${e.message}")
+            ToolResult.error(CameraTools.failure("take photo", e))
         } finally {
             session?.close()
             device?.close()

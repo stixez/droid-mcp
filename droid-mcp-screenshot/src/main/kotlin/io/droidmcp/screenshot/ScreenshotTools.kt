@@ -4,7 +4,7 @@ import android.content.Context
 import io.droidmcp.core.McpTool
 
 /**
- * Provider for the screenshot tool ([CaptureScreenTool]).
+ * Provider for the screen-capture tools: [CaptureScreenTool] and [RecordScreenTool].
  *
  * Screen capture relies on MediaProjection consent obtained by the host
  * Activity and registered via [MediaProjectionHolder], not on runtime
@@ -12,9 +12,10 @@ import io.droidmcp.core.McpTool
  */
 object ScreenshotTools {
 
-    /** Instantiates the screenshot tool bound to [context]. */
+    /** Instantiates the screen-capture tools bound to [context]. */
     fun all(context: Context): List<McpTool> = listOf(
         CaptureScreenTool(context),
+        RecordScreenTool(context),
     )
 
     /**

@@ -85,9 +85,12 @@ dependencies {
     // explicitly:
     //   implementation(":droid-mcp-shizuku")  // shell tools via Shizuku
     //   implementation(":droid-mcp-root")     // shell tools via root
+    // :droid-mcp-health-connect stays out too: it declares health permissions, which app stores
+    // ask every app that carries them to justify.
 
-    // ToolContractTest: discovers and instantiates every tool, including the shell set.
+    // ToolContractTest: discovers and instantiates every tool, including the shell set and Health Connect.
     testImplementation(project(":droid-mcp-shell-core"))
+    testImplementation(project(":droid-mcp-health-connect"))
     testImplementation(libs.classgraph)
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)

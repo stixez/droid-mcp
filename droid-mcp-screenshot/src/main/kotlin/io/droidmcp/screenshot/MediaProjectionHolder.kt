@@ -9,6 +9,8 @@ import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.util.DisplayMetrics
+import android.view.Surface
 
 /**
  * Holds the [MediaProjection] token obtained by the host Activity, plus the single
@@ -16,7 +18,7 @@ import android.os.Looper
  *
  * The host app must call [set] after the user grants screen-capture consent
  * (e.g. via `MediaProjectionManager.createScreenCaptureIntent()`).
- * [CaptureScreenTool] reads the token from here.
+ * [CaptureScreenTool] and [RecordScreenTool] read the token from here.
  *
  * [set] registers a per-projection [MediaProjection.Callback], required for two reasons: the
  * platform requires a callback to be registered before `createVirtualDisplay()` can be called at
@@ -29,7 +31,8 @@ import android.os.Looper
  * **One virtual display per projection.** On Android 14+ (targetSdk 34+) a [MediaProjection]
  * may call `createVirtualDisplay` only once. The holder therefore creates the virtual display
  * lazily on the first capture and keeps it (and its reader) alive for the projection's
- * lifetime; each capture reads the most recent frame. Everything is released when the
+ * lifetime; each capture reads the most recent frame. A recording borrows the display: it draws into
+ * the video until the recording ends, and captures are refused meanwhile. Everything is released when the
  * projection stops, on [clear], or when [set] replaces it.
  *
  * @property projection the active projection, or `null` if consent has not been
@@ -43,6 +46,7 @@ object MediaProjectionHolder {
     private val lock = Any()
     private var callback: MediaProjection.Callback? = null
     private var capture: ProjectionCapture? = null
+    private var recording: RecordingSession? = null
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     /**
@@ -79,10 +83,12 @@ object MediaProjectionHolder {
      * first use and resizing it if the display geometry changed.
      *
      * @return null when no projection is held.
+     * @throws IllegalStateException while a recording has the display.
      */
     internal fun captureFor(width: Int, height: Int, densityDpi: Int): ProjectionCapture? {
         synchronized(lock) {
             val mp = projection ?: return null
+            check(recording == null) { "a screen recording is running" }
             val existing = capture
             if (existing != null) {
                 existing.ensureSize(width, height, densityDpi)
@@ -92,8 +98,43 @@ object MediaProjectionHolder {
         }
     }
 
+    /** The outcome of [startRecording]. */
+    internal sealed interface RecordingStart {
+        class Started(val session: RecordingSession) : RecordingStart
+        data object Busy : RecordingStart
+        data object NoProjection : RecordingStart
+    }
+
+    /** The screen being drawn into a recording, until [end] or the projection stops. */
+    internal class RecordingSession(private val capture: ProjectionCapture) {
+        /** False once the user (or the host) stopped screen capture, or after [end]. */
+        val isActive: Boolean get() = synchronized(lock) { recording === this }
+
+        /** Gives the display back to screenshots. Safe to call more than once. */
+        fun end() = synchronized(lock) {
+            if (recording === this) {
+                recording = null
+                capture.stopDrawingTo()
+            }
+        }
+    }
+
+    /**
+     * Draw the screen into [surface] at [size] until the returned session ends. [display] is the
+     * real screen, which screenshots go back to afterwards.
+     */
+    internal fun startRecording(surface: Surface, size: VideoSize, densityDpi: Int, display: DisplayMetrics): RecordingStart =
+        synchronized(lock) {
+            if (recording != null) return RecordingStart.Busy
+            val capture = captureFor(display.widthPixels, display.heightPixels, display.densityDpi)
+                ?: return RecordingStart.NoProjection
+            capture.drawTo(surface, size.width, size.height, densityDpi)
+            RecordingStart.Started(RecordingSession(capture).also { recording = it })
+        }
+
     private fun teardownLocked(stop: Boolean) {
         val mp = projection
+        recording = null
         capture?.release()
         capture = null
         callback?.let { cb -> mp?.let { runCatching { it.unregisterCallback(cb) } } }
@@ -167,6 +208,24 @@ internal class ProjectionCapture private constructor(
         virtualDisplay.surface = newReader.surface
         old.setOnImageAvailableListener(null, null)
         old.close()
+    }
+
+    /** Draw into [surface] instead of the reader, for a recording. */
+    fun drawTo(surface: Surface, videoWidth: Int, videoHeight: Int, videoDensity: Int) {
+        virtualDisplay.surface = null
+        virtualDisplay.resize(videoWidth, videoHeight, videoDensity)
+        virtualDisplay.surface = surface
+    }
+
+    /** Back to the reader after [drawTo]; the frame it held is from before the recording, so drop it. */
+    fun stopDrawingTo() {
+        synchronized(frameLock) {
+            latest?.close()
+            latest = null
+        }
+        virtualDisplay.surface = null
+        virtualDisplay.resize(width, height, densityDpi)
+        virtualDisplay.surface = reader.surface
     }
 
     fun release() {

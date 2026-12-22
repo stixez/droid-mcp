@@ -32,6 +32,7 @@ fun activeApprovals(temporary: Map<String, Long>, now: Long): List<Pair<String, 
  * Screen-control tools ([ConfirmationCenter.UI_DRIVERS]) can't be allowed "always": tapping and
  * typing in any app reaches everything other approvals protect, such as pressing Send in a
  * messaging app. An older version could save them, so such entries are ignored and removed.
+ * Tools in [ConfirmationCenter.ALWAYS_ASK] can't be remembered at all, not even for an hour.
  */
 class ApprovalPolicy(
     private val settings: SettingsStore,
@@ -70,6 +71,7 @@ class ApprovalPolicy(
 
     /** Runs without asking? Called on the tool-call path, so it never suspends. */
     fun isPreApproved(tool: String): Boolean {
+        if (tool in ConfirmationCenter.ALWAYS_ASK) return false
         val always = synchronized(lock) { tool in added || (tool in saved && tool !in removed) }
         if (always) return true
         val until = _temporary.value[tool] ?: return false
@@ -79,6 +81,7 @@ class ApprovalPolicy(
     }
 
     fun remember(tool: String, scope: ApprovalScope) {
+        if (tool in ConfirmationCenter.ALWAYS_ASK) return
         when (scope) {
             ApprovalScope.Once -> Unit
             ApprovalScope.OneHour -> _temporary.update { it + (tool to now() + ONE_HOUR_MS) }
@@ -112,7 +115,11 @@ class ApprovalPolicy(
     companion object {
         const val ONE_HOUR_MS = 60 * 60 * 1000L
 
-        /** False for tools that tap, type or press buttons anywhere: at most an hour for those. */
-        fun canAlwaysAllow(tool: String): Boolean = tool !in ConfirmationCenter.UI_DRIVERS
+        /**
+         * False for tools that tap, type or press buttons anywhere (at most an hour for those) and
+         * for those that ask every time.
+         */
+        fun canAlwaysAllow(tool: String): Boolean =
+            tool !in ConfirmationCenter.UI_DRIVERS && tool !in ConfirmationCenter.ALWAYS_ASK
     }
 }

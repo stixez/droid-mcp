@@ -55,8 +55,8 @@
     <string name="cap_dnd_description">Activar y desactivar No molestar.</string>
     <string name="cap_modify_settings_title">Modificar ajustes del sistema</string>
     <string name="cap_modify_settings_description">Cambiar el brillo y el tono de llamada.</string>
-    <string name="cap_screen_capture_title">Capturas de pantalla</string>
-    <string name="cap_screen_capture_description">Capturar la pantalla como imagen. Android vuelve a preguntar cada vez que la app se reinicia.</string>
+    <string name="cap_screen_capture_title">Capturas y grabación de pantalla</string>
+    <string name="cap_screen_capture_description">Capturar la pantalla como imagen o vídeo. Android vuelve a preguntar cada vez que la app se reinicia.</string>
 
     <!-- Advanced -->
     <string name="cap_keyboard_title">Teclado de droid-mcp</string>
@@ -68,4 +68,8 @@
     <!-- Offered only from the paused-server card on Home, never in Setup -->
     <string name="cap_background_location_title">Ubicación todo el tiempo</string>
     <string name="cap_background_location_description">Permite que la Wi-Fi de confianza compruebe el nombre de la red con la app cerrada.</string>
+    <string name="cap_calls_title">Hacer llamadas</string>
+    <string name="cap_calls_description">Llamar a un número que apruebes. El móvil te pregunta antes de cada llamada.</string>
+    <string name="cap_health_title">Datos de salud</string>
+    <string name="cap_health_description">Leer pasos, sueño, frecuencia cardíaca, entrenamientos y peso de Health Connect. Tú eliges cuáles.</string>
 </resources>

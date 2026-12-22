@@ -2,10 +2,15 @@ package io.droidmcp.app
 
 import io.droidmcp.app.data.update.UpdateAlarm
 
+import android.app.PendingIntent
 import android.app.UiModeManager
+import android.content.Intent
 import android.graphics.Color
+import android.nfc.NfcAdapter
+import android.nfc.Tag
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
@@ -43,6 +48,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.droidmcp.app.confirm.ApprovalScope
 import io.droidmcp.app.confirm.ConfirmationCenter
@@ -50,6 +56,7 @@ import io.droidmcp.app.confirm.PendingConfirmation
 import io.droidmcp.app.ui.navigation.AppShell
 import io.droidmcp.app.ui.theme.AppTheme
 import io.droidmcp.app.ui.theme.DroidMcpTheme
+import io.droidmcp.nfc.NfcTagCache
 
 class MainActivity : ComponentActivity() {
 
@@ -121,9 +128,31 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         graph.foreground.onResume(this)
         graph.permissions.refresh()
+        listenForNfcTags()
+    }
+
+    /**
+     * While the app is open, NFC tags come here for `read_nfc_tag` and `write_nfc_tag`: Android
+     * gives tags only to the app on screen. Not when both tools are switched off.
+     */
+    private fun listenForNfcTags() {
+        if (graph.server.currentSettings.value.disabledTools.containsAll(NFC_TAG_TOOLS)) return
+        val adapter = NfcAdapter.getDefaultAdapter(this)?.takeIf { it.isEnabled } ?: return
+        // Android fills in the tag, so the intent has to be mutable.
+        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
+        val intent = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).setAction(ACTION_NFC_TAG), mutable)
+        runCatching { adapter.enableForegroundDispatch(this, intent, null, null) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val tag = IntentCompat.getParcelableExtra(intent, NfcAdapter.EXTRA_TAG, Tag::class.java) ?: return
+        NfcTagCache.update(tag)
+        Toast.makeText(this, R.string.main_nfc_tag_scanned, Toast.LENGTH_SHORT).show()
     }
 
     override fun onPause() {
+        runCatching { NfcAdapter.getDefaultAdapter(this)?.disableForegroundDispatch(this) }
         graph.foreground.onPause(this)
         super.onPause()
     }
@@ -143,6 +172,8 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val KEY_LOCALES = "locales"
+        const val ACTION_NFC_TAG = "io.droidmcp.app.NFC_TAG"
+        val NFC_TAG_TOOLS = setOf("read_nfc_tag", "write_nfc_tag")
     }
 }
 

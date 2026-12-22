@@ -85,4 +85,10 @@
     <string name="computers_approvals_every_subtitle">Reading too, such as messages or the battery level</string>
     <string name="computers_approvals_summary_risky">Asks before risky actions</string>
     <string name="computers_approvals_summary_every">Asks before every call</string>
+    <string name="computers_presets_title">Ready-made sets</string>
+    <string name="computers_presets_note">Covers the tools switched on now. Pick a set again after allowing more.</string>
+    <string name="computers_preset_messages">Messages and calendar</string>
+    <string name="computers_preset_screen">Screen control</string>
+    <string name="computers_preset_files">Photos and files</string>
+    <string name="computers_preset_status">Phone status</string>
 </resources>

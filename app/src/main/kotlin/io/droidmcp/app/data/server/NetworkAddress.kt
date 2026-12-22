@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.net.Inet4Address
+import java.net.Inet6Address
 
 /** The phone's address on the local network, as clients will reach it. */
 data class LocalNetwork(
@@ -42,9 +43,29 @@ data class LocalNetwork(
      * only when the user turns on VPN access ([io.droidmcp.app.data.settings.AppSettings.vpnEnabled]).
      */
     val vpnAddress: String? = null,
+    /**
+     * Other Wi-Fi and wired networks connected at the same time, including any without an IPv4
+     * address. The server listens on every interface, so they are held to the same trust rules
+     * ([trustVerdict]). Not shown as an address.
+     */
+    val others: List<LocalNetwork> = emptyList(),
+    /** Android's handle for this connection: a reconnect, even to the same network, gets a new one. */
+    val connection: Long? = null,
     /** Every VPN's interfaces and addresses (IPv6 too), for refusing requests that come in over one. */
     val vpn: VpnLinks = VpnLinks(),
-)
+) {
+    /** Every local network the server can be reached on: this one, unless it's mobile data, and [others]. */
+    val lans: List<LocalNetwork> get() = if (onWifi) listOf(this) + others else others
+
+    /**
+     * What "serve here" is remembered by when nothing can be saved: these connections and addresses.
+     * It changes on any reconnect, so the answer never carries over to another network.
+     */
+    val hereKey: String?
+        get() = lans.mapNotNull { lan -> (listOfNotNull(lan.connection?.toString(), lan.address)).joinToString(" ").ifEmpty { null } }
+            .joinToString("; ")
+            .ifEmpty { null }
+}
 
 /**
  * Finds the address a computer on the same Wi-Fi can reach. The default network isn't enough:
@@ -59,13 +80,13 @@ class NetworkAddress(context: Context) {
     private val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
 
     /**
-     * The last Wi-Fi name read, and the network it belongs to. Android hides the name from a
+     * The last Wi-Fi names read, by the network they belong to. Android hides the name from a
      * background app, and network callbacks fire often (signal strength), so without this a
      * routine callback would turn a known network into an unknown one. A reconnect is a new
      * network, so a name never carries over to a different one.
      */
     @Volatile
-    private var known: Pair<Long, String>? = null
+    private var known: Map<Long, String> = emptyMap()
 
     fun current(): LocalNetwork {
         val cm = connectivity ?: return LocalNetwork(null, onWifi = false)
@@ -84,20 +105,39 @@ class NetworkAddress(context: Context) {
             val caps = cm.getNetworkCapabilities(network) ?: return@mapNotNull null
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return@mapNotNull null
             val links = cm.getLinkProperties(network)
-            val address = ipv4(links) ?: return@mapNotNull null
+            val address = ipv4(links)
+            // Without IPv4 there's no address to show, but a Wi-Fi or wired network still reaches the server over IPv6.
+            if (address == null && !(caps.isLan() && links.hasIpv6())) return@mapNotNull null
             val wired = caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) &&
                 !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-            network to LocalNetwork(address, onWifi = caps.isLan(), wired = wired, fingerprint = fingerprint(links))
+            LocalNetwork(address, onWifi = caps.isLan(), wired = wired, fingerprint = fingerprint(links), connection = network.networkHandle)
         }
-        val (network, best) = candidates.firstOrNull { it.second.onWifi }
-            ?: candidates.firstOrNull()
-            ?: return LocalNetwork(null, onWifi = false, vpnAddress = vpn, vpn = links)
-        if (!best.onWifi || best.wired) return best.copy(vpnAddress = vpn, vpn = links)
-        val handle = network.networkHandle
-        val ssid = currentSsid()
-        if (ssid != null) known = handle to ssid
-        return best.copy(ssid = ssid ?: known?.takeIf { it.first == handle }?.second, vpnAddress = vpn, vpn = links)
+        val named = withNames(candidates)
+        val best = named.firstOrNull { it.onWifi && it.address != null } ?: named.firstOrNull { it.address != null }
+        return (best ?: LocalNetwork(null, onWifi = false)).copy(
+            vpnAddress = vpn,
+            vpn = links,
+            others = named.filter { it.onWifi && it !== best },
+        )
     }
+
+    /** [networks] with the Wi-Fi name filled in, read now or remembered for the same connection. */
+    private fun withNames(networks: List<LocalNetwork>): List<LocalNetwork> {
+        val wifis = networks.filter { it.onWifi && !it.wired }
+        // Android names one Wi-Fi. With two connected, only the one at the address it reports is that one.
+        val current = wifis.singleOrNull() ?: currentWifiAddress()?.let { ip -> wifis.firstOrNull { it.address == ip } }
+        val ssid = currentSsid()
+        val names = known.filterKeys { handle -> wifis.any { it.connection == handle } } +
+            listOfNotNull(current?.connection?.let { handle -> ssid?.let { handle to it } })
+        known = names
+        return networks.map { net -> names[net.connection]?.let { net.copy(ssid = it) } ?: net }
+    }
+
+    /** The IPv4 address of the Wi-Fi that [currentSsid] names. */
+    @Suppress("DEPRECATION")
+    private fun currentWifiAddress(): String? = runCatching { wifi?.connectionInfo?.ipAddress }.getOrNull()
+        ?.takeIf { it != 0 }
+        ?.let { ip -> (0..3).joinToString(".") { ((ip ushr (it * 8)) and 0xff).toString() } }
 
     /** The connected Wi-Fi's name, without quotes; null when unknown or hidden. */
     @Suppress("DEPRECATION") // connectionInfo is still the simplest way to read the SSID once.
@@ -181,6 +221,10 @@ class NetworkAddress(context: Context) {
         ?.map { it.address }
         ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && !it.isAnyLocalAddress }
         ?.hostAddress
+
+    /** A routable IPv6 address; every link gets a link-local one before it is really connected. */
+    private fun LinkProperties?.hasIpv6(): Boolean =
+        this?.linkAddresses.orEmpty().any { it.address is Inet6Address && !it.address.isLoopbackAddress && !it.address.isLinkLocalAddress }
 
     private fun fingerprint(links: LinkProperties?): String? {
         links ?: return null

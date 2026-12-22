@@ -99,16 +99,18 @@ class CaptureScreenTool(private val context: Context) : McpTool {
             // frame can arrive fully transparent (nothing composited yet): skip it while there is
             // time, checking the raw pixels so no bitmap is built for it, and take whatever is
             // there at the deadline. Only for a new virtual display: after that a static screen
-            // sends no new frames, so waiting again would only delay every capture.
+            // sends no new frames, so waiting again would only delay every capture. With no frame at
+            // all (right after a rotation or a recording) any capture waits.
             val fresh = capture !== settled?.get()
             var bitmap: Bitmap? = null
             val deadline = System.currentTimeMillis() + FRAME_WAIT_MS
             while (true) {
-                val last = !fresh || System.currentTimeMillis() >= deadline
+                val expired = System.currentTimeMillis() >= deadline
+                val last = !fresh || expired
                 bitmap = capture.withLatestFrame { image ->
                     if (!last && image.isFullyTransparent()) null else imageToBitmap(image, image.width, image.height)
                 }
-                if (bitmap != null || last) break
+                if (bitmap != null || expired) break
                 delay(FRAME_POLL_MS)
             }
             if (bitmap == null) return ToolResult.error("Failed to capture screen image")

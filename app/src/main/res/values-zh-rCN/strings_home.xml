@@ -117,6 +117,7 @@
     <!-- Approval dialog -->
     <string name="main_requester_asking">%1$s 正在请求。</string>
     <string name="main_show_less">收起</string>
+    <string name="main_nfc_tag_scanned">已扫描 NFC 标签。已连接的电脑现在可以读取它。</string>
     <string name="main_show_all">显示全部</string>
     <string name="main_allow_one_hour">允许 1 小时</string>
     <string name="main_always_allow">始终允许</string>

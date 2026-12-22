@@ -374,7 +374,7 @@ class ServerController(
     @Volatile
     private var vpnLinks = VpnLinks()
 
-    /** Address the user chose to serve on while the Wi-Fi name was hidden; cleared when it changes. */
+    /** The connection the user chose to serve on ([LocalNetwork.hereKey]); cleared when the phone reconnects. */
     private val servedHere = MutableStateFlow<String?>(null)
 
     /**
@@ -433,7 +433,7 @@ class ServerController(
         // Wi-Fi) and as the active hours start and end.
         scope.launch {
             combine(network, currentSettings, built, servedHere, clock) { net, s, used, here, _ ->
-                if (here != null && net.address != here) servedHere.value = null
+                if (here != null && net.hereKey != here) servedHere.value = null
                 verdict(net, s, used, here)
             }
                 .onEach { latestVerdict = it; verdictKnown = true }
@@ -763,7 +763,8 @@ class ServerController(
                     markUsed()
                     // Whatever the level: the confirmer refuses these while another approval
                     // waits, so no model can tap "Allow" on someone else's request.
-                    drivesUiWhilePending(tool) || needsApproval(computers, label, askFirst, isRisky(tool))
+                    drivesUiWhilePending(tool) || tool.name in ConfirmationCenter.ALWAYS_ASK ||
+                        needsApproval(computers, label, askFirst, isRisky(tool))
                 },
                 confirmer = confirmer,
             )
@@ -908,11 +909,10 @@ class ServerController(
 
     override fun serveOnThisNetwork() {
         val net = currentNetwork()
-        // Nothing to remember it by (no name, no router): allow it until the address changes.
-        if (trustNetwork(net, currentSettings.value) == null) {
-            servedHere.value = net.address
-            return
-        }
+        // For this connection at once. It also covers a network with nothing to remember it by (no
+        // name, no router) and lets a hidden name be saved when it shows (learnTrust).
+        servedHere.value = net.hereKey
+        if (trustNetwork(net, currentSettings.value) == null) return
         scope.launch { settings.update { s -> trustNetwork(net, s) ?: s } }
     }
 

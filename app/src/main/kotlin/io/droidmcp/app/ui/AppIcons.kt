@@ -2,6 +2,7 @@ package io.droidmcp.app.ui
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material.icons.automirrored.outlined.PhoneForwarded
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.AdsClick
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
@@ -73,6 +75,8 @@ object AppIcons {
         Capabilities.WIFI -> Icons.Outlined.Wifi
         Capabilities.CAMERA -> Icons.Outlined.PhotoCamera
         Capabilities.PHONE -> Icons.Outlined.SimCard
+        Capabilities.CALLS -> Icons.AutoMirrored.Outlined.PhoneForwarded
+        Capabilities.HEALTH -> Icons.Outlined.MonitorHeart
         Capabilities.ACTIVITY -> Icons.AutoMirrored.Outlined.DirectionsWalk
         Capabilities.BLUETOOTH -> Icons.Outlined.Bluetooth
         Capabilities.NOTIFICATION_ACCESS -> Icons.Outlined.NotificationsActive
@@ -97,6 +101,7 @@ object AppIcons {
         "downloads" -> Icons.Outlined.Download
         "location" -> Icons.Outlined.LocationOn
         "health" -> Icons.AutoMirrored.Outlined.DirectionsWalk
+        "health-connect" -> Icons.Outlined.MonitorHeart
         "device" -> Icons.Outlined.PhoneAndroid
         "screen" -> Icons.Outlined.BrightnessMedium
         "settings" -> Icons.Outlined.Settings
@@ -104,6 +109,7 @@ object AppIcons {
         "wifi" -> Icons.Outlined.Wifi
         "bluetooth" -> Icons.Outlined.Bluetooth
         "telephony" -> Icons.Outlined.SimCard
+        "calls" -> Icons.AutoMirrored.Outlined.PhoneForwarded
         "audio" -> Icons.Outlined.Headphones
         "sensors" -> Icons.Outlined.Sensors
         "biometric" -> Icons.Outlined.Fingerprint

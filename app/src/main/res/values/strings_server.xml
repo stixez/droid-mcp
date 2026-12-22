@@ -7,6 +7,7 @@
     <string name="server_pause_untrusted_wifi">\"%1$s\" isn\'t a trusted network</string>
     <string name="server_pause_new_unencrypted">\"%1$s\" is new and traffic isn\'t encrypted</string>
     <string name="server_pause_wired_new">this wired network is new and traffic isn\'t encrypted</string>
+    <string name="server_pause_second_wifi">the phone is also on a second Wi-Fi, and Android doesn\'t show its name</string>
     <string name="server_pause_no_wifi_permission">can\'t read the Wi-Fi name. Allow Wi-Fi details in droid-mcp.</string>
     <string name="server_pause_location_off">can\'t read the Wi-Fi name while Location is off.</string>
     <string name="server_pause_hidden_in_background">Android hides the Wi-Fi name from apps in the background. Open droid-mcp to check this network.</string>

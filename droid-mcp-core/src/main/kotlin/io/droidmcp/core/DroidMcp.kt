@@ -126,6 +126,7 @@ class DroidMcp private constructor(
      * Mint a revocable token for a named client. Re-pairing an existing label
      * replaces its token. Returns the new token, or `null` when there's no
      * authenticated HTTP server.
+     * @throws IllegalArgumentException if [label] is blank or `"primary"` (the primary token's name).
      */
     fun pairClient(label: String): String? = httpTransport?.pairClient(label)
 

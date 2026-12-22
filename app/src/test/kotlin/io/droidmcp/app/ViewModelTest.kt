@@ -186,6 +186,17 @@ class ViewModelTest {
         assertThat(vm.effects.first()).isEqualTo(SetupEffect.Finished)
     }
 
+    @Test fun `setup keeps offering the rest of a partly allowed capability`() = runTest(dispatcher) {
+        val permissions = FakePermissions(setOf(Capabilities.CONTACTS)).apply { partial.value = setOf(Capabilities.CONTACTS) }
+        val vm = SetupViewModel(firstRun = false, permissions = permissions, settings = FakeSettingsStore(), background = dispatcher)
+        advanceUntilIdle()
+        val rows = vm.state.value.sections.flatMap { it.items }
+        assertThat(rows.filter { it.partial }.map { it.capability.id }).containsExactly(Capabilities.CONTACTS)
+        vm.onIntent(SetupIntent.GrantMore(Capabilities.CONTACTS))
+        val launch = vm.effects.first() as SetupEffect.LaunchGrant
+        assertThat(launch.method).isEqualTo(Capabilities.get(Capabilities.CONTACTS).grantMore)
+    }
+
     @Test fun `setup refresh asks the permission source`() = runTest(dispatcher) {
         val permissions = FakePermissions()
         val vm = SetupViewModel(firstRun = false, permissions = permissions, settings = FakeSettingsStore(), background = dispatcher)
@@ -507,6 +518,42 @@ class ViewModelTest {
         advanceUntilIdle()
         assertThat(policy.isPreApproved("send_message")).isTrue()
         assertThat(store.state.value.alwaysAllowedTools).isEmpty()
+        coroutineContext.cancelChildren()
+    }
+
+    @Test fun `a phone call is asked about every time`() = runTest(dispatcher) {
+        // Also when a restored backup or an older version says "always".
+        val store = FakeSettingsStore(AppSettings(alwaysAllowedTools = setOf("make_call")))
+        val policy = ApprovalPolicy(store, this)
+        advanceUntilIdle()
+        assertThat(policy.isPreApproved("make_call")).isFalse()
+        assertThat(store.state.value.alwaysAllowedTools).isEmpty()
+        val center = ConfirmationCenter(ContextWrapper(null), isAppInForeground = { true }, policy = policy)
+        repeat(2) {
+            val call = async { center.confirm(ToolCallRequest("make_call", mapOf("number" to "5550100"), ToolAnnotations(), "Laptop")) }
+            runCurrent()
+            val asked = center.pending.value.single()
+            assertThat(asked.canRemember).isFalse()
+            center.answer(asked.id, allow = true, scope = ApprovalScope.OneHour)
+            assertThat(call.await()).isTrue()
+        }
+        policy.remember("make_call", ApprovalScope.OneHour)
+        assertThat(policy.temporary.value).isEmpty()
+        coroutineContext.cancelChildren()
+    }
+
+    @Test fun `an allowed tap doesn't run while another approval waits`() = runTest(dispatcher) {
+        val center = ConfirmationCenter(ContextWrapper(null), isAppInForeground = { true })
+        fun ask(tool: String) = async { runCatching { center.confirm(ToolCallRequest(tool, emptyMap(), ToolAnnotations(), "Laptop")) } }
+        val tap = ask("tap")
+        runCurrent()
+        val send = ask("send_message")
+        runCurrent()
+        val (first, second) = center.pending.value
+        center.answer(first.id, allow = true)
+        assertThat(tap.await().exceptionOrNull()?.message).isEqualTo(ConfirmationCenter.BLOCKED_WHILE_PENDING)
+        center.answer(second.id, allow = true)
+        assertThat(send.await().getOrNull()).isTrue()
         coroutineContext.cancelChildren()
     }
 

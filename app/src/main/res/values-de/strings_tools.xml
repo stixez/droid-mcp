@@ -86,7 +86,7 @@
     <string name="group_clipboard">Zwischenablage</string>
     <string name="group_accessibility">Bildschirmsteuerung</string>
     <string name="group_ime">Tastatur</string>
-    <string name="group_screenshot">Screenshots</string>
+    <string name="group_screenshot">Screenshots und Aufnahme</string>
     <string name="group_print">Drucken</string>
     <string name="group_guide">Zeigen und warten</string>
 
@@ -105,4 +105,6 @@
 
     <!-- Tool groups: advanced -->
     <string name="group_shell">Shell (Shizuku oder Root)</string>
+    <string name="group_calls">Anrufe</string>
+    <string name="group_health_connect">Health Connect</string>
 </resources>

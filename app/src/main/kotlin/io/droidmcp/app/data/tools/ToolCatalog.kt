@@ -25,6 +25,7 @@ import io.droidmcp.downloads.DownloadsTools
 import io.droidmcp.files.FilesTools
 import io.droidmcp.flashlight.FlashlightTools
 import io.droidmcp.health.HealthTools
+import io.droidmcp.healthconnect.HealthConnectTools
 import io.droidmcp.ime.ImeTools
 import io.droidmcp.intent.IntentTools
 import io.droidmcp.keyguard.KeyguardTools
@@ -116,7 +117,7 @@ data class ResolvedGroup(
 /** Every tool module the app ships, grouped for people. */
 class ToolCatalog(private val context: Context, private val currentActivity: () -> Activity?) {
 
-    val groups: List<ToolGroup> = listOf(
+    val groups: List<ToolGroup> = listOfNotNull(
         // Your data
         ToolGroup("calendar", R.string.group_calendar, ToolSection.PersonalData, Capabilities.CALENDAR) { CalendarTools.all(it.context) },
         ToolGroup("contacts", R.string.group_contacts, ToolSection.PersonalData, Capabilities.CONTACTS) { ContactsTools.all(it.context) },
@@ -133,6 +134,12 @@ class ToolCatalog(private val context: Context, private val currentActivity: () 
         },
         ToolGroup("location", R.string.group_location, ToolSection.PersonalData, Capabilities.LOCATION) { LocationTools.all(it.context) },
         ToolGroup("health", R.string.group_health, ToolSection.PersonalData, Capabilities.ACTIVITY) { HealthTools.all(it.context) },
+        // Health Connect is part of the system from Android 14 on; before that there's nothing to offer.
+        if (HealthConnectTools.isSupported()) {
+            ToolGroup("health-connect", R.string.group_health_connect, ToolSection.PersonalData, Capabilities.HEALTH) { HealthConnectTools.all(it.context) }
+        } else {
+            null
+        },
 
         // Phone and system
         ToolGroup("device", R.string.group_device, ToolSection.Phone, moduleCheck = DeviceTools::hasPermissions) { DeviceTools.all(it.context) },
@@ -141,7 +148,8 @@ class ToolCatalog(private val context: Context, private val currentActivity: () 
         ToolGroup("network", R.string.group_network, ToolSection.Phone) { NetworkTools.all(it.context) },
         ToolGroup("wifi", R.string.group_wifi, ToolSection.Phone, Capabilities.WIFI) { WifiTools.all(it.context) },
         ToolGroup("bluetooth", R.string.group_bluetooth, ToolSection.Phone, Capabilities.BLUETOOTH) { BluetoothTools.all(it.context) },
-        ToolGroup("telephony", R.string.group_telephony, ToolSection.Phone, Capabilities.PHONE) { TelephonyTools.all(it.context) },
+        ToolGroup("telephony", R.string.group_telephony, ToolSection.Phone, Capabilities.PHONE) { TelephonyTools.readTools(it.context) },
+        ToolGroup("calls", R.string.group_calls, ToolSection.Phone, Capabilities.CALLS) { TelephonyTools.callTools(it.context) },
         ToolGroup("audio", R.string.group_audio, ToolSection.Phone) { AudioTools.all(it.context) },
         ToolGroup("sensors", R.string.group_sensors, ToolSection.Phone) { SensorTools.all(it.context) },
         ToolGroup("biometric", R.string.group_biometric, ToolSection.Phone) { BiometricTools.all(it.context) },

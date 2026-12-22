@@ -23,6 +23,7 @@ Most permissions are runtime permissions your app requests. These are granted in
 | `dnd` | Do Not Disturb access (`set_dnd_mode`) | Settings › Special access |
 | `settings`, `ringtone` | Modify system settings (`set_brightness`, `set_ringtone`) | Settings › Special access |
 | `network`, `apps` | Usage access (`get_data_usage`, `get_app_usage`) | Settings › Special access |
+| `health-connect` | Access to each kind of health data, Android 14+ | Health Connect's permission screen |
 | `shizuku`, `root` | Shizuku running, or a rooted device | [SHELL.md](SHELL.md) |
 
 The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of these services, with the XML configs they need.
@@ -33,7 +34,7 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 |------|---------|
 | Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Clipboard](#clipboard), [Notifications](#notifications) |
 | Device state | [Device](#device), [Screen](#screen), [Keyguard](#keyguard), [Telephony](#telephony), [Network](#network), [WiFi](#wifi), [Bluetooth](#bluetooth), [Audio](#audio), [USB](#usb), [NFC](#nfc), [Biometric](#biometric) |
-| Sensors and location | [Location](#location), [Sensors](#sensors), [Health](#health) |
+| Sensors and location | [Location](#location), [Sensors](#sensors), [Health](#health), [Health Connect](#health-connect) (opt-in) |
 | Device actions | [Apps](#apps), [Alarms](#alarms), [Settings](#settings), [Do Not Disturb](#do-not-disturb), [Flashlight](#flashlight), [Vibration](#vibration), [Wallpaper](#wallpaper), [Ringtone](#ringtone), [Text-to-Speech](#text-to-speech), [Print](#print), [Intent and Share](#intent-and-share) |
 | Camera and vision | [Camera](#camera), [Screenshot](#screenshot), [QR and Barcode](#qr-and-barcode), [ML Kit](#ml-kit) |
 | Web | [Web](#web) |
@@ -128,7 +129,7 @@ Paths are sandboxed to external storage; anything outside it is rejected.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `search_media` | Photos and videos by filename or date taken | `query`<br>`start_date` (YYYY-MM-DD)<br>`end_date` (YYYY-MM-DD, inclusive)<br>`media_type` (`images`/`videos`/`all`, default `all`)<br>`limit` (1-100, default 10)<br>`offset` (≥ 0, default 0) |
+| `search_media` | Photos and videos by filename or date. Items without a capture date (screenshots, downloads) go by their modification date. | `query`<br>`start_date` (YYYY-MM-DD)<br>`end_date` (YYYY-MM-DD, inclusive)<br>`media_type` (`images`/`videos`/`all`, default `all`)<br>`limit` (1-100, default 10)<br>`offset` (≥ 0, default 0) |
 | `get_media_metadata` | Metadata for one MediaStore item | `media_id` (required, integer)<br>`media_type` (`image`/`video`, default `image`) |
 | `list_albums` | Albums (MediaStore buckets) with item counts | `limit` (1-100, default 10)<br>`media_type` (`images`/`videos`/`all`, default `images`) |
 
@@ -193,7 +194,7 @@ This returns only notifications the host app posted. To read other apps' notific
 
 ## Telephony
 
-**Needs:** `READ_PHONE_STATE` and `READ_PHONE_NUMBERS` (declared). `get_network_operator` needs neither; `get_call_state` needs `READ_PHONE_STATE`.
+**Needs:** `READ_PHONE_STATE` and `READ_PHONE_NUMBERS` (declared). `get_network_operator` needs neither; `get_call_state` needs `READ_PHONE_STATE`. `make_call` is registered only when `CALL_PHONE` is granted.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
@@ -201,6 +202,9 @@ This returns only notifications the host app posted. To read other apps' notific
 | `get_sim_info` | SIM serial, carrier, country, subscription ID, physical slot index | - |
 | `get_network_operator` | Operator name, ID, MCC, MNC | - |
 | `get_call_state` | Call state: idle, ringing or active | - |
+| `make_call` | Call a number right away with the phone's own call screen. The person holding the phone does the talking. | `number` (required, 3-15 digits, optional leading `+`)<br>`speakerphone` (default false) |
+
+`make_call` refuses emergency numbers, codes with `*` or `#`, and a second call while one is ringing or active. Its `status` is `calling`, `not_started` (nothing within 5 s: the call failed at once, or the phone is asking which SIM to use) or `unknown` (without `READ_PHONE_STATE`).
 
 Fields a tool cannot read are null; unknown slot or subscription IDs are `-1`. The SIM serial is usually null on Android 10+.
 
@@ -253,7 +257,7 @@ Without Usage access, `get_data_usage` falls back to since-boot `TrafficStats` t
 
 ## NFC
 
-**Needs:** `NFC` (install-time). The host app must pass each discovered tag to `NfcTagCache.update(tag)`.
+**Needs:** `NFC` (install-time). The host app must pass each discovered tag to `NfcTagCache.update(tag)`; the droid-mcp app does while it is open.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
@@ -273,6 +277,8 @@ Without Usage access, `get_data_usage` falls back to since-boot `TrafficStats` t
 ## Location
 
 **Needs:** `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` for `get_current_location`. `get_location_address` needs network access but no location permission.
+
+In the background, `get_current_location` works only from a foreground service of type `location` (see [Camera](#camera)) or with "All the time" location.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
@@ -300,8 +306,21 @@ Without `duration_ms`, each tool takes a single reading; with it, the tool colle
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `get_step_count` | Steps since the last reboot, from the step counter sensor (not Health Connect) | - |
+| `get_step_count` | Steps since the last reboot, from the step counter sensor. For daily steps use [Health Connect](#health-connect). | - |
 | `get_activity_info` | Available motion sensors and their specs | - |
+
+## Health Connect
+
+**Needs:** Android 14+ and at least one of `READ_STEPS`, `READ_DISTANCE`, `READ_SLEEP`, `READ_HEART_RATE`, `READ_EXERCISE`, `READ_WEIGHT` (`android.permission.health.*`). Request `HealthConnectTools.requiredPermissions()` together with `optionalPermissions()`: a server in the background needs `READ_HEALTH_DATA_IN_BACKGROUND`, and `READ_HEALTH_DATA_HISTORY` opens data from more than 30 days before the grant.
+
+Opt-in: `droid-mcp-health-connect` isn't in `droid-mcp-all`, because app stores ask every app that declares health permissions to justify them. Your app must also have an exported activity for `android.intent.action.VIEW_PERMISSION_USAGE` with the category `android.intent.category.HEALTH_PERMISSIONS` that says why it reads the data, or Android refuses the request. The host app's [manifest](../app/src/main/AndroidManifest.xml) shows one.
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `get_health_summary` | Totals per day: steps, distance, sleep, exercise, heart rate, weight. Health Connect merges overlapping data from several apps. | `start_date` (YYYY-MM-DD, default `end_date`)<br>`end_date` (YYYY-MM-DD, default today); at most 31 days |
+| `read_health_records` | Single entries, newest first: nights with sleep stages, workouts, heart rate, weigh-ins, steps | `type` (required, `steps`/`sleep`/`heart_rate`/`exercise`/`weight`)<br>`start_date` (YYYY-MM-DD, default 6 days before `end_date`)<br>`end_date` (YYYY-MM-DD, default today); at most 366 days<br>`limit` (1-100, default 20) |
+
+The user picks the kinds of data one by one. `get_health_summary` lists those without access in `not_allowed` and leaves out keys without data. Without `READ_HEALTH_DATA_HISTORY`, Health Connect silently leaves out older data; both tools then set `incomplete_before` to the first day that is sure to be complete. Days run from midnight to midnight, so a night is split over two; `read_health_records` returns it whole, under the day it ends. Time awake doesn't count as sleep. Steps, distance, sleep and exercise come only from the apps on Health Connect's own list of data sources, so entries of an app the user took off it show up only in `read_health_records`. Both tools only read.
 
 ## Apps
 
@@ -309,7 +328,7 @@ Without `duration_ms`, each tool takes a single reading; with it, the tool colle
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `list_installed_apps` | Installed apps | `include_system` (default false)<br>`limit` (1-100, default 50) |
+| `list_installed_apps` | Installed apps, with `total` and `truncated` when `limit` cuts the list | `query` (part of the name or package)<br>`include_system` (default false)<br>`limit` (1-100, default 50) |
 | `get_app_info` | Details for one app | `package_name` (required) |
 | `launch_app` | Launch an app | `package_name` (required) |
 | `get_app_usage` | Screen time per app, most used first, from activity resume/pause, screen-off and reboot events. The home-screen launcher is left out. | `days` (1-7, default 1 = today since midnight)<br>`limit` (1-100, default 10)<br>`package_name` |
@@ -328,7 +347,7 @@ The module declares `PACKAGE_USAGE_STATS` for `get_app_usage`. A host that doesn
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `create_alarm` | Set an alarm in the clock app | `hour` (required, 0-23)<br>`minute` (required, 0-59)<br>`message`<br>`days` (comma-separated, e.g. `mon,wed`; empty means one-time) |
+| `create_alarm` | Set an alarm in the clock app | `hour` (required, 0-23)<br>`minute` (required, 0-59)<br>`message`<br>`days` (comma-separated, e.g. `mon,wed` or full names; empty means one-time; an unknown day is an error) |
 | `create_timer` | Start a countdown timer in the clock app | `seconds` (required, ≥ 1)<br>`message` |
 | `create_reminder` | Calendar event with an alert | `title` (required)<br>`datetime` (required, YYYY-MM-DD HH:mm)<br>`minutes_before` (≥ 0, default 10) |
 | `get_next_alarm` | Next scheduled alarm clock: `has_alarm`, `trigger_time` (ISO local), `trigger_millis`, `creator_package` | - |
@@ -431,10 +450,12 @@ Only the eight actions above are accepted, as full strings (for example `android
 
 **Needs:** `CAMERA`, plus `WRITE_EXTERNAL_STORAGE` on API 28. Photos are saved to `Pictures/droid-mcp` and videos to `Movies/droid-mcp`; `file_path` in the result is the MediaStore content URI.
 
+Android gives a background app the camera only through a foreground service of type `camera`, started or updated while the app was on screen. With `droid-mcp-server-service`, declare the type and return it from `extraForegroundTypes()`; the droid-mcp app does. After a reboot, open the app once.
+
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `take_photo` | Take a photo without a preview, preferring the back camera. Saves a full-resolution JPEG to the gallery. With `return_data`, also returns a downscaled copy as an image content block. | `return_data` (default false)<br>`max_dimension` (64-4096, default 1280)<br>`format` (`jpeg`/`png`, default `jpeg`)<br>`quality` (1-100, default 85; JPEG only) |
-| `capture_video` | Record an H.264 MP4 video without audio. The duration is counted from the first recorded frame; the call fails if the camera delivers no frame within 3 s. | `duration_sec` (1-60, default 10) |
+| `capture_video` | Record an H.264 MP4 video without audio, upright when the phone is held upright. The duration is counted from the first recorded frame; the call fails if the camera delivers no frame within 3 s. | `duration_sec` (1-60, default 10) |
 | `get_camera_capabilities` | Cameras with facing, flash and maximum resolution | - |
 
 `max_dimension`, `format` and `quality` apply only to the copy returned with `return_data`.
@@ -446,8 +467,11 @@ Only the eight actions above are accepted, as full strings (for example `android
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `capture_screen` | Screenshot saved to `Pictures/droid-mcp`. Returns the path and content URI, not the image itself. | `format` (`png`/`jpeg`, default `png`)<br>`quality` (1-100, default 90; JPEG only) |
+| `record_screen` | Video of the screen (H.264, no sound) saved to `Movies/droid-mcp`. Returns the path and content URI when done. | `duration_sec` (1-60, default 10) |
 
-On API 28 without `WRITE_EXTERNAL_STORAGE` it saves to the app cache (`saved_to = "cache"`). For an image returned inline, use `take_screenshot_via_a11y` or `capture_screen_quiet`.
+`record_screen` returns only when the time is up, so to record actions, send their calls in parallel. In the droid-mcp app, allow `record_screen` for an hour first: taps and typing are refused while an approval waits. The longer side is at most 1920 pixels. `capture_screen` fails while a recording runs. If the user stops screen capture early, what was recorded is kept and `stopped_early` is true.
+
+On API 28 without `WRITE_EXTERNAL_STORAGE` both save to the app cache (`saved_to = "cache"`). For an image returned inline, use `take_screenshot_via_a11y` or `capture_screen_quiet`.
 
 ## QR and Barcode
 
@@ -581,7 +605,7 @@ Android hides app overlays over system Settings and permission dialogs, so the g
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `install_apk` | Silent `pm install` | `path` (required, absolute, ends in `.apk`, no `..`)<br>`replace` (default true, adds `-r`) |
+| `install_apk` | Silent `pm install`. An APK outside `/data/local/tmp/` is copied there first, since the package installer can't read shared storage; the copy is deleted afterwards. | `path` (required, absolute, ends in `.apk`, no `..`)<br>`replace` (default true, adds `-r`) |
 | `uninstall_app` | Silent `pm uninstall` | `package_name` (required)<br>`keep_data` (default false; true adds `-k`) |
 | `clear_app_data` | `pm clear`: wipe data and cache | `package_name` (required) |
 | `force_stop_app` | `am force-stop` | `package_name` (required) |
@@ -596,7 +620,7 @@ Android hides app overlays over system Settings and permission dialogs, so the g
 | `get_top_window` | Foreground package and activity from `dumpsys window` | - |
 | `set_app_standby_bucket` | `am set-standby-bucket`. Idempotent. | `package_name` (required)<br>`bucket` (required, `active`/`working_set`/`frequent`/`rare`/`restricted`) |
 | `make_app_inactive` | `am set-inactive <pkg> true`. Idempotent. | `package_name` (required) |
-| `capture_screen_quiet` | `screencap -p` with no consent prompt or indicator, returned as a PNG image content block | `display` (≥ 0, default 0) |
+| `capture_screen_quiet` | `screencap -p` with no consent prompt or indicator, returned as a PNG image content block. Virtual displays can't be captured. | `display` (≥ 0, default 0) |
 | `run_shell` | Run a command the host allowlisted with `ShellAllowlist.set(...)`. Returns `exit_code`, `stdout`, `stderr` and truncation flags. | `command` (required)<br>`args` (array; argv form, no shell splitting)<br>`max_stdout_bytes` (1024-65536, default 8192; also caps stderr) |
 
 ---

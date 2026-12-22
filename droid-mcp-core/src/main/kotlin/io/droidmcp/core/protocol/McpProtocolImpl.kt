@@ -59,7 +59,9 @@ import kotlinx.serialization.json.*
  * client's capabilities in `params._meta` (`io.modelcontextprotocol/protocolVersion`,
  * `io.modelcontextprotocol/clientCapabilities`). A request without them is `-32602`; a version
  * outside [SUPPORTED_PROTOCOL_VERSIONS] is `-32022`, naming the supported ones. A legacy
- * `initialize` gets the same `-32022`, so an older client learns which version to speak.
+ * `initialize` gets the same `-32022`, so an older client learns which version to speak. The HTTP
+ * transport also serves those older clients ([LEGACY_PROTOCOL_VERSIONS]): it marks their requests
+ * as legacy, and they get `initialize` and `ping` but no elicitation and no change notifications.
  *
  * Every result carries `resultType` and the server's identity in
  * `_meta["io.modelcontextprotocol/serverInfo"]`; lists, `resources/read` and `server/discover` also
@@ -197,13 +199,16 @@ class McpProtocolImpl(
     /**
      * As [handleMessage], for a body the transport already parsed (it needs `method` first).
      * [clientStillValid] says whether the token that authenticated this request still works; a
-     * tool's question is only parked for the client while it does.
+     * tool's question is only parked for the client while it does. [legacy] serves the request to a
+     * client from before 2026-07-28: `initialize` and `ping` work, no envelope is needed, and tools
+     * can't ask the user anything ([elicit][io.droidmcp.core.elicit] returns null).
      */
     internal suspend fun handleParsed(
         element: JsonElement,
         clientLabel: String?,
         outbound: McpOutbound?,
         clientStillValid: () -> Boolean = { true },
+        legacy: Boolean = false,
     ): String {
         if (element is JsonArray) {
             return jsonRpcError(null, -32600, "Batch requests are not supported")
@@ -240,13 +245,22 @@ class McpProtocolImpl(
             else -> return jsonRpcError(id, -32602, "Invalid params: expected an object")
         }
 
-        // A client from before 2026-07-28 opens with initialize; the error names the versions we speak.
-        if (method == "initialize") {
-            return rejection(id, McpEnvelope.unsupportedVersion((params["protocolVersion"] as? JsonPrimitive)?.contentOrNull))
-        }
-        val envelope = when (val check = McpEnvelope.read(params)) {
-            is McpEnvelope.Rejection -> return rejection(id, check)
-            is McpEnvelope.Request -> check
+        val envelope = if (legacy) {
+            when (method) {
+                "initialize" -> return handleInitialize(id, params)
+                "ping" -> return jsonRpcResponse(id, JsonObject(emptyMap()))
+                "server/discover" -> return jsonRpcError(id, -32601, "Method not found: $method")
+            }
+            McpEnvelope.LEGACY
+        } else {
+            // A client from before 2026-07-28 opens with initialize; the error names the versions we speak.
+            if (method == "initialize") {
+                return rejection(id, McpEnvelope.unsupportedVersion((params["protocolVersion"] as? JsonPrimitive)?.contentOrNull))
+            }
+            when (val check = McpEnvelope.read(params)) {
+                is McpEnvelope.Rejection -> return rejection(id, check)
+                is McpEnvelope.Request -> check
+            }
         }
 
         return try {
@@ -267,7 +281,8 @@ class McpProtocolImpl(
         } catch (e: InvalidParamsException) {
             jsonRpcError(id, -32602, "Invalid params: ${e.message}")
         } catch (e: ResourceNotFoundException) {
-            jsonRpcError(id, -32602, "Resource not found", buildJsonObject { put("uri", e.uri) })
+            // -32002 until 2026-07-28.
+            jsonRpcError(id, if (legacy) -32002 else -32602, "Resource not found", buildJsonObject { put("uri", e.uri) })
         } catch (_: Exception) {
             jsonRpcError(id, -32603, "Internal error")
         }
@@ -275,6 +290,33 @@ class McpProtocolImpl(
 
     private fun rejection(id: JsonElement?, rejection: McpEnvelope.Rejection): String =
         jsonRpcError(id, rejection.code, rejection.message, rejection.data)
+
+    /**
+     * The handshake of an older client: agrees on its version when it is one of
+     * [LEGACY_PROTOCOL_VERSIONS], else offers the newest of them. Nothing is remembered, since each
+     * later request stands alone. Change notifications need a server stream these clients
+     * don't get, so none are advertised.
+     */
+    private fun handleInitialize(id: JsonElement?, params: JsonObject): String {
+        val requested = (params["protocolVersion"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            ?: return jsonRpcError(id, -32602, "Invalid params: missing or non-string protocolVersion")
+        return jsonRpcResponse(id, buildJsonObject {
+            put("protocolVersion", requested.takeIf { it in LEGACY_PROTOCOL_VERSIONS } ?: LEGACY_PROTOCOL_VERSIONS.first())
+            putJsonObject("capabilities") {
+                putJsonObject("tools") { put("listChanged", false) }
+                putJsonObject("resources") {
+                    put("subscribe", false)
+                    put("listChanged", false)
+                }
+                putJsonObject("prompts") { put("listChanged", false) }
+                putJsonObject("completions") {}
+            }
+            putJsonObject("serverInfo") {
+                put("name", serverName)
+                put("version", serverVersion)
+            }
+        })
+    }
 
     private fun handleDiscover(id: JsonElement?): String =
         complete(id, LIST_TTL_MS) {
@@ -492,6 +534,11 @@ class McpProtocolImpl(
         provider?.let { registry.confirmAccess(it.requiredTools, mapOf("uri" to uri), clientLabel) }?.let { declined ->
             audit(declined)
             return jsonRpcError(id, REQUEST_DECLINED, declined.errorMessage ?: "Resource read declined")
+        }
+        // Approving can take a minute; the resource may have been switched off, or taken from this client, meanwhile.
+        if (provider != null && resources.providerFor(uri, visibleToolNames(clientLabel)) !== provider) {
+            audit(ToolResult.error("resource_not_found", uri))
+            return jsonRpcError(id, REQUEST_DECLINED, "The resource is no longer available to this client")
         }
         val outcome = provider?.let { onIo { it.read(uri) } }
         if (provider != null && outcome == null) {
@@ -775,7 +822,7 @@ class McpProtocolImpl(
         var context: CoroutineContext = ProgressSink { update -> call.progress?.invoke(update) }
         if (envelope.formElicitation) context += ElicitationSink { message, schema -> call.ask(message, schema) }
         call.job = callScope.async(context, start = CoroutineStart.LAZY) {
-            registry.executeTool(toolName, arguments, clientLabel)
+            registry.executeTool(toolName, arguments, clientLabel) { clientStillValid() && allowedFor(clientLabel, it) }
         }
         return serveToolCall(call, id, params, outbound)
     }
@@ -1063,6 +1110,13 @@ class McpProtocolImpl(
          * `_meta` (and over HTTP in the `MCP-Protocol-Version` header); others get `-32022`.
          */
         val SUPPORTED_PROTOCOL_VERSIONS: List<String> = listOf("2026-07-28")
+
+        /**
+         * Older revisions, newest first, that the HTTP transport also serves to clients that open
+         * with `initialize`: tools, resources, prompts and completions, without elicitation,
+         * subscriptions or list-change notifications.
+         */
+        val LEGACY_PROTOCOL_VERSIONS: List<String> = listOf("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 
         /** Error code recorded in the audit log for a `tools/call` the [ClientToolPolicy] refused. */
         const val TOOL_NOT_ALLOWED = "tool_not_allowed"

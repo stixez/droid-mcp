@@ -74,8 +74,11 @@ class TokenStore(seedPrimary: String? = null) {
     /**
      * Mint a token for a named client. Re-pairing an existing label replaces its
      * token (and invalidates the previous one). Returns the new token.
+     * @throws IllegalArgumentException if [label] is blank or [PRIMARY_LABEL], which names the
+     *   primary token: a client called that would share its audit entries and approvals.
      */
     fun pair(label: String): String {
+        requireClientLabel(label)
         val token = generateToken()
         clients[label] = PairedClient(label, token, System.currentTimeMillis())
         return token
@@ -86,10 +89,14 @@ class TokenStore(seedPrimary: String? = null) {
      * existing [token] so the client doesn't have to re-pair. Replaces any client with that label.
      */
     fun restore(client: PairedClient) {
-        require(client.label.isNotBlank()) { "label must not be blank" }
+        requireClientLabel(client.label)
         require(client.token.isNotBlank()) { "token must not be blank" }
-        require(client.label != PRIMARY_LABEL) { "\"$PRIMARY_LABEL\" is reserved for the primary token" }
         clients[client.label] = client
+    }
+
+    private fun requireClientLabel(label: String) {
+        require(label.isNotBlank()) { "label must not be blank" }
+        require(label != PRIMARY_LABEL) { "\"$PRIMARY_LABEL\" is reserved for the primary token" }
     }
 
     /** Revoke a client's token. @return true if a client with that label existed. */

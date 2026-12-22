@@ -5,6 +5,7 @@ public abstract class io/droidmcp/server/DroidMcpServerService : android/app/Ser
 	public fun <init> ()V
 	protected fun buildNotification ()Landroid/app/Notification;
 	protected abstract fun createServer ()Lio/droidmcp/core/DroidMcp;
+	protected fun extraForegroundTypes ()I
 	protected fun getNotificationText ()Ljava/lang/String;
 	protected fun getNotificationTitle ()Ljava/lang/String;
 	protected fun getSmallIconRes ()I
@@ -14,6 +15,7 @@ public abstract class io/droidmcp/server/DroidMcpServerService : android/app/Ser
 	protected fun onServerStarted (Lio/droidmcp/core/DroidMcp;)V
 	protected fun onServerStopped ()V
 	public fun onStartCommand (Landroid/content/Intent;II)I
+	protected final fun refreshForegroundTypes ()V
 }
 
 public final class io/droidmcp/server/DroidMcpServerService$Companion {

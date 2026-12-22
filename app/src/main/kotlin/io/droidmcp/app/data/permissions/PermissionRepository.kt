@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.asStateFlow
 interface PermissionSource {
     val granted: StateFlow<Set<String>>
 
+    /** The [granted] ones that could be allowed further ([Capability.isPartial]). */
+    val partial: StateFlow<Set<String>>
+
     /** Re-check every capability. Cheap; call it whenever the user may have changed something. */
     fun refresh()
 }
@@ -20,17 +23,21 @@ interface PermissionSource {
  */
 class PermissionRepository(private val context: Context) : PermissionSource {
 
-    private val _granted = MutableStateFlow(check())
+    private val _granted = MutableStateFlow(check { it.isGranted })
     override val granted: StateFlow<Set<String>> = _granted.asStateFlow()
 
+    private val _partial = MutableStateFlow(_granted.value intersect check { it.isPartial })
+    override val partial: StateFlow<Set<String>> = _partial.asStateFlow()
+
     override fun refresh() {
-        _granted.value = check()
+        _granted.value = check { it.isGranted }
+        _partial.value = _granted.value intersect check { it.isPartial }
     }
 
-    private fun check(): Set<String> = Capabilities.all
+    private fun check(test: (Capability) -> (Context) -> Boolean): Set<String> = Capabilities.all
         .filter { capability ->
             try {
-                capability.isGranted(context)
+                test(capability)(context)
             } catch (e: Exception) {
                 // A vendor ROM throwing from a Settings query must not take the app down.
                 Log.w(TAG, "Couldn't check ${capability.id}", e)

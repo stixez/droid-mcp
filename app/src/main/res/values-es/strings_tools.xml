@@ -90,7 +90,7 @@
     <string name="group_clipboard">Portapapeles</string>
     <string name="group_accessibility">Control de pantalla</string>
     <string name="group_ime">Teclado</string>
-    <string name="group_screenshot">Capturas de pantalla</string>
+    <string name="group_screenshot">Capturas y grabación</string>
     <string name="group_print">Impresión</string>
     <string name="group_guide">Señalar y esperar</string>
 
@@ -109,4 +109,6 @@
 
     <!-- Tool groups: advanced -->
     <string name="group_shell">Shell (Shizuku o root)</string>
+    <string name="group_calls">Llamadas</string>
+    <string name="group_health_connect">Health Connect</string>
 </resources>

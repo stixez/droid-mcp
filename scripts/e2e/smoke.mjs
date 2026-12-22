@@ -1,4 +1,4 @@
-// End-to-end MCP 2026-07-28 check against a running droid-mcp server, the way a desktop client talks to it.
+// End-to-end MCP check (2026-07-28 and older clients) against a running droid-mcp server, the way a desktop client talks to it.
 //
 //   node scripts/e2e/smoke.mjs <url> <token>
 //
@@ -47,9 +47,11 @@ function envelope(method, params = {}) {
 }
 
 /** One JSON-RPC request. Returns the HTTP status, and the result or the error. */
-async function send(method, params, { auth = token, allowError = false, raw = false } = {}) {
+async function send(method, params, { auth = token, allowError = false, raw = false, version } = {}) {
   const id = nextId++
   const { headers, params: wrapped } = raw ? { headers: { 'content-type': 'application/json' }, params } : envelope(method, params)
+  // From 2025-06-18 on, a client names the agreed version on every request after initialize.
+  if (raw && version >= '2025-06-18') headers['mcp-protocol-version'] = version
   if (auth) headers.authorization = `Bearer ${auth}`
   const body = { jsonrpc: '2.0', id, method, ...(wrapped === undefined ? {} : { params: wrapped }) }
   const res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })
@@ -77,8 +79,23 @@ check(anonymous.status === 401, `refuses a request without the token (${anonymou
 const wrong = await send('server/discover', {}, { auth: 'not-the-token' })
 check(wrong.status === 401, `refuses a wrong token (${wrong.status})`)
 
-const legacy = await send('initialize', { protocolVersion: '2025-06-18', capabilities: {} }, { raw: true, allowError: true })
-check(legacy.status === 400 && legacy.error?.code === -32022, `a legacy initialize is told to speak ${legacy.error?.data?.supported}`)
+// An older client: initialize, then plain requests without the envelope or the Mcp-* headers.
+for (const version of ['2024-11-05', '2025-06-18']) {
+  const legacyAnonymous = await send('initialize', { protocolVersion: version, capabilities: {} }, { raw: true, auth: null })
+  check(legacyAnonymous.status === 401, `refuses a ${version} client without the token`)
+  const init = await send('initialize', { protocolVersion: version, capabilities: {}, clientInfo: { name: 'old', version: '1' } }, { raw: true })
+  check(init.result?.protocolVersion === version && !init.headers.get('mcp-session-id'), `a ${version} client can initialize`)
+  const initialized = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+  })
+  check(initialized.status === 202, 'notifications/initialized is accepted')
+  const listed = await send('tools/list', undefined, { raw: true, version })
+  check(listed.result?.tools?.length >= 20, `a ${version} client lists ${listed.result?.tools?.length} tools`)
+  const called = await send('tools/call', { name: 'get_device_info', arguments: {} }, { raw: true, version })
+  check(called.result && !called.result.isError, `a ${version} client calls a tool`)
+}
 
 const discover = await send('server/discover', {})
 const serverInfo = discover.result?._meta?.['io.modelcontextprotocol/serverInfo']

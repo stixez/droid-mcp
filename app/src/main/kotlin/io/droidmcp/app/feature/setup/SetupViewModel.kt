@@ -7,6 +7,7 @@ import io.droidmcp.app.data.permissions.PermissionSource
 import io.droidmcp.app.data.settings.SettingsStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -23,11 +24,11 @@ class SetupViewModel(
 
     init {
         viewModelScope.launch {
-            permissions.granted.collect { granted ->
+            combine(permissions.granted, permissions.partial) { granted, partial -> granted to partial }.collect { (granted, partial) ->
                 // Recounted on every change: some modules add write tools only once write access is granted.
                 val (toolCounts, ready) = withContext(background) { countByCapability() to countReady(granted) }
                 setState {
-                    copy(sections = buildSections(Capabilities.all, granted, toolCounts), readyTools = ready)
+                    copy(sections = buildSections(Capabilities.all, granted, toolCounts, partial), readyTools = ready)
                 }
             }
         }
@@ -36,6 +37,7 @@ class SetupViewModel(
     override fun onIntent(intent: SetupIntent) {
         when (intent) {
             is SetupIntent.Grant -> emit(SetupEffect.LaunchGrant(Capabilities.get(intent.id)))
+            is SetupIntent.GrantMore -> Capabilities.get(intent.id).let { emit(SetupEffect.LaunchGrant(it, it.grantMore)) }
             SetupIntent.Refresh -> permissions.refresh()
             SetupIntent.OpenAppInfo -> emit(SetupEffect.LaunchAppInfo)
             SetupIntent.Finish -> viewModelScope.launch {

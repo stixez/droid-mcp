@@ -15,7 +15,7 @@ Root only adds what you allowlist for `run_shell` (writing `/system`, reading ot
 
 ## Setup: Shizuku
 
-1. Add `implementation("com.github.stixez.droid-mcp:droid-mcp-shizuku:0.19.0")`.
+1. Add `implementation("com.github.stixez.droid-mcp:droid-mcp-shizuku:0.20.0")`.
 2. Declare the provider in your manifest (its authority must use your application ID):
 
    ```xml
@@ -48,7 +48,7 @@ R8 rules ship with the module.
 
 ## Setup: root
 
-1. Add `implementation("com.github.stixez.droid-mcp:droid-mcp-root:0.19.0")` (libsu comes from JitPack).
+1. Add `implementation("com.github.stixez.droid-mcp:droid-mcp-root:0.20.0")` (libsu comes from JitPack).
 2. Ask for root, then register:
 
    ```kotlin
@@ -93,7 +93,7 @@ The token is the only thing in front of these tools. Without `run_shell` they ca
 
 **`ShellPolicy`**, passed to `all(context, policy)`:
 
-- `RECOMMENDED` (default) blocks setting keys for accessibility, notification access, keyboards, ADB, developer options, unknown sources and package verification. It also blocks granting `WRITE_SECURE_SETTINGS`, `READ_LOGS`, `DUMP`, `PACKAGE_USAGE_STATS`, `INTERACT_ACROSS_USERS`, `SET_PROCESS_LIMIT` and `CHANGE_CONFIGURATION`.
+- `RECOMMENDED` (default) blocks setting keys for accessibility, notification access, keyboards, autofill, passkey and assistant services, the system proxy, private DNS, ADB, developer options, unknown sources and package verification. It also blocks granting `WRITE_SECURE_SETTINGS`, `READ_LOGS`, `DUMP`, `PACKAGE_USAGE_STATS`, `INTERACT_ACROSS_USERS`, `SET_PROCESS_LIMIT` and `CHANGE_CONFIGURATION`.
 - `PERMISSIVE` blocks nothing.
 - `ShellPolicy(deniedSettingKeys, deniedPermissions)` takes your own lists; start from the `RECOMMENDED_*` sets.
 

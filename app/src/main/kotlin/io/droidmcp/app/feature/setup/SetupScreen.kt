@@ -78,7 +78,7 @@ fun SetupRoute(viewModel: SetupViewModel, onFinished: () -> Unit, onBack: () -> 
     LaunchedEffect(viewModel) {
         viewModel.effects.collect { effect ->
             when (effect) {
-                is SetupEffect.LaunchGrant -> grant(effect.capability)
+                is SetupEffect.LaunchGrant -> grant(effect.capability.copy(grant = effect.method))
                 SetupEffect.LaunchAppInfo -> context.openAppInfo()
                 SetupEffect.Finished -> onFinished()
             }
@@ -114,7 +114,11 @@ fun SetupScreen(state: SetupState, onIntent: (SetupIntent) -> Unit, onBack: () -
                     SettingsGroup {
                         section.items.forEachIndexed { index, item ->
                             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surface, thickness = 2.dp)
-                            CapabilityRow(item = item, onGrant = { onIntent(SetupIntent.Grant(item.capability.id)) })
+                            CapabilityRow(
+                                item = item,
+                                onGrant = { onIntent(SetupIntent.Grant(item.capability.id)) },
+                                onGrantMore = { onIntent(SetupIntent.GrantMore(item.capability.id)) },
+                            )
                         }
                     }
                 }
@@ -209,7 +213,7 @@ private fun Header(state: SetupState, onBack: () -> Unit) {
 }
 
 @Composable
-private fun CapabilityRow(item: CapabilityItem, onGrant: () -> Unit) {
+private fun CapabilityRow(item: CapabilityItem, onGrant: () -> Unit, onGrantMore: () -> Unit) {
     val capability = item.capability
     Row(
         Modifier
@@ -248,6 +252,11 @@ private fun CapabilityRow(item: CapabilityItem, onGrant: () -> Unit) {
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+            }
+            if (item.partial) {
+                TextButton(onClick = onGrantMore, contentPadding = PaddingValues(horizontal = 0.dp)) {
+                    Text(stringResource(R.string.setup_allow_more))
+                }
             }
         }
         Spacer(Modifier.width(12.dp))

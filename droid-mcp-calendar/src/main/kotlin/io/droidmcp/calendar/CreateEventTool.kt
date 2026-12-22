@@ -10,9 +10,10 @@ import java.util.*
 
 /**
  * Inserts a new event into `CalendarContract.Events` via `ContentResolver`. Requires
- * `WRITE_CALENDAR` (plus `READ_CALENDAR` for the default-calendar lookup). `start`/`end` are
+ * `WRITE_CALENDAR` and `READ_CALENDAR` (to look the calendar up). `start`/`end` are
  * parsed strictly as `yyyy-MM-dd HH:mm` (device timezone; impossible dates and trailing text are
- * rejected) and `end` must be after `start`. When `calendar_id` is omitted it falls back to the
+ * rejected) and `end` must be after `start`. A `calendar_id` must name an existing calendar the user
+ * can add events to. When `calendar_id` is omitted it falls back to the
  * primary calendar, else the first visible calendar with at least contributor access (see
  * [CalendarSupport.findWritableCalendarId]). Output: `event_id` (the inserted row id, may be null if the URI
  * lacks a numeric segment), plus echoed `title`, `start`, and `end`.
@@ -53,8 +54,18 @@ class CreateEventTool(private val context: Context) : McpTool {
             return ToolResult.error("end must be after start")
         }
 
-        val calendarId = (params["calendar_id"] as? Number)?.toLong() ?: CalendarSupport.findWritableCalendarId(context)
-            ?: return ToolResult.error("No writable calendar found on device")
+        val requested = params["calendar_id"]
+        val calendarId = if (requested == null) {
+            CalendarSupport.findWritableCalendarId(context) ?: return ToolResult.error("No writable calendar found on device")
+        } else {
+            val id = CalendarUtils.parseId(requested) ?: return ToolResult.error("calendar_id must be a calendar id from list_calendars")
+            // The provider accepts any id: the event would be stored but never shown or synced.
+            val access = CalendarUtils.calendarAccessLevel(context, id) ?: return ToolResult.error("Calendar not found with ID: $id. Use list_calendars.")
+            if (access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) {
+                return ToolResult.error("Calendar $id is read-only. Pick one from list_calendars with writable_only.")
+            }
+            id
+        }
 
         val values = ContentValues().apply {
             put(CalendarContract.Events.CALENDAR_ID, calendarId)

@@ -366,7 +366,7 @@ class NewFeatureLogicTest {
             .filter { it.isNotBlank() && !it.startsWith(" ") && !it.startsWith("#") }
             .map { it.substringBefore(' ') }
             .toSet()
-        assertThat(contract).containsAtLeastElementsIn(ConfirmationCenter.UI_DRIVERS)
+        assertThat(contract).containsAtLeastElementsIn(ConfirmationCenter.UI_DRIVERS + ConfirmationCenter.ALWAYS_ASK)
     }
 }
 
@@ -433,6 +433,23 @@ class NetworkTrustTest {
         assertThat(verdict(wired, trusted)).isNull()
     }
 
+    @Test fun `every connected network has to be trusted`() {
+        val wired = LocalNetwork("192.168.2.9", onWifi = true, wired = true, fingerprint = "gw=192.168.2.1;net=192.168.2.0/24")
+        val both = home.copy(others = listOf(wired))
+        assertThat(verdict(both, plain)?.reason).isEqualTo(WIRED_REASON)
+        assertThat(verdict(both, trustNetwork(both, plain)!!)).isNull()
+        assertThat(verdict(both, plain.copy(trustedWifiOnly = true))).isNotNull()
+        // A second Wi-Fi, which Android doesn't name, and one with IPv6 only next to mobile data.
+        val second = LocalNetwork("10.9.0.4", onWifi = true)
+        assertThat(verdict(home.copy(others = listOf(second)), plain)?.reason).contains("second Wi-Fi")
+        assertThat(verdict(home.copy(others = listOf(second)), plain.copy(trustedWifiOnly = true))?.canServeHere).isFalse()
+        val ipv6Only = LocalNetwork(null, onWifi = true, ssid = "Cafe", connection = 3)
+        val onMobile = mobile.copy(others = listOf(ipv6Only))
+        assertThat(verdict(onMobile, plain)?.canServeHere).isTrue()
+        assertThat(verdict(onMobile, plain, here = onMobile.hereKey)).isNull()
+        assertThat(verdict(mobile, plain)).isNull()
+    }
+
     @Test fun `trusting records the name and the fingerprint`() {
         val cafe = cafe.copy(fingerprint = "gw=10.0.0.1;net=10.0.0.0/24")
         val s = trustNetwork(cafe, plain)!!
@@ -450,12 +467,20 @@ class NetworkTrustTest {
     }
 
     @Test fun `approved while hidden stays approved when the name shows`() {
-        val approved = plain.copy(trustedFingerprints = mapOf("gw=10.0.0.1;net=10.0.0.0/24" to ""))
-        val named = cafe.copy(fingerprint = "gw=10.0.0.1;net=10.0.0.0/24")
-        assertThat(verdict(named, approved)).isNull()
-        val learned = learnTrust(named, approved, servedHere = null)!!
+        val print = "gw=10.0.0.1;net=10.0.0.0/24"
+        val unnamed = hidden.copy(fingerprint = print, connection = 7)
+        val approved = trustNetwork(unnamed, plain)!!
+        assertThat(approved.trustedFingerprints).containsExactly(print, "")
+        val named = unnamed.copy(ssid = "Cafe")
+        assertThat(verdict(named, approved, here = unnamed.hereKey)).isNull()
+        val learned = learnTrust(named, approved, servedHere = unnamed.hereKey)!!
         assertThat(learned.trustedNetworks).contains("Cafe")
-        assertThat(learned.trustedFingerprints).containsExactly("gw=10.0.0.1;net=10.0.0.0/24", "Cafe")
+        assertThat(learned.trustedFingerprints).containsExactly(print, "Cafe")
+        // Another connection with the same router and subnet: its name was never approved.
+        val other = named.copy(ssid = "Airport", connection = 8)
+        assertThat(verdict(other, approved, here = unnamed.hereKey)?.canServeHere).isTrue()
+        assertThat(learnTrust(other, approved, servedHere = unnamed.hereKey)).isNull()
+        assertThat(verdict(named, approved)?.canServeHere).isTrue()
         // Same for an address-only approval.
         assertThat(verdict(cafe, plain, here = "10.0.0.7")).isNull()
         assertThat(learnTrust(cafe, plain, servedHere = "10.0.0.7")?.trustedNetworks).contains("Cafe")

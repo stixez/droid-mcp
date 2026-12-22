@@ -28,6 +28,14 @@ class CalendarWriteToolsTest {
     }
 
     @Test
+    fun `create_event refuses an unknown or malformed calendar`() = runTest {
+        val create = CreateEventTool(mockk(relaxed = true))
+        val event = mapOf("title" to "Lunch", "start" to "2026-05-01 12:00", "end" to "2026-05-01 13:00")
+        assertThat(create.execute(event + ("calendar_id" to 99)).errorMessage).startsWith("Calendar not found with ID: 99")
+        assertThat(create.execute(event + ("calendar_id" to "work")).errorMessage).startsWith("calendar_id must be")
+    }
+
+    @Test
     fun `write tools advertise destructive and idempotent hints`() {
         listOf(update, delete).forEach {
             assertThat(it.annotations.destructiveHint).isTrue()

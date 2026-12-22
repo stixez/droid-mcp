@@ -39,10 +39,25 @@ public final class io/droidmcp/telephony/GetSimInfoTool : io/droidmcp/core/McpTo
 	public fun getParameters ()Ljava/util/List;
 }
 
+public final class io/droidmcp/telephony/MakeCallTool : io/droidmcp/core/McpTool {
+	public static final field POLL_MS J
+	public static final field START_POLLS I
+	public fun <init> (Landroid/content/Context;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
 public final class io/droidmcp/telephony/TelephonyTools {
 	public static final field INSTANCE Lio/droidmcp/telephony/TelephonyTools;
 	public final fun all (Landroid/content/Context;)Ljava/util/List;
+	public final fun callTools (Landroid/content/Context;)Ljava/util/List;
+	public final fun canCall (Landroid/content/Context;)Z
 	public final fun hasPermissions (Landroid/content/Context;)Z
+	public final fun readTools (Landroid/content/Context;)Ljava/util/List;
 	public final fun requiredPermissions ()Ljava/util/List;
 }
 

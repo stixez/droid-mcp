@@ -701,6 +701,7 @@ public final class io/droidmcp/core/protocol/McpProtocolImpl : io/droidmcp/core/
 }
 
 public final class io/droidmcp/core/protocol/McpProtocolImpl$Companion {
+	public final fun getLEGACY_PROTOCOL_VERSIONS ()Ljava/util/List;
 	public final fun getSUPPORTED_PROTOCOL_VERSIONS ()Ljava/util/List;
 }
 

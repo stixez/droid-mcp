@@ -41,21 +41,31 @@ internal object McpEnvelope {
     /** A request the envelope rules reject, as a JSON-RPC error. */
     class Rejection(val code: Int, val message: String, val data: JsonElement? = null) : Check
 
-    /** The envelope in [params], or why it is unacceptable. */
-    fun read(params: JsonObject): Check {
+    /** Stands in for the envelope of a request from an older client, which declares nothing per request. */
+    val LEGACY = Request(protocolVersion = "", clientCapabilities = JsonObject(emptyMap()))
+
+    /** Whether [params] name a protocol version in `_meta`, as only 2026-07-28 and later clients do. */
+    fun isPresent(params: JsonObject?): Boolean =
+        (params?.get("_meta") as? JsonObject)?.containsKey(PROTOCOL_VERSION) == true
+
+    /**
+     * The envelope in [params], or why it is unacceptable. [alsoSupported] are older versions the
+     * transport serves through `initialize`, named next to ours when the version is refused.
+     */
+    fun read(params: JsonObject, alsoSupported: List<String> = emptyList()): Check {
         val meta = params["_meta"] as? JsonObject
         val version = (meta?.get(PROTOCOL_VERSION) as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?: return Rejection(-32602, "Invalid params: _meta must carry $PROTOCOL_VERSION")
         val capabilities = meta[CLIENT_CAPABILITIES] as? JsonObject
             ?: return Rejection(-32602, "Invalid params: _meta must carry $CLIENT_CAPABILITIES")
-        if (version !in McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS) return unsupportedVersion(version)
+        if (version !in McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS) return unsupportedVersion(version, alsoSupported)
         return Request(version, capabilities)
     }
 
     /** `-32022`, naming the versions this server speaks. */
-    fun unsupportedVersion(requested: String?): Rejection =
+    fun unsupportedVersion(requested: String?, alsoSupported: List<String> = emptyList()): Rejection =
         Rejection(UNSUPPORTED_PROTOCOL_VERSION, "Unsupported protocol version", buildJsonObject {
-            putJsonArray("supported") { McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS.forEach { add(JsonPrimitive(it)) } }
+            putJsonArray("supported") { (McpProtocolImpl.SUPPORTED_PROTOCOL_VERSIONS + alsoSupported).forEach { add(JsonPrimitive(it)) } }
             if (requested != null) put("requested", requested)
         })
 }

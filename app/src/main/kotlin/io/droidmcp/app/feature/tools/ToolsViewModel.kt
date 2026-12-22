@@ -66,7 +66,8 @@ class ToolsViewModel(
                 copy(expanded = if (intent.groupId in expanded) expanded - intent.groupId else expanded + intent.groupId)
             }
             is ToolsIntent.SetGroupEnabled -> {
-                val group = currentState.groups.firstOrNull { it.id == intent.groupId } ?: return
+                // As shown: during a search the switch covers the listed tools, not the hidden rest.
+                val group = currentState.visibleGroups.firstOrNull { it.id == intent.groupId } ?: return
                 applyEnabled(group.tools.map { it.name }.toSet(), intent.enabled)
             }
             is ToolsIntent.SetToolEnabled -> applyEnabled(setOf(intent.name), intent.enabled)

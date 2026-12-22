@@ -127,7 +127,8 @@ class GetCurrentLocationTool(private val context: Context) : McpTool {
 
         return ToolResult.error(
             "No location fix within ${FRESH_FIX_TIMEOUT_MS / 1000}s: nothing cached and no provider " +
-                "produced a fix. Check that location is on and the device can see GPS or a network."
+                "produced a fix. Check that location is on and the device can see GPS or a network. If the app is " +
+                "in the background, open it on the phone and try again: Android may be hiding the location from it."
         )
     }
 

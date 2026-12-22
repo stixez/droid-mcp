@@ -79,8 +79,43 @@ class ShellToolsTest {
     @Test
     fun `install_apk default is replace=true (adds -r)`() = runTest {
         val shell = FakeShellBackend().apply { stubAlwaysSucceed("Success: \n") }
-        InstallApkTool(shell).execute(mapOf("path" to "/sdcard/test.apk"))
-        assertThat(shell.invocations.single()).isEqualTo("pm" to listOf("install", "-r", "/sdcard/test.apk"))
+        InstallApkTool(shell).execute(mapOf("path" to "/data/local/tmp/test.apk"))
+        assertThat(shell.invocations.single()).isEqualTo("pm" to listOf("install", "-r", "/data/local/tmp/test.apk"))
+    }
+
+    @Test
+    fun `install_apk installs a copy the package installer can read, then deletes it`() = runTest {
+        val shell = FakeShellBackend().apply { stubAlwaysSucceed("Success") }
+        val result = InstallApkTool(shell).execute(mapOf("path" to "/sdcard/Download/test.apk"))
+        assertThat(result.data).containsEntry("path", "/sdcard/Download/test.apk")
+        val (copy, install, delete) = shell.invocations
+        val staged = copy.second.last()
+        assertThat(staged).startsWith("/data/local/tmp/droid-mcp-")
+        assertThat(copy).isEqualTo("cp" to listOf("/sdcard/Download/test.apk", staged))
+        assertThat(install).isEqualTo("pm" to listOf("install", "-r", staged))
+        assertThat(delete).isEqualTo("rm" to listOf("-f", staged))
+    }
+
+    @Test
+    fun `install_apk reports an unreadable file and still cleans up`() = runTest {
+        val shell = FakeShellBackend().apply { stubAlwaysFail("cp: No such file or directory") }
+        val result = InstallApkTool(shell).execute(mapOf("path" to "/sdcard/none.apk"))
+        assertThat(result.errorMessage).contains("Can't read /sdcard/none.apk: cp: No such file")
+        assertThat(shell.invocations.map { it.first }).containsExactly("cp", "rm").inOrder()
+    }
+
+    @Test
+    fun `capture_screen_quiet passes the physical id of another display`() = runTest {
+        val dump = "DisplayViewport{type=INTERNAL, valid=true, isActive=true, displayId=0, uniqueId='local:4619827259835644672', physicalPort=0}\n" +
+            "DisplayViewport{type=EXTERNAL, valid=true, isActive=true, displayId=2, uniqueId='local:4619827551948147201', physicalPort=1}\n" +
+            "DisplayViewport{type=VIRTUAL, valid=true, isActive=true, displayId=5, uniqueId='virtual:com.x,1,screen,0'}"
+        val shell = FakeShellBackend().apply { stub("dumpsys", listOf("display"), ShellResult.ofText(0, dump, "")) }
+        CaptureScreenQuietTool(shell, sdk = 34).execute(mapOf("display" to 2))
+        assertThat(shell.invocations.last()).isEqualTo("screencap" to listOf("-p", "-d", "4619827551948147201"))
+        val virtual = CaptureScreenQuietTool(shell, sdk = 34).execute(mapOf("display" to 5))
+        assertThat(virtual.errorMessage).contains("No physical display with id 5")
+        CaptureScreenQuietTool(shell, sdk = 28).execute(mapOf("display" to 2))
+        assertThat(shell.invocations.last()).isEqualTo("screencap" to listOf("-p", "-d", "2"))
     }
 
     @Test
@@ -100,6 +135,11 @@ class ShellToolsTest {
         val policy = ShellPolicy.RECOMMENDED
         val put = PutSecureSettingTool(shell, policy).execute(mapOf("key" to "ENABLED_ACCESSIBILITY_SERVICES", "value" to "x/y"))
         assertThat(put.errorMessage).contains("denied_by_policy")
+        for (key in listOf("autofill_service", "credential_service", "assistant", "private_dns_specifier")) {
+            assertThat(policy.isSettingKeyDenied(key)).isTrue()
+        }
+        val proxy = PutGlobalSettingTool(shell, policy).execute(mapOf("key" to "http_proxy", "value" to "10.0.0.9:8080"))
+        assertThat(proxy.errorMessage).contains("denied_by_policy")
         val grant = GrantPermissionTool(shell, policy).execute(mapOf(
             "package_name" to "com.x",
             "permission" to "android.permission.WRITE_SECURE_SETTINGS",
