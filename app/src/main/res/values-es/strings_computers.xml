@@ -84,4 +84,10 @@
     <string name="computers_approvals_every_subtitle">También al leer, como mensajes o el nivel de batería</string>
     <string name="computers_approvals_summary_risky">Pregunta antes de acciones arriesgadas</string>
     <string name="computers_approvals_summary_every">Pregunta antes de cada llamada</string>
+    <string name="computers_presets_title">Conjuntos predefinidos</string>
+    <string name="computers_presets_note">Incluye las herramientas activadas ahora. Vuelve a elegirlo después de permitir más.</string>
+    <string name="computers_preset_messages">Mensajes y calendario</string>
+    <string name="computers_preset_screen">Control de pantalla</string>
+    <string name="computers_preset_files">Fotos y archivos</string>
+    <string name="computers_preset_status">Estado del móvil</string>
 </resources>

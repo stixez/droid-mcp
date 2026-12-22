@@ -29,6 +29,7 @@ include(
     ":droid-mcp-media",
     ":droid-mcp-location",
     ":droid-mcp-health",
+    ":droid-mcp-health-connect",
     ":droid-mcp-clipboard",
     ":droid-mcp-apps",
     ":droid-mcp-alarms",

@@ -87,7 +87,7 @@ class GetStepCountTool(private val context: Context) : McpTool {
             "steps_since_reboot" to steps.toLong(),
             "timestamp" to now,
             "note" to "This is the cumulative step count since last device reboot. " +
-                      "For per-day historical data, Health Connect integration is needed.",
+                      "For steps by day use get_health_summary, if it is available.",
         ))
     }
 }

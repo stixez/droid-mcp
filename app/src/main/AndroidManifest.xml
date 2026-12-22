@@ -44,6 +44,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Why the app reads health data; Android 14+ opens it from the Health Connect permission screen. -->
+        <activity
+            android:name=".HealthPermissionActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:theme="@style/Theme.DroidMcp">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity>
+
         <!-- Keeps the MCP HTTP server alive while the phone is locked or the app is closed. -->
         <service
             android:name=".service.McpServerService"

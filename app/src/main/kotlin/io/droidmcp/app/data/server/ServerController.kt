@@ -763,7 +763,8 @@ class ServerController(
                     markUsed()
                     // Whatever the level: the confirmer refuses these while another approval
                     // waits, so no model can tap "Allow" on someone else's request.
-                    drivesUiWhilePending(tool) || needsApproval(computers, label, askFirst, isRisky(tool))
+                    drivesUiWhilePending(tool) || tool.name in ConfirmationCenter.ALWAYS_ASK ||
+                        needsApproval(computers, label, askFirst, isRisky(tool))
                 },
                 confirmer = confirmer,
             )

@@ -75,7 +75,7 @@ class GetActivityInfoTool(private val context: Context) : McpTool {
             "has_step_counter" to hasStepCounter,
             "has_heart_rate_sensor" to hasHeartRate,
             "sensors" to sensorInfo,
-            "note" to "For historical health data (steps by day, workouts, etc.), Health Connect integration is required. " +
+            "note" to "For steps by day, sleep and workouts use get_health_summary, if it is available. " +
                       "Use get_step_count for current since-boot step total.",
         ))
     }

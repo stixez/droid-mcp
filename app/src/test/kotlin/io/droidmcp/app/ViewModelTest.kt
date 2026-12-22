@@ -510,6 +510,27 @@ class ViewModelTest {
         coroutineContext.cancelChildren()
     }
 
+    @Test fun `a phone call is asked about every time`() = runTest(dispatcher) {
+        // Also when a restored backup or an older version says "always".
+        val store = FakeSettingsStore(AppSettings(alwaysAllowedTools = setOf("make_call")))
+        val policy = ApprovalPolicy(store, this)
+        advanceUntilIdle()
+        assertThat(policy.isPreApproved("make_call")).isFalse()
+        assertThat(store.state.value.alwaysAllowedTools).isEmpty()
+        val center = ConfirmationCenter(ContextWrapper(null), isAppInForeground = { true }, policy = policy)
+        repeat(2) {
+            val call = async { center.confirm(ToolCallRequest("make_call", mapOf("number" to "5550100"), ToolAnnotations(), "Laptop")) }
+            runCurrent()
+            val asked = center.pending.value.single()
+            assertThat(asked.canRemember).isFalse()
+            center.answer(asked.id, allow = true, scope = ApprovalScope.OneHour)
+            assertThat(call.await()).isTrue()
+        }
+        policy.remember("make_call", ApprovalScope.OneHour)
+        assertThat(policy.temporary.value).isEmpty()
+        coroutineContext.cancelChildren()
+    }
+
     @Test fun `approval policy remembers and forgets`() = runTest(dispatcher) {
         val settings = FakeSettingsStore()
         var clock = 1_000L

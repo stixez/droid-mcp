@@ -366,7 +366,7 @@ class NewFeatureLogicTest {
             .filter { it.isNotBlank() && !it.startsWith(" ") && !it.startsWith("#") }
             .map { it.substringBefore(' ') }
             .toSet()
-        assertThat(contract).containsAtLeastElementsIn(ConfirmationCenter.UI_DRIVERS)
+        assertThat(contract).containsAtLeastElementsIn(ConfirmationCenter.UI_DRIVERS + ConfirmationCenter.ALWAYS_ASK)
     }
 }
 

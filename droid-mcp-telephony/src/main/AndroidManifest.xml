@@ -2,4 +2,8 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <!-- get_phone_number: line1Number on API 30+ (READ_PHONE_STATE still covers API <= 29) -->
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
+    <!-- make_call; registered only once this is granted -->
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- CALL_PHONE implies a required telephony feature; tablets can install without it -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 </manifest>

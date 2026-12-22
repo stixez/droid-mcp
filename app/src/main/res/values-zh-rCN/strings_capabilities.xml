@@ -55,8 +55,8 @@
     <string name="cap_dnd_description">开启和关闭勿扰模式。</string>
     <string name="cap_modify_settings_title">修改系统设置</string>
     <string name="cap_modify_settings_description">更改亮度和铃声。</string>
-    <string name="cap_screen_capture_title">屏幕截图</string>
-    <string name="cap_screen_capture_description">将屏幕截取为图片。应用每次重启后 Android 都会再次询问。</string>
+    <string name="cap_screen_capture_title">截图和录屏</string>
+    <string name="cap_screen_capture_description">将屏幕截取为图片或录制为视频。应用每次重启后 Android 都会再次询问。</string>
 
     <!-- Advanced -->
     <string name="cap_keyboard_title">droid-mcp 键盘</string>
@@ -68,4 +68,8 @@
     <!-- Offered only from the paused-server card on Home, never in Setup -->
     <string name="cap_background_location_title">始终允许位置信息</string>
     <string name="cap_background_location_description">让受信任的 Wi-Fi 在应用关闭时也能检查网络名称。</string>
+    <string name="cap_calls_title">拨打电话</string>
+    <string name="cap_calls_description">拨打你批准的号码。每次拨打前手机都会先询问你。</string>
+    <string name="cap_health_title">健康数据</string>
+    <string name="cap_health_description">从 Health Connect 读取步数、睡眠、心率、锻炼和体重。由你选择读取哪些。</string>
 </resources>

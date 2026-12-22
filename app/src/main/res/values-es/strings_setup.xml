@@ -26,4 +26,6 @@
     <!-- Bottom bar -->
     <string name="setup_continue">Continuar</string>
     <string name="setup_change_later">Puedes cambiar todo esto más tarde.</string>
+    <string name="health_why_title">Datos de salud en droid-mcp</string>
+    <string name="health_why_text">droid-mcp lee los tipos de datos de salud que permitas (pasos, distancia, sueño, frecuencia cardíaca, entrenamientos y peso) para que el cliente de IA que conectaste pueda responder preguntas sobre ellos.\n\nSolo los lee cuando un cliente los pide y solo los envía a ese cliente. El cliente puede pasarlos a su proveedor de IA. droid-mcp nunca modifica tus datos de salud y no tiene servidores propios.\n\nPuedes retirar el acceso en cualquier momento en Health Connect, o limitar lo que puede usar cada ordenador en «Ordenadores».</string>
 </resources>

@@ -23,6 +23,7 @@ Most permissions are runtime permissions your app requests. These are granted in
 | `dnd` | Do Not Disturb access (`set_dnd_mode`) | Settings › Special access |
 | `settings`, `ringtone` | Modify system settings (`set_brightness`, `set_ringtone`) | Settings › Special access |
 | `network`, `apps` | Usage access (`get_data_usage`, `get_app_usage`) | Settings › Special access |
+| `health-connect` | Access to each kind of health data, Android 14+ | Health Connect's permission screen |
 | `shizuku`, `root` | Shizuku running, or a rooted device | [SHELL.md](SHELL.md) |
 
 The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of these services, with the XML configs they need.
@@ -33,7 +34,7 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 |------|---------|
 | Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Clipboard](#clipboard), [Notifications](#notifications) |
 | Device state | [Device](#device), [Screen](#screen), [Keyguard](#keyguard), [Telephony](#telephony), [Network](#network), [WiFi](#wifi), [Bluetooth](#bluetooth), [Audio](#audio), [USB](#usb), [NFC](#nfc), [Biometric](#biometric) |
-| Sensors and location | [Location](#location), [Sensors](#sensors), [Health](#health) |
+| Sensors and location | [Location](#location), [Sensors](#sensors), [Health](#health), [Health Connect](#health-connect) (opt-in) |
 | Device actions | [Apps](#apps), [Alarms](#alarms), [Settings](#settings), [Do Not Disturb](#do-not-disturb), [Flashlight](#flashlight), [Vibration](#vibration), [Wallpaper](#wallpaper), [Ringtone](#ringtone), [Text-to-Speech](#text-to-speech), [Print](#print), [Intent and Share](#intent-and-share) |
 | Camera and vision | [Camera](#camera), [Screenshot](#screenshot), [QR and Barcode](#qr-and-barcode), [ML Kit](#ml-kit) |
 | Web | [Web](#web) |
@@ -193,7 +194,7 @@ This returns only notifications the host app posted. To read other apps' notific
 
 ## Telephony
 
-**Needs:** `READ_PHONE_STATE` and `READ_PHONE_NUMBERS` (declared). `get_network_operator` needs neither; `get_call_state` needs `READ_PHONE_STATE`.
+**Needs:** `READ_PHONE_STATE` and `READ_PHONE_NUMBERS` (declared). `get_network_operator` needs neither; `get_call_state` needs `READ_PHONE_STATE`. `make_call` is registered only when `CALL_PHONE` is granted.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
@@ -201,6 +202,9 @@ This returns only notifications the host app posted. To read other apps' notific
 | `get_sim_info` | SIM serial, carrier, country, subscription ID, physical slot index | - |
 | `get_network_operator` | Operator name, ID, MCC, MNC | - |
 | `get_call_state` | Call state: idle, ringing or active | - |
+| `make_call` | Call a number right away with the phone's own call screen. The person holding the phone does the talking. | `number` (required, 3-15 digits, optional leading `+`)<br>`speakerphone` (default false) |
+
+`make_call` refuses emergency numbers, codes with `*` or `#`, and a second call while one is ringing or active. Its `status` is `calling`, `not_started` (nothing within 5 s: the call failed at once, or the phone is asking which SIM to use) or `unknown` (without `READ_PHONE_STATE`).
 
 Fields a tool cannot read are null; unknown slot or subscription IDs are `-1`. The SIM serial is usually null on Android 10+.
 
@@ -300,8 +304,21 @@ Without `duration_ms`, each tool takes a single reading; with it, the tool colle
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `get_step_count` | Steps since the last reboot, from the step counter sensor (not Health Connect) | - |
+| `get_step_count` | Steps since the last reboot, from the step counter sensor. For daily steps use [Health Connect](#health-connect). | - |
 | `get_activity_info` | Available motion sensors and their specs | - |
+
+## Health Connect
+
+**Needs:** Android 14+ and at least one of `READ_STEPS`, `READ_DISTANCE`, `READ_SLEEP`, `READ_HEART_RATE`, `READ_EXERCISE`, `READ_WEIGHT` (`android.permission.health.*`). Request `HealthConnectTools.requiredPermissions()` together with `optionalPermissions()`: a server in the background needs `READ_HEALTH_DATA_IN_BACKGROUND`, and `READ_HEALTH_DATA_HISTORY` opens data from more than 30 days before the grant.
+
+Opt-in: `droid-mcp-health-connect` isn't in `droid-mcp-all`, because app stores ask every app that declares health permissions to justify them. Your app must also have an exported activity for `android.intent.action.VIEW_PERMISSION_USAGE` with the category `android.intent.category.HEALTH_PERMISSIONS` that says why it reads the data, or Android refuses the request. The host app's [manifest](../app/src/main/AndroidManifest.xml) shows one.
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `get_health_summary` | Totals per day: steps, distance, sleep, exercise, heart rate, weight. Health Connect merges overlapping data from several apps. | `start_date` (YYYY-MM-DD, default `end_date`)<br>`end_date` (YYYY-MM-DD, default today); at most 31 days |
+| `read_health_records` | Single entries, newest first: nights with sleep stages, workouts, heart rate, weigh-ins, steps | `type` (required, `steps`/`sleep`/`heart_rate`/`exercise`/`weight`)<br>`start_date` (YYYY-MM-DD, default 6 days before `end_date`)<br>`end_date` (YYYY-MM-DD, default today); at most 366 days<br>`limit` (1-100, default 20) |
+
+The user picks the kinds of data one by one. `get_health_summary` lists those without access in `not_allowed` and leaves out keys without data. Days run from midnight to midnight, so a night is split over two; `read_health_records` returns it whole. Time awake doesn't count as sleep. Steps, distance, sleep and exercise come only from the apps on Health Connect's own list of data sources, so entries of an app the user took off it show up only in `read_health_records`. Both tools only read.
 
 ## Apps
 
@@ -446,8 +463,11 @@ Only the eight actions above are accepted, as full strings (for example `android
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `capture_screen` | Screenshot saved to `Pictures/droid-mcp`. Returns the path and content URI, not the image itself. | `format` (`png`/`jpeg`, default `png`)<br>`quality` (1-100, default 90; JPEG only) |
+| `record_screen` | Video of the screen (H.264, no sound) saved to `Movies/droid-mcp`. Returns the path and content URI when done. | `duration_sec` (1-60, default 10) |
 
-On API 28 without `WRITE_EXTERNAL_STORAGE` it saves to the app cache (`saved_to = "cache"`). For an image returned inline, use `take_screenshot_via_a11y` or `capture_screen_quiet`.
+`record_screen` returns only when the time is up, so to record actions, send their calls in parallel. The longer side is at most 1920 pixels. `capture_screen` fails while a recording runs. If the user stops screen capture early, what was recorded is kept and `stopped_early` is true.
+
+On API 28 without `WRITE_EXTERNAL_STORAGE` both save to the app cache (`saved_to = "cache"`). For an image returned inline, use `take_screenshot_via_a11y` or `capture_screen_quiet`.
 
 ## QR and Barcode
 

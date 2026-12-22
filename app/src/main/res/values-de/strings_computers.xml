@@ -81,4 +81,10 @@
     <string name="computers_approvals_every_subtitle">Auch beim Lesen, etwa von Nachrichten oder dem Akkustand</string>
     <string name="computers_approvals_summary_risky">Fragt vor riskanten Aktionen</string>
     <string name="computers_approvals_summary_every">Fragt vor jedem Aufruf</string>
+    <string name="computers_presets_title">Fertige Auswahlen</string>
+    <string name="computers_presets_note">Umfasst die jetzt aktivierten Tools. Wähle erneut, nachdem du weitere erlaubt hast.</string>
+    <string name="computers_preset_messages">Nachrichten und Kalender</string>
+    <string name="computers_preset_screen">Bildschirmsteuerung</string>
+    <string name="computers_preset_files">Fotos und Dateien</string>
+    <string name="computers_preset_status">Handystatus</string>
 </resources>

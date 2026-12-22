@@ -89,7 +89,7 @@
     <string name="group_clipboard">Clipboard</string>
     <string name="group_accessibility">Screen control</string>
     <string name="group_ime">Keyboard</string>
-    <string name="group_screenshot">Screenshots</string>
+    <string name="group_screenshot">Screenshots and recording</string>
     <string name="group_print">Printing</string>
     <string name="group_guide">Point and wait</string>
 
@@ -108,4 +108,6 @@
 
     <!-- Tool groups: advanced -->
     <string name="group_shell">Shell (Shizuku or root)</string>
+    <string name="group_calls">Calls</string>
+    <string name="group_health_connect">Health Connect</string>
 </resources>

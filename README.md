@@ -37,7 +37,7 @@ There are 160+ tools in 50+ modules, each with only its own permissions. See [al
    claude mcp add --transport http phone http://192.168.1.20:8080/mcp --header "Authorization: Bearer <token>"
    ```
 
-   The same card has config for Codex and JSON for other clients. Phone and computer must share a Wi-Fi, use USB with `adb forward tcp:8080 tcp:8080`, or reach each other over [Tailscale](docs/PAIRING.md#tailscale-and-other-vpns). With HTTPS on, one command per shell also saves the phone's certificate and starts Claude Code trusting it.
+   The same card has config for Codex and JSON for other clients. Clients on older MCP versions work too. Phone and computer must share a Wi-Fi, use USB with `adb forward tcp:8080 tcp:8080`, or reach each other over [Tailscale](docs/PAIRING.md#tailscale-and-other-vpns). With HTTPS on, one command per shell also saves the phone's certificate and starts Claude Code trusting it.
 
 Then ask *"What's on my calendar today?"*
 
@@ -45,7 +45,7 @@ Then ask *"What's on my calendar today?"*
   <img src="docs/images/ask-first.gif" width="820" alt="Claude Code is asked to text Mom; the phone shows an approval notification, the user taps Allow, the text appears in Messages, and Claude confirms it was sent" />
 </p>
 
-The app asks you before a client sends, deletes or changes anything (once, for an hour, or always; per computer, if you like), logs every call with totals and CSV export, can give each computer its own token and its own set of tools, can pause itself off your home Wi-Fi or outside set hours, and can stop when unused. Clients can subscribe to your notifications and text messages to hear when they change. With HTTPS it answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access, so the app checks GitHub once a day and notifies you of a new version (Settings > Check for updates).
+The app asks you before a client sends, deletes or changes anything (once, for an hour, or always; per computer, if you like), logs every call with totals and CSV export, can give each computer its own token and its own set of tools (picked by hand or from ready-made sets), can pause itself off your home Wi-Fi or outside set hours, and can stop when unused. Clients can subscribe to your notifications and text messages to hear when they change. With HTTPS it answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access, so the app checks GitHub once a day and notifies you of a new version (Settings > Check for updates).
 
 <p align="center">
   <img src="docs/images/home.png" width="260" alt="Home screen: server on, a client connected, and the command to copy" />
@@ -64,8 +64,8 @@ dependencyResolutionManagement {
 
 // build.gradle.kts: pick modules, or droid-mcp-all for everything except the opt-in ones
 dependencies {
-    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.19.0")
-    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.19.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.20.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.20.0")
 }
 ```
 
@@ -134,7 +134,7 @@ android {
 | Apps & intents | `apps` `alarms` `intent` `print` `tts` `playback` |
 | Notifications | `notifications` `notifications-reply` `notification-watch` |
 | UI automation | `accessibility` `ime` `overlay` |
-| Opt-in | `shizuku` `root` ([shell tools](docs/SHELL.md)), `audit`, `tls`, `server-service` |
+| Opt-in | `shizuku` `root` ([shell tools](docs/SHELL.md)), `health-connect` (sleep, workouts, heart rate; Android 14+), `audit`, `tls`, `server-service` |
 
 Your app requests permissions; the library never does. Each module has `requiredPermissions()` and `hasPermissions(context)`, and some need special access granted in Settings ([which ones](docs/TOOLS.md#special-access)).
 
@@ -151,7 +151,7 @@ Android 9 (API 28)+ at runtime; `compileSdk` 36+, AGP 8.9.1+ and Kotlin 2.3+ to 
 | | |
 |---|---|
 | [Tools](docs/TOOLS.md) | Every tool, its parameters and permissions |
-| [Connecting clients](docs/PAIRING.md) | The protocol (MCP 2026-07-28), tokens, live resources, mDNS, `.local` names, TLS, Tailscale, Claude Code over HTTPS |
+| [Connecting clients](docs/PAIRING.md) | The protocol (MCP 2026-07-28, and older clients), tokens, live resources, mDNS, `.local` names, TLS, Tailscale, Claude Code over HTTPS |
 | [Security](docs/SECURITY.md) | Threat model and what the host app owns |
 | [Shell tools](docs/SHELL.md) | Shizuku and root |
 | [Versioning](docs/VERSIONING.md) | How releases change things |

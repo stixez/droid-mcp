@@ -49,7 +49,8 @@ data class PendingConfirmation(
     val screenControl: Boolean = false,
     /**
      * "1 hour" and "Always" are offered. False for a computer with its own approval level, which
-     * asks each time: a remembered approval would undo the stricter setting.
+     * asks each time (a remembered approval would undo the stricter setting), and for tools in
+     * [ConfirmationCenter.ALWAYS_ASK].
      */
     val canRemember: Boolean = true,
 ) {
@@ -118,7 +119,7 @@ class ConfirmationCenter(
         // Approved earlier "for 1 hour" or "always": run without asking.
         if (!own && policy?.isPreApproved(request.toolName) == true) return true
         val id = nextId.getAndIncrement()
-        val item = describe(id, request).copy(expiresAt = System.currentTimeMillis() + timeoutMs, canRemember = !own)
+        val item = describe(id, request).copy(expiresAt = System.currentTimeMillis() + timeoutMs, canRemember = !own && request.toolName !in ALWAYS_ASK)
         val answer = CompletableDeferred<Boolean>()
         waiting[id] = answer
         _pending.update { it + item }
@@ -291,6 +292,12 @@ class ConfirmationCenter(
             // An overlay could cover the dialog's details
             "guide_user",
         )
+
+        /**
+         * Asked about on every call, whatever "Ask before risky actions" says, and never remembered:
+         * a call rings someone and can cost money, and it can't be taken back.
+         */
+        val ALWAYS_ASK = setOf("make_call")
         private const val CHANNEL_ID = "droid_mcp_approvals"
         private const val NOTIFICATION_TAG = "approval"
 

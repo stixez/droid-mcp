@@ -78,4 +78,10 @@
     <string name="computers_approvals_every_subtitle">读取也要询问，例如消息或电量</string>
     <string name="computers_approvals_summary_risky">有风险的操作前会询问</string>
     <string name="computers_approvals_summary_every">每次调用前都会询问</string>
+    <string name="computers_presets_title">预设组合</string>
+    <string name="computers_presets_note">包含当前已开启的工具。允许更多工具后请重新选择。</string>
+    <string name="computers_preset_messages">消息和日历</string>
+    <string name="computers_preset_screen">屏幕控制</string>
+    <string name="computers_preset_files">照片和文件</string>
+    <string name="computers_preset_status">手机状态</string>
 </resources>

@@ -24,4 +24,6 @@
     <!-- Bottom bar -->
     <string name="setup_continue">Weiter</string>
     <string name="setup_change_later">Du kannst das alles später ändern.</string>
+    <string name="health_why_title">Gesundheitsdaten in droid-mcp</string>
+    <string name="health_why_text">droid-mcp liest die Arten von Gesundheitsdaten, die du erlaubst (Schritte, Strecke, Schlaf, Herzfrequenz, Trainings und Gewicht), damit der von dir verbundene KI-Client Fragen dazu beantworten kann.\n\nSie werden nur gelesen, wenn ein Client danach fragt, und nur an diesen Client gesendet. Der Client kann sie an seinen KI-Anbieter weitergeben. droid-mcp ändert deine Gesundheitsdaten nie und hat keine eigenen Server.\n\nDu kannst den Zugriff jederzeit in Health Connect entziehen oder unter „Computer“ einschränken, was jeder Computer nutzen darf.</string>
 </resources>

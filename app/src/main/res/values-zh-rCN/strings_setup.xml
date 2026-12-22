@@ -22,4 +22,6 @@
     <!-- Bottom bar -->
     <string name="setup_continue">继续</string>
     <string name="setup_change_later">以后可以随时更改这些设置。</string>
+    <string name="health_why_title">droid-mcp 中的健康数据</string>
+    <string name="health_why_text">droid-mcp 会读取你允许的健康数据类型（步数、距离、睡眠、心率、锻炼和体重），以便你连接的 AI 客户端回答相关问题。\n\n只有在客户端请求时才会读取，并且只发送给该客户端。客户端可能会将数据转交给其 AI 提供商。droid-mcp 绝不会更改你的健康数据，也没有自己的服务器。\n\n你可以随时在 Health Connect 中收回访问权限，或在“电脑”中限制每台电脑可以使用的内容。</string>
 </resources>

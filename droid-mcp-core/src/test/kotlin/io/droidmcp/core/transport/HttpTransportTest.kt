@@ -7,6 +7,7 @@ import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolRegistry
 import io.droidmcp.core.ToolResult
 import io.droidmcp.core.elicit
+import io.droidmcp.core.protocol.McpProtocolImpl
 import io.droidmcp.core.protocol.TEST_PROTOCOL_VERSION
 import io.droidmcp.core.protocol.withEnvelope
 import io.droidmcp.core.reportProgress
@@ -269,16 +270,110 @@ class HttpTransportTest {
         assertThat(response.errorCode()).isEqualTo(-32602)
     }
 
+    /** POSTs [body] as a client from before 2026-07-28 does: no envelope, no `Mcp-*` headers. */
+    private suspend fun HttpClient.legacyRpc(
+        body: String,
+        version: String? = null,
+        auth: String? = "Bearer $token",
+        configure: HttpRequestBuilder.() -> Unit = {},
+    ): HttpResponse = rpc(body, auth = auth, raw = true) {
+        version?.let { header("MCP-Protocol-Version", it) }
+        configure()
+    }
+
+    private fun initialize(version: String) =
+        """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"$version","capabilities":{"elicitation":{}},"clientInfo":{"name":"Kai 9000","version":"1.0"}}}"""
+
+    private suspend fun HttpResponse.result(): JsonObject =
+        Json.parseToJsonElement(bodyAsText()).jsonObject["result"]!!.jsonObject
+
     @Test
-    fun `a legacy initialize is 400 naming the supported versions`() = mcpTest {
-        val response = client.rpc(
-            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{}}}""",
-            raw = true,
-        )
-        assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
-        assertThat(response.errorCode()).isEqualTo(-32022)
-        assertThat(response.bodyAsText()).contains("2026-07-28")
-        assertThat(response.headers["Mcp-Session-Id"]).isNull()
+    fun `an older client gets its version, no session, and nothing it can't use`() = mcpTest {
+        for (version in McpProtocolImpl.LEGACY_PROTOCOL_VERSIONS) {
+            val response = client.legacyRpc(initialize(version))
+            assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+            assertThat(response.headers["Mcp-Session-Id"]).isNull()
+            val result = response.result()
+            assertThat(result["protocolVersion"]!!.jsonPrimitive.content).isEqualTo(version)
+            assertThat(result["serverInfo"]!!.jsonObject.keys).containsExactly("name", "version")
+            assertThat(result["capabilities"].toString()).doesNotContain("true")
+        }
+        val unknown = client.legacyRpc(initialize("2023-01-01")).result()
+        assertThat(unknown["protocolVersion"]!!.jsonPrimitive.content).isEqualTo("2025-11-25")
+        val noVersion = client.legacyRpc("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""")
+        assertThat(noVersion.errorCode()).isEqualTo(-32602)
+    }
+
+    @Test
+    fun `an older client lists and calls tools, with and without the version header`() = mcpTest {
+        val initialized = client.legacyRpc("""{"jsonrpc":"2.0","method":"notifications/initialized"}""")
+        assertThat(initialized.status).isEqualTo(HttpStatusCode.Accepted)
+        for (version in listOf(null, "2025-03-26", "2025-06-18", "2025-11-25")) {
+            val tools = client.legacyRpc(list, version)
+            assertThat(tools.status).isEqualTo(HttpStatusCode.OK)
+            assertThat(tools.bodyAsText()).contains("\"echo\"")
+            val call = client.legacyRpc(
+                """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"message":"hi"}}}""",
+                version,
+            )
+            assertThat(call.status).isEqualTo(HttpStatusCode.OK)
+            assertThat(call.result()["structuredContent"].toString()).contains("hi")
+        }
+        val ping = client.legacyRpc("""{"jsonrpc":"2.0","id":3,"method":"ping"}""")
+        assertThat(ping.result()).isEmpty()
+    }
+
+    @Test
+    fun `an older client still needs the token, an allowed origin and JSON`() = mcpTest {
+        assertThat(client.legacyRpc(initialize("2024-11-05"), auth = null).status).isEqualTo(HttpStatusCode.Unauthorized)
+        assertThat(client.legacyRpc(list, auth = "Bearer wrong-token-0123456789").status).isEqualTo(HttpStatusCode.Unauthorized)
+        assertThat(client.legacyRpc(list) { header(HttpHeaders.Origin, "https://evil.example") }.status)
+            .isEqualTo(HttpStatusCode.Forbidden)
+    }
+
+    @Test
+    fun `an older client is never asked anything, even if it can elicit`() = mcpTest {
+        client.legacyRpc(initialize("2025-06-18"))
+        val response = client.legacyRpc("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ask","arguments":{}}}""", "2025-06-18")
+        assertThat(response.result()["structuredContent"].toString()).contains("unsupported")
+    }
+
+    @Test
+    fun `an older client gets progress as an SSE stream`() = mcpTest {
+        val response = client.legacyRpc("""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"slow","arguments":{},"_meta":{"progressToken":"p"}}}""") {
+            header(HttpHeaders.Accept, "application/json, text/event-stream")
+        }
+        assertThat(response.headers[HttpHeaders.ContentType]).contains("text/event-stream")
+        assertThat(response.bodyAsText()).contains("notifications/progress")
+    }
+
+    @Test
+    fun `an unknown method keeps status 200 for an older client, to which 404 is a lost session`() = mcpTest {
+        for (method in listOf("no/such", "server/discover", "subscriptions/listen")) {
+            val response = client.legacyRpc("""{"jsonrpc":"2.0","id":1,"method":"$method"}""", "2025-06-18")
+            assertThat(response.status).isEqualTo(HttpStatusCode.OK)
+            assertThat(response.errorCode()).isEqualTo(-32601)
+        }
+        val resource = client.legacyRpc("""{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"droidmcp://nope"}}""")
+        assertThat(resource.errorCode()).isEqualTo(-32002)
+    }
+
+    @Test
+    fun `a request naming a method or tool in its headers is never taken for an older client's`() = mcpTest {
+        val call = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"message":"x"}}}"""
+        // Otherwise a proxy could be shown one tool while another runs.
+        for ((header, value) in listOf("Mcp-Name" to "slow", "Mcp-Method" to "tools/list")) {
+            for (version in listOf(null, "2025-06-18")) {
+                val response = client.legacyRpc(call, version) { header(header, value) }
+                assertThat(response.status).isEqualTo(HttpStatusCode.BadRequest)
+            }
+        }
+        // A version nobody speaks isn't served as an older one either; the error names both kinds.
+        val unknown = client.legacyRpc(list, "2027-01-01")
+        assertThat(unknown.status).isEqualTo(HttpStatusCode.BadRequest)
+        assertThat(unknown.errorCode()).isEqualTo(-32022)
+        assertThat(unknown.bodyAsText()).contains("2026-07-28")
+        assertThat(unknown.bodyAsText()).contains("2025-11-25")
     }
 
     @Test

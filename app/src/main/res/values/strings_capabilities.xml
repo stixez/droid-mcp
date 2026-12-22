@@ -56,8 +56,8 @@
     <string name="cap_dnd_description">Turn Do Not Disturb on and off.</string>
     <string name="cap_modify_settings_title">Modify system settings</string>
     <string name="cap_modify_settings_description">Change brightness and the ringtone.</string>
-    <string name="cap_screen_capture_title">Screenshots</string>
-    <string name="cap_screen_capture_description">Capture the screen as an image. Android asks again each time the app restarts.</string>
+    <string name="cap_screen_capture_title">Screenshots and recording</string>
+    <string name="cap_screen_capture_description">Capture the screen as an image or a video. Android asks again each time the app restarts.</string>
 
     <!-- Advanced -->
     <string name="cap_keyboard_title">droid-mcp keyboard</string>
@@ -70,4 +70,8 @@
     <!-- Offered only from the paused-server card on Home, never in Setup -->
     <string name="cap_background_location_title">Location all the time</string>
     <string name="cap_background_location_description">Lets trusted Wi-Fi check the network name while the app is closed.</string>
+    <string name="cap_calls_title">Make calls</string>
+    <string name="cap_calls_description">Call a number you approve. The phone asks you before every call.</string>
+    <string name="cap_health_title">Health data</string>
+    <string name="cap_health_description">Read steps, sleep, heart rate, workouts and weight from Health Connect. You pick which.</string>
 </resources>

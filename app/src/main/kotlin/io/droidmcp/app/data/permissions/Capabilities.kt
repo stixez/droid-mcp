@@ -24,6 +24,7 @@ import io.droidmcp.core.support.UsageAccess
 import io.droidmcp.downloads.DownloadsTools
 import io.droidmcp.files.FilesTools
 import io.droidmcp.health.HealthTools
+import io.droidmcp.healthconnect.HealthConnectTools
 import io.droidmcp.location.LocationTools
 import io.droidmcp.wifi.WifiTools
 import io.droidmcp.media.MediaTools
@@ -51,7 +52,9 @@ object Capabilities {
     const val WIFI = "wifi"
     const val CAMERA = "camera"
     const val PHONE = "phone"
+    const val CALLS = "calls"
     const val ACTIVITY = "activity"
+    const val HEALTH = "health"
     const val BLUETOOTH = "bluetooth"
     const val NOTIFICATION_ACCESS = "notification_access"
     const val OPEN_APPS = "open_apps"
@@ -151,7 +154,16 @@ object Capabilities {
         ),
         runtime(CAMERA, R.string.cap_camera_title, R.string.cap_camera_description, CameraTools.requiredPermissions()),
         runtime(PHONE, R.string.cap_phone_title, R.string.cap_phone_description, TelephonyTools.requiredPermissions()),
+        // Apart from reading the SIM: someone who allows that hasn't agreed to calls being placed.
+        runtime(CALLS, R.string.cap_calls_title, R.string.cap_calls_description, listOf(Manifest.permission.CALL_PHONE)),
         runtime(ACTIVITY, R.string.cap_activity_title, R.string.cap_activity_description, HealthTools.requiredPermissions()),
+        // Android 14+. The user picks the kinds of data one by one; any of them is enough.
+        runtime(
+            HEALTH,
+            R.string.cap_health_title,
+            R.string.cap_health_description,
+            HealthConnectTools.requiredPermissions() + HealthConnectTools.optionalPermissions(),
+        )?.copy(isGranted = HealthConnectTools::hasPermissions),
         runtime(BLUETOOTH, R.string.cap_bluetooth_title, R.string.cap_bluetooth_description, BluetoothTools.requiredPermissions()),
 
         Capability(

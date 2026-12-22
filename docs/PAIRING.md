@@ -4,7 +4,7 @@ How a desktop MCP client reaches the phone's server. With the droid-mcp app, **C
 
 ## Endpoint
 
-The server speaks MCP 2026-07-28 over Streamable HTTP at `/mcp`. That revision has no `initialize` handshake and no sessions: each request stands alone. Clients from before it, which open with `initialize`, get 400 with error `-32022`, whose `data.supported` names the version to speak.
+The server speaks MCP 2026-07-28 over Streamable HTTP at `/mcp`. That revision has no `initialize` handshake and no sessions: each request stands alone. Clients that speak an older version (2024-11-05 to 2025-11-25) connect at the same address; see [Older clients](#older-clients).
 
 | Request | Behavior |
 |---|---|
@@ -12,7 +12,7 @@ The server speaks MCP 2026-07-28 over Streamable HTTP at `/mcp`. That revision h
 | `GET /mcp`, `DELETE /mcp` | 405. Notifications come through `subscriptions/listen` instead. |
 | `GET /health` | Tool count and read-only state. Needs the token. |
 
-Every request is checked for:
+Every request is checked for (the last two only from 2026-07-28 clients):
 
 1. **Origin.** A browser `Origin` not in `allowedOrigins` gets 403. Native clients send none.
 2. **Token.** `Authorization: Bearer <token>`; missing or wrong gets 401.
@@ -24,6 +24,17 @@ Every request is checked for:
 Replies are plain JSON, except a `tools/call` whose tool reports progress while it runs: with a `progressToken` and `Accept: text/event-stream`, that reply is an event stream of `notifications/progress` ending with the result. Closing it cancels the call.
 
 A tool that asks the user something while it runs (`elicit`, for clients that declare `elicitation` in their capabilities) uses a multi round-trip request: the `tools/call` result is `resultType: "input_required"` with the question under `inputRequests.elicitation` and an opaque `requestState`. The tool waits on the phone; the client asks its user, then sends the same `tools/call` again with `inputResponses.elicitation` and that `requestState`, and gets the result (or the next question). A `requestState` works once, only for the client it was issued to (its token's label) and with the same tool and arguments, and lapses when the tool's timeout runs out (5 minutes by default; `toolTimeout(...)` changes it) or after 10 minutes, whichever comes first; the tool then sees a cancel. Revoking or replacing that client's token does the same, and a tool that was disabled or taken from the client while it waited isn't resumed. A client can have 8 calls waiting at once; past that, the tool's question gets a cancel.
+
+### Older clients
+
+A client that opens with `initialize` is served the way its version expects: `initialize` agrees on 2025-11-25, 2025-06-18, 2025-03-26 or 2024-11-05 (or offers the newest of them), `ping` works, and tools, resources, prompts, completions and progress do too. Token, Origin, approvals and per-client limits apply as for any client. What they don't get:
+
+- **Sessions.** No `Mcp-Session-Id` is issued, which these versions allow. Nothing is remembered between requests.
+- **Questions from tools** (`elicit`). It returns null, as for any client without elicitation.
+- **Notifications of changes.** `GET /mcp` is 405, and `initialize` advertises neither `listChanged` nor `subscribe`.
+- **HTTP+SSE.** The separate transport from 2024-11-05 isn't served, only Streamable HTTP.
+
+A request counts as an older client's only if its `_meta` names no protocol version, it has no `Mcp-Method` or `Mcp-Name` header (`initialize` aside), and `MCP-Protocol-Version` is absent or one of the versions above. Anything else must follow the 2026-07-28 rules, so where those headers are present they always match what runs. SDK hosts that call `McpProtocolImpl.handleMessage` themselves get 2026-07-28 only.
 
 ## Tokens
 

@@ -41,7 +41,7 @@ class ComputersViewModel(
                 setState {
                     copy(
                         computers = s.pairedComputers.map {
-                            ComputerUi(it.name, it.createdAt, lastUse[it.name], it.access, it.allowedTools.size, it.approvals)
+                            ComputerUi(it.name, it.createdAt, lastUse[it.name], it.access, it.allowedTools.size, it.approvals, it.allowedTools)
                         },
                         port = live?.port ?: s.activePort,
                         tls = live?.tls ?: s.tlsEnabled,
@@ -77,11 +77,13 @@ class ComputersViewModel(
                 viewModelScope.launch {
                     val created = pairing.addComputer(name.trim())
                     setState { copy(nameInput = null, showing = created) }
+                    loadPresets()
                 }
             }
             is ComputersIntent.Show -> viewModelScope.launch {
                 val computer = settings.snapshot().pairedComputers.firstOrNull { it.name == intent.name } ?: return@launch
                 setState { copy(showing = computer) }
+                loadPresets()
             }
             ComputersIntent.HideCommand -> setState { copy(showing = null) }
             ComputersIntent.CopyCommand -> currentState.showingConnection?.let {
@@ -118,6 +120,15 @@ class ComputersViewModel(
                 viewModelScope.launch { pairing.setComputerAccess(intent.name, intent.access, emptySet()) }
             }
             is ComputersIntent.SetApprovals -> viewModelScope.launch { pairing.setComputerApprovals(intent.name, intent.approvals) }
+            is ComputersIntent.ApplyPreset -> viewModelScope.launch {
+                // From what's on offer now, not from when the sheet opened.
+                val tools = intent.preset.tools(toolChoices())
+                if (tools.isNotEmpty()) {
+                    pairing.setComputerAccess(intent.name, AccessLevel.Chosen, tools)
+                    emit(ComputersEffect.Message(chosenToolsMessage(intent.name, tools.size)))
+                }
+                loadPresets()
+            }
             is ComputersIntent.OpenChooser -> viewModelScope.launch {
                 val computer = settings.snapshot().pairedComputers.firstOrNull { it.name == intent.name } ?: return@launch
                 val groups = toolChoices()
@@ -160,5 +171,10 @@ class ComputersViewModel(
                 }
             }
         }
+    }
+
+    private suspend fun loadPresets() {
+        val offered = toolChoices()
+        setState { copy(presets = ToolPreset.entries.associateWith { it.tools(offered) }.filterValues { it.isNotEmpty() }) }
     }
 }

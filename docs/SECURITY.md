@@ -18,7 +18,7 @@ By default the server listens on every interface, so anyone on the same Wi-Fi ca
 | Call tools without credentials | Bearer token, on by default: random 32 bytes, or 16+ characters if you supply one. Compared in constant time. |
 | A web page on the phone calls `127.0.0.1:8080` (drive-by, DNS rebinding) | Foreign `Origin` gets 403; only `application/json` bodies are accepted, which rules out CORS "simple" requests. |
 | Answer another client's question (elicitation) | A `requestState` is random, works once, only for the client it was issued to and with the same tool and arguments, and lapses with the tool's timeout (10 minutes at most). Revoking or replacing that client's token drops it, and the tool is checked again before it resumes. |
-| Make a proxy route or log one tool while another runs | `Mcp-Method` and `Mcp-Name` must match the body, or the request gets 400. |
+| Make a proxy route or log one tool while another runs | `Mcp-Method` and `Mcp-Name` must match the body, or the request gets 400. Older clients send neither header; a proxy that relies on them should refuse requests without them. |
 | Sniff traffic | Optional TLS with a pinned self-signed certificate. Without it the token travels in plain text, so treat the network as trusted, or listen on loopback only. |
 | Reuse a leaked token | `rotateToken()`, or revoke one client's token (`revokeClient`). |
 | One client reaches more than it should | `restrictClientTools` limits each paired client to the tools you choose; others are hidden and refused. `confirmClientToolCalls` can make one client ask first for every call. |
@@ -51,12 +51,13 @@ Web pages, messages, notifications, the clipboard and screen text can contain in
 
 - **Confirm on the phone:** `confirmToolCalls { request -> askUser(request) }` runs before every tool that changes something (`destructiveHint`) or reaches the internet (`openWorldHint`), since a fetched URL can carry data the model just read. The host app also refuses tools that tap, type, press notification buttons or draw overlays while an approval is waiting, so a model can't answer its own approval, and `invoke_notification_action` never acts on the host's own notifications. Decline, error or timeout returns `tool_call_declined` and the tool never runs. A confirmer that throws `ToolCallNotAnswered(reason)` (its prompt timed out, or couldn't be shown) gets `tool_call_declined: <reason>`, so clients and the audit log don't record a refusal the user never made.
 - **Screen control is never pre-approved for good.** In the droid-mcp app, approvals can be remembered for an hour or always, but tools that tap, type or press notification buttons get at most an hour, with a warning in the dialog. Driving the screen reaches every app, so an agent allowed it could open a messaging app and press Send, getting around the approval on `send_message`. Entries saved by older versions are removed.
+- **Calls ask every time.** In the droid-mcp app, `make_call` needs an OK on the phone for each call, even with "Ask before risky actions" off, and can't be remembered. The tool itself refuses emergency numbers and codes with `*` or `#`, which can change carrier settings such as call forwarding.
 - **Confirm on the client:** `ToolCallConfirmer.viaClientElicitation(fallback)` asks the desktop user through MCP elicitation, for clients that support it. It catches a misled model, not a compromised client; for that, confirm on the phone.
 
 ## What the host app owns
 
 - **The token.** Whoever sees it (in a QR code, say) has access.
-- **Permissions.** The library never requests them; tools return an error without them.
+- **Permissions.** The library never requests them; tools return an error without them. `make_call` is registered only once `CALL_PHONE` is granted, and health data is read only by the opt-in `health-connect` module.
 - **Special access.** Accessibility, notification access, keyboard, Shizuku and root are broad. Any authenticated call gets that authority, so include only the modules you need. Shell tools are default-deny and have their own [safety controls](SHELL.md#safety).
 - **The audit log**, if you use `droid-mcp-audit`. It stores call arguments (message text, names, paths) unencrypted in app-private storage for 7 days by default. `clear()` and `exportJson()` are yours to expose, or implement `AuditSink` yourself and keep nothing.
 

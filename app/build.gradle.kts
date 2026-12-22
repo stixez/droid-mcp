@@ -109,6 +109,7 @@ dependencies {
     // Re-opens the root shell after a process restart (ServerController.createServer).
     implementation(libs.libsu.core)
     implementation(project(":droid-mcp-audit"))
+    implementation(project(":droid-mcp-health-connect"))
     implementation(project(":droid-mcp-tls"))
     implementation(project(":droid-mcp-server-service"))
 

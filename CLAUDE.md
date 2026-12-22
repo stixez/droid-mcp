@@ -7,7 +7,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - Kotlin 2.4, Gradle 9.8, AGP 9 with built-in Kotlin (modules don't apply `kotlin.android`). minSdk 28; libraries compile against 36, `app` and `sample-app` against 37
 - Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). On Windows the qr, mlkit and files tests that need POSIX paths or symlinks are skipped; CI (Linux) runs them
 - CI also runs `scripts/e2e/run.sh` on an emulator (HTTP and HTTPS against the debug app). Locally: `:app:assembleDebug`, then `ADB=<path to adb> ANDROID_SERIAL=<emulator> scripts/e2e/run.sh` from Git Bash
-- Opt-in modules, kept out of `droid-mcp-all` for their dependencies: `shizuku`, `root`, `audit`, `tls`, `server-service`
+- Opt-in modules, kept out of `droid-mcp-all` for their dependencies or permissions: `shizuku`, `root`, `health-connect`, `audit`, `tls`, `server-service`
 - Module list: `settings.gradle.kts`; tools per module: `docs/TOOLS.md`
 - `sample-app` is a minimal one-screen SDK example (core, device, calendar); `app` is the product and the reference for services and special access
 
@@ -28,7 +28,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - Don't request permissions from library code; host apps own the permission UX
 - Don't use `SmsManager.getDefault()`; use `context.getSystemService()` on API 31+
 - Don't require media permissions for File API access on API 33+
-- Don't loosen a security check without saying so in the PR: Origin/session/token checks, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
+- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
 
 ## Adding a tool module
 
@@ -52,7 +52,8 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - **Active hours and idle stop:** outside active hours the server pauses like off trusted Wi-Fi (both are a `TrustVerdict`); an inexact allow-while-idle alarm (`ActiveHoursAlarm`) wakes the phone at each boundary. "Stop when unused" really stops the server, counting only while it serves, and Home says so
 - **VPNs:** `acceptConnectionsOn` refuses requests that arrive over a VPN (a `tun` interface or any VPN address, IPv6 too) unless Settings > Tailscale and VPNs is on. `NetworkAddress` needs its own VPN callback: the plain request never matches one. The Tailscale address (stable) goes in the certificate; other VPN addresses don't
 - **Live resources:** `ServerController` sends `notifyResourceUpdated` for the notifications and SMS resources from `NotificationListenerBus.changes` and `SmsTools.observeInbox`
-- **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`)
+- **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`). `ConfirmationCenter.ALWAYS_ASK` (`make_call`) asks on every call, whatever the settings
+- **Tool sets:** `ToolPreset` (Computers) saves the tools it covers at that moment as a chosen list; it names catalog group ids, never `calls`
 - **Per-computer tokens:** saved as `PairedComputer`s and restored on every build with `DroidMcp.restoreClient`
 - **Design:** Material 3, fixed palette (no dynamic color), JetBrains Mono for technical text (`AppTheme.code`), shared pieces in `ui/components`
 - **Release:** R8 with broad keeps for Netty, Ktor and BouncyCastle; per-ABI APKs (~45 MB). Signing from `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; CI decodes `KEYSTORE_BASE64`. After release-config changes, install the release APK and make real MCP calls; R8 breakage only shows at runtime
