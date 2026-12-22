@@ -153,10 +153,10 @@ internal object NodeQuery {
     }
 
     /**
-     * Find the Nth node in [root] (BFS order) for which [predicate] returns
-     * true. Returns null if no such node exists. The returned node is **owned
-     * by the caller** and must be recycled; siblings traversed along the way
-     * are recycled internally.
+     * Find the Nth node in [root] (BFS order, [root] first, the same order as
+     * [walk]) for which [predicate] returns true. Returns null if no such node
+     * exists. The returned node is **owned by the caller** and must be
+     * recycled; siblings traversed along the way are recycled internally.
      */
     fun findOne(
         root: AccessibilityNodeInfo,
@@ -164,9 +164,13 @@ internal object NodeQuery {
         index: Int = 0,
     ): AccessibilityNodeInfo? {
         var skipsLeft = index
-        // Check root itself — but we never return root (the caller of
-        // withRoot already owns and recycles it, and double-recycle is UB).
-        // So if root matches we still skip it as a candidate.
+        // The root counts too, or an index from find_node would be off by one whenever it matches.
+        // withRoot owns and recycles the root itself, so hand out a copy.
+        if (predicate(root)) {
+            @Suppress("DEPRECATION") // The copy constructor needs API 30.
+            if (skipsLeft == 0) AccessibilityNodeInfo.obtain(root)?.let { return it }
+            else skipsLeft--
+        }
         val queue: ArrayDeque<AccessibilityNodeInfo> = ArrayDeque()
         for (i in 0 until root.childCount) {
             root.getChild(i)?.let { queue.addLast(it) }

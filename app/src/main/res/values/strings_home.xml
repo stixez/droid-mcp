@@ -131,6 +131,7 @@
     <!-- %1$s is who is asking: a computer's name or a client. -->
     <string name="main_requester_asking">%1$s is asking.</string>
     <string name="main_show_less">Show less</string>
+    <string name="main_nfc_tag_scanned">NFC tag scanned. A connected computer can read it now.</string>
     <string name="main_show_all">Show all</string>
     <string name="main_allow_one_hour">Allow 1 hour</string>
     <string name="main_always_allow">Always allow</string>

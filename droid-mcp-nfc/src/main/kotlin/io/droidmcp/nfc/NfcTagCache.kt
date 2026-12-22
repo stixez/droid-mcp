@@ -4,6 +4,9 @@ import android.nfc.NdefMessage
 import android.nfc.Tag
 import android.nfc.tech.Ndef
 
+/** Tags reach an app only while it is on screen, so say so. */
+internal const val NO_TAG_MESSAGE = "No NFC tag has been scanned yet. Open the app on the phone and hold a tag to its back."
+
 /**
  * Simple in-memory cache for the most recently scanned NFC tag.
  *

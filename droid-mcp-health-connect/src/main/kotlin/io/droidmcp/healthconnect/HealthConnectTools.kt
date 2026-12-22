@@ -42,6 +42,12 @@ object HealthConnectTools {
     fun hasPermissions(context: Context): Boolean =
         isSupported() && HealthPermission.entries.any { it.isGranted(context) }
 
+    /** True when every kind of data, background reads and older data are allowed. */
+    fun hasAllPermissions(context: Context): Boolean =
+        isSupported() && PermissionHelper.hasPermissions(context, requiredPermissions() + optionalPermissions())
+
+    internal fun mayReadHistory(context: Context): Boolean = PermissionHelper.hasPermissions(context, listOf(READ_HISTORY))
+
     internal const val READ_IN_BACKGROUND = "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND"
     internal const val READ_HISTORY = "android.permission.health.READ_HEALTH_DATA_HISTORY"
 }

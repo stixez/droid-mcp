@@ -13,6 +13,7 @@ import io.droidmcp.core.elicit
 import io.droidmcp.core.protocol.TEST_PROTOCOL_VERSION
 import io.droidmcp.core.protocol.withEnvelope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.Timeout
 import java.net.ServerSocket
+import java.net.Socket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -58,7 +60,23 @@ class HttpTransportStreamingTest {
         }
     }
 
+    /** Runs until cancelled. */
+    private val started = CompletableDeferred<Unit>()
+    private val stopped = CompletableDeferred<Unit>()
+    private val endlessTool = object : McpTool {
+        override val name = "endless"
+        override val description = "never finishes"
+        override val parameters = emptyList<ToolParameter>()
+        override suspend fun execute(params: Map<String, Any>): ToolResult = try {
+            started.complete(Unit)
+            awaitCancellation()
+        } finally {
+            stopped.complete(Unit)
+        }
+    }
+
     private val registry = ToolRegistry().apply {
+        register(endlessTool)
         register(askTool)
         register(questionTool)
     }
@@ -112,6 +130,23 @@ class HttpTransportStreamingTest {
         override val parameters = emptyList<ToolParameter>()
         override suspend fun execute(params: Map<String, Any>) = ToolResult.success(emptyMap())
     })
+
+    @Test
+    @Timeout(20, unit = TimeUnit.SECONDS)
+    fun `closing the connection stops the call`() = runBlocking {
+        val body = withEnvelope("""{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"endless"}}""")
+        Socket("127.0.0.1", port).use { socket ->
+            socket.getOutputStream().write(
+                ("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:$port\r\nAuthorization: Bearer $token\r\n" +
+                    "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n" +
+                    "MCP-Protocol-Version: $TEST_PROTOCOL_VERSION\r\nMcp-Method: tools/call\r\nMcp-Name: endless\r\n" +
+                    "Content-Length: ${body.toByteArray().size}\r\n\r\n$body").toByteArray(),
+            )
+            started.await()
+            assertThat(stopped.isCompleted).isFalse()
+        }
+        withTimeout(5_000) { stopped.await() }
+    }
 
     /** A provider for `phone://inbox`, readable while the `ask` tool is visible. */
     private val inbox = object : ResourceProvider {

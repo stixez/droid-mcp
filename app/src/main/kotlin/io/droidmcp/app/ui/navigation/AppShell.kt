@@ -239,9 +239,10 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     certificate = graph.server.tlsCertificate,
                                     toolChoices = {
                                         withContext(Dispatchers.Default) {
-                                            graph.catalog.resolve(graph.settings.snapshot(), graph.permissions.granted.value)
+                                            val saved = graph.settings.snapshot()
+                                            graph.catalog.resolve(saved, graph.permissions.granted.value)
                                                 .filter { it.available && it.tools.isNotEmpty() }
-                                                .map { r -> ToolChoiceGroup(r.group.id, r.group.title, r.tools.map { ToolChoice(it.name, it.annotations.readOnlyHint) }) }
+                                                .map { r -> ToolChoiceGroup(r.group.id, r.group.title, r.tools.map { ToolChoice(it.name, it.annotations.readOnlyHint, enabled = it.name !in saved.disabledTools) }) }
                                         }
                                     },
                                 )

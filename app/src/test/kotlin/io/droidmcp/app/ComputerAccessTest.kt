@@ -248,6 +248,9 @@ class ComputerAccessTest {
         assertThat(ToolPreset.Messages.tools(presetGroups)).containsExactly("read_messages", "send_message")
         assertThat(ToolPreset.Status.tools(presetGroups)).containsExactly("get_audio_devices")
         assertThat(ToolPreset.Files.tools(presetGroups)).isEmpty()
+        // Nor is one the user switched off on the Tools screen.
+        val off = listOf(ToolChoiceGroup("sms", "Messages", listOf(ToolChoice("read_messages", true), ToolChoice("send_message", false, enabled = false))))
+        assertThat(ToolPreset.Messages.tools(off)).containsExactly("read_messages")
         // Placing calls is never part of a set: it has to be picked by hand.
         ToolPreset.entries.forEach { assertThat(it.tools(presetGroups)).doesNotContain("make_call") }
     }

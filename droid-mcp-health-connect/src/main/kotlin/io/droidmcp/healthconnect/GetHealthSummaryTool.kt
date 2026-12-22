@@ -25,7 +25,8 @@ import java.time.LocalDate
  *
  * Each kind of data is read only if its permission is granted; the others are listed in
  * `not_allowed`, so a missing number can be told apart from a day without data. Output: `days`,
- * oldest first, each with `date` and the keys that have data.
+ * oldest first, each with `date` and the keys that have data. `incomplete_before` marks days that
+ * Health Connect may have left out because access to older data isn't allowed.
  */
 class GetHealthSummaryTool(private val context: Context) : McpTool {
 
@@ -49,12 +50,18 @@ class GetHealthSummaryTool(private val context: Context) : McpTool {
             number("weight_kg", optional = true)
         }
         arrayOf("not_allowed", OutputSchema.string(), "Kinds of data the user hasn't given access to")
+        string(
+            "incomplete_before",
+            "Set when the user hasn't allowed older data: entries from before this day may be missing, so don't read them as zero",
+            optional = true,
+        )
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         val range = DateRange.parse(params, defaultDays = 1, maxDays = MAX_DAYS).getOrElse { return ToolResult.error(it.message ?: "Invalid dates") }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return ToolResult.error(NEEDS_ANDROID_14)
         if (!HealthConnectTools.hasPermissions(context)) return ToolResult.error(NO_ACCESS)
+        HealthReader.backgroundError(context)?.let { return it }
         val reader = HealthReader.of(context) ?: return ToolResult.error(UNAVAILABLE)
         return try {
             summary(reader, range)
@@ -93,10 +100,11 @@ class GetHealthSummaryTool(private val context: Context) : McpTool {
                     .forEach { (day, r) -> put(day, "weight_kg", r.get(WeightRecord.WEIGHT_AVG)?.let { rounded(it.inGrams / 1_000, 1) }) }
             }
         }
-        return ToolResult.success(mapOf(
-            "days" to days.values.toList(),
-            "not_allowed" to (HealthPermission.entries - granted.toSet()).map { it.key },
-        ))
+        return ToolResult.success(buildMap {
+            put("days", days.values.toList())
+            put("not_allowed", (HealthPermission.entries - granted.toSet()).map { it.key })
+            range.incompleteBefore(HealthConnectTools.mayReadHistory(context))?.let { put("incomplete_before", it.toString()) }
+        })
     }
 
     private companion object {

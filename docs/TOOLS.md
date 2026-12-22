@@ -129,7 +129,7 @@ Paths are sandboxed to external storage; anything outside it is rejected.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `search_media` | Photos and videos by filename or date taken | `query`<br>`start_date` (YYYY-MM-DD)<br>`end_date` (YYYY-MM-DD, inclusive)<br>`media_type` (`images`/`videos`/`all`, default `all`)<br>`limit` (1-100, default 10)<br>`offset` (≥ 0, default 0) |
+| `search_media` | Photos and videos by filename or date. Items without a capture date (screenshots, downloads) go by their modification date. | `query`<br>`start_date` (YYYY-MM-DD)<br>`end_date` (YYYY-MM-DD, inclusive)<br>`media_type` (`images`/`videos`/`all`, default `all`)<br>`limit` (1-100, default 10)<br>`offset` (≥ 0, default 0) |
 | `get_media_metadata` | Metadata for one MediaStore item | `media_id` (required, integer)<br>`media_type` (`image`/`video`, default `image`) |
 | `list_albums` | Albums (MediaStore buckets) with item counts | `limit` (1-100, default 10)<br>`media_type` (`images`/`videos`/`all`, default `images`) |
 
@@ -257,7 +257,7 @@ Without Usage access, `get_data_usage` falls back to since-boot `TrafficStats` t
 
 ## NFC
 
-**Needs:** `NFC` (install-time). The host app must pass each discovered tag to `NfcTagCache.update(tag)`.
+**Needs:** `NFC` (install-time). The host app must pass each discovered tag to `NfcTagCache.update(tag)`; the droid-mcp app does while it is open.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
@@ -277,6 +277,8 @@ Without Usage access, `get_data_usage` falls back to since-boot `TrafficStats` t
 ## Location
 
 **Needs:** `ACCESS_FINE_LOCATION` or `ACCESS_COARSE_LOCATION` for `get_current_location`. `get_location_address` needs network access but no location permission.
+
+In the background, `get_current_location` works only from a foreground service of type `location` (see [Camera](#camera)) or with "All the time" location.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
@@ -318,7 +320,7 @@ Opt-in: `droid-mcp-health-connect` isn't in `droid-mcp-all`, because app stores 
 | `get_health_summary` | Totals per day: steps, distance, sleep, exercise, heart rate, weight. Health Connect merges overlapping data from several apps. | `start_date` (YYYY-MM-DD, default `end_date`)<br>`end_date` (YYYY-MM-DD, default today); at most 31 days |
 | `read_health_records` | Single entries, newest first: nights with sleep stages, workouts, heart rate, weigh-ins, steps | `type` (required, `steps`/`sleep`/`heart_rate`/`exercise`/`weight`)<br>`start_date` (YYYY-MM-DD, default 6 days before `end_date`)<br>`end_date` (YYYY-MM-DD, default today); at most 366 days<br>`limit` (1-100, default 20) |
 
-The user picks the kinds of data one by one. `get_health_summary` lists those without access in `not_allowed` and leaves out keys without data. Days run from midnight to midnight, so a night is split over two; `read_health_records` returns it whole. Time awake doesn't count as sleep. Steps, distance, sleep and exercise come only from the apps on Health Connect's own list of data sources, so entries of an app the user took off it show up only in `read_health_records`. Both tools only read.
+The user picks the kinds of data one by one. `get_health_summary` lists those without access in `not_allowed` and leaves out keys without data. Without `READ_HEALTH_DATA_HISTORY`, Health Connect silently leaves out older data; both tools then set `incomplete_before` to the first day that is sure to be complete. Days run from midnight to midnight, so a night is split over two; `read_health_records` returns it whole, under the day it ends. Time awake doesn't count as sleep. Steps, distance, sleep and exercise come only from the apps on Health Connect's own list of data sources, so entries of an app the user took off it show up only in `read_health_records`. Both tools only read.
 
 ## Apps
 
@@ -326,7 +328,7 @@ The user picks the kinds of data one by one. `get_health_summary` lists those wi
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `list_installed_apps` | Installed apps | `include_system` (default false)<br>`limit` (1-100, default 50) |
+| `list_installed_apps` | Installed apps, with `total` and `truncated` when `limit` cuts the list | `query` (part of the name or package)<br>`include_system` (default false)<br>`limit` (1-100, default 50) |
 | `get_app_info` | Details for one app | `package_name` (required) |
 | `launch_app` | Launch an app | `package_name` (required) |
 | `get_app_usage` | Screen time per app, most used first, from activity resume/pause, screen-off and reboot events. The home-screen launcher is left out. | `days` (1-7, default 1 = today since midnight)<br>`limit` (1-100, default 10)<br>`package_name` |
@@ -345,7 +347,7 @@ The module declares `PACKAGE_USAGE_STATS` for `get_app_usage`. A host that doesn
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `create_alarm` | Set an alarm in the clock app | `hour` (required, 0-23)<br>`minute` (required, 0-59)<br>`message`<br>`days` (comma-separated, e.g. `mon,wed`; empty means one-time) |
+| `create_alarm` | Set an alarm in the clock app | `hour` (required, 0-23)<br>`minute` (required, 0-59)<br>`message`<br>`days` (comma-separated, e.g. `mon,wed` or full names; empty means one-time; an unknown day is an error) |
 | `create_timer` | Start a countdown timer in the clock app | `seconds` (required, ≥ 1)<br>`message` |
 | `create_reminder` | Calendar event with an alert | `title` (required)<br>`datetime` (required, YYYY-MM-DD HH:mm)<br>`minutes_before` (≥ 0, default 10) |
 | `get_next_alarm` | Next scheduled alarm clock: `has_alarm`, `trigger_time` (ISO local), `trigger_millis`, `creator_package` | - |
@@ -448,10 +450,12 @@ Only the eight actions above are accepted, as full strings (for example `android
 
 **Needs:** `CAMERA`, plus `WRITE_EXTERNAL_STORAGE` on API 28. Photos are saved to `Pictures/droid-mcp` and videos to `Movies/droid-mcp`; `file_path` in the result is the MediaStore content URI.
 
+Android gives a background app the camera only through a foreground service of type `camera`, started or updated while the app was on screen. With `droid-mcp-server-service`, declare the type and return it from `extraForegroundTypes()`; the droid-mcp app does. After a reboot, open the app once.
+
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `take_photo` | Take a photo without a preview, preferring the back camera. Saves a full-resolution JPEG to the gallery. With `return_data`, also returns a downscaled copy as an image content block. | `return_data` (default false)<br>`max_dimension` (64-4096, default 1280)<br>`format` (`jpeg`/`png`, default `jpeg`)<br>`quality` (1-100, default 85; JPEG only) |
-| `capture_video` | Record an H.264 MP4 video without audio. The duration is counted from the first recorded frame; the call fails if the camera delivers no frame within 3 s. | `duration_sec` (1-60, default 10) |
+| `capture_video` | Record an H.264 MP4 video without audio, upright when the phone is held upright. The duration is counted from the first recorded frame; the call fails if the camera delivers no frame within 3 s. | `duration_sec` (1-60, default 10) |
 | `get_camera_capabilities` | Cameras with facing, flash and maximum resolution | - |
 
 `max_dimension`, `format` and `quality` apply only to the copy returned with `return_data`.
@@ -465,7 +469,7 @@ Only the eight actions above are accepted, as full strings (for example `android
 | `capture_screen` | Screenshot saved to `Pictures/droid-mcp`. Returns the path and content URI, not the image itself. | `format` (`png`/`jpeg`, default `png`)<br>`quality` (1-100, default 90; JPEG only) |
 | `record_screen` | Video of the screen (H.264, no sound) saved to `Movies/droid-mcp`. Returns the path and content URI when done. | `duration_sec` (1-60, default 10) |
 
-`record_screen` returns only when the time is up, so to record actions, send their calls in parallel. The longer side is at most 1920 pixels. `capture_screen` fails while a recording runs. If the user stops screen capture early, what was recorded is kept and `stopped_early` is true.
+`record_screen` returns only when the time is up, so to record actions, send their calls in parallel. In the droid-mcp app, allow `record_screen` for an hour first: taps and typing are refused while an approval waits. The longer side is at most 1920 pixels. `capture_screen` fails while a recording runs. If the user stops screen capture early, what was recorded is kept and `stopped_early` is true.
 
 On API 28 without `WRITE_EXTERNAL_STORAGE` both save to the app cache (`saved_to = "cache"`). For an image returned inline, use `take_screenshot_via_a11y` or `capture_screen_quiet`.
 
@@ -601,7 +605,7 @@ Android hides app overlays over system Settings and permission dialogs, so the g
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `install_apk` | Silent `pm install` | `path` (required, absolute, ends in `.apk`, no `..`)<br>`replace` (default true, adds `-r`) |
+| `install_apk` | Silent `pm install`. An APK outside `/data/local/tmp/` is copied there first, since the package installer can't read shared storage; the copy is deleted afterwards. | `path` (required, absolute, ends in `.apk`, no `..`)<br>`replace` (default true, adds `-r`) |
 | `uninstall_app` | Silent `pm uninstall` | `package_name` (required)<br>`keep_data` (default false; true adds `-k`) |
 | `clear_app_data` | `pm clear`: wipe data and cache | `package_name` (required) |
 | `force_stop_app` | `am force-stop` | `package_name` (required) |
@@ -616,7 +620,7 @@ Android hides app overlays over system Settings and permission dialogs, so the g
 | `get_top_window` | Foreground package and activity from `dumpsys window` | - |
 | `set_app_standby_bucket` | `am set-standby-bucket`. Idempotent. | `package_name` (required)<br>`bucket` (required, `active`/`working_set`/`frequent`/`rare`/`restricted`) |
 | `make_app_inactive` | `am set-inactive <pkg> true`. Idempotent. | `package_name` (required) |
-| `capture_screen_quiet` | `screencap -p` with no consent prompt or indicator, returned as a PNG image content block | `display` (≥ 0, default 0) |
+| `capture_screen_quiet` | `screencap -p` with no consent prompt or indicator, returned as a PNG image content block. Virtual displays can't be captured. | `display` (≥ 0, default 0) |
 | `run_shell` | Run a command the host allowlisted with `ShellAllowlist.set(...)`. Returns `exit_code`, `stdout`, `stderr` and truncation flags. | `command` (required)<br>`args` (array; argv form, no shell splitting)<br>`max_stdout_bytes` (1024-65536, default 8192; also caps stderr) |
 
 ---

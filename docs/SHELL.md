@@ -93,7 +93,7 @@ The token is the only thing in front of these tools. Without `run_shell` they ca
 
 **`ShellPolicy`**, passed to `all(context, policy)`:
 
-- `RECOMMENDED` (default) blocks setting keys for accessibility, notification access, keyboards, ADB, developer options, unknown sources and package verification. It also blocks granting `WRITE_SECURE_SETTINGS`, `READ_LOGS`, `DUMP`, `PACKAGE_USAGE_STATS`, `INTERACT_ACROSS_USERS`, `SET_PROCESS_LIMIT` and `CHANGE_CONFIGURATION`.
+- `RECOMMENDED` (default) blocks setting keys for accessibility, notification access, keyboards, autofill, passkey and assistant services, the system proxy, private DNS, ADB, developer options, unknown sources and package verification. It also blocks granting `WRITE_SECURE_SETTINGS`, `READ_LOGS`, `DUMP`, `PACKAGE_USAGE_STATS`, `INTERACT_ACROSS_USERS`, `SET_PROCESS_LIMIT` and `CHANGE_CONFIGURATION`.
 - `PERMISSIVE` blocks nothing.
 - `ShellPolicy(deniedSettingKeys, deniedPermissions)` takes your own lists; start from the `RECOMMENDED_*` sets.
 

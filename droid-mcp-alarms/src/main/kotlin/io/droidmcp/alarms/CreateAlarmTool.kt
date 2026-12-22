@@ -10,6 +10,7 @@ import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
 import io.droidmcp.core.support.ActivityLaunch
+import java.util.Calendar
 
 /**
  * Creates a clock alarm by firing an [AlarmClock.ACTION_SET_ALARM] intent at the system clock app
@@ -34,7 +35,7 @@ class CreateAlarmTool(private val context: Context) : McpTool {
         ToolParameter("hour", "Hour of the alarm (0-23)", ParameterType.INTEGER, required = true, minimum = 0.0, maximum = 23.0),
         ToolParameter("minute", "Minute of the alarm (0-59)", ParameterType.INTEGER, required = true, minimum = 0.0, maximum = 59.0),
         ToolParameter("message", "Label/message for the alarm", ParameterType.STRING),
-        ToolParameter("days", "Comma-separated days to repeat (e.g. mon,tue,wed). Leave empty for one-time alarm.", ParameterType.STRING),
+        ToolParameter("days", "Comma-separated days to repeat (e.g. mon,tue,wed, or full English names). Leave empty for one-time alarm.", ParameterType.STRING),
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
@@ -42,18 +43,8 @@ class CreateAlarmTool(private val context: Context) : McpTool {
         integer("hour")
         integer("minute")
         string("message")
-        string("days")
+        string("days", "Days it repeats on, e.g. mon,tue; empty for a one-time alarm")
     }
-
-    private val dayMap = mapOf(
-        "mon" to java.util.Calendar.MONDAY,
-        "tue" to java.util.Calendar.TUESDAY,
-        "wed" to java.util.Calendar.WEDNESDAY,
-        "thu" to java.util.Calendar.THURSDAY,
-        "fri" to java.util.Calendar.FRIDAY,
-        "sat" to java.util.Calendar.SATURDAY,
-        "sun" to java.util.Calendar.SUNDAY,
-    )
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         val hour = (params["hour"] as? Number)?.toInt()
@@ -65,7 +56,8 @@ class CreateAlarmTool(private val context: Context) : McpTool {
         if (minute !in 0..59) return ToolResult.error("minute must be 0-59")
 
         val message = params["message"]?.toString()
-        val daysStr = params["days"]?.toString()
+        val days = parseDays(params["days"]?.toString().orEmpty())
+            .getOrElse { return ToolResult.error(it.message ?: "Invalid days") }
 
         val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -73,15 +65,7 @@ class CreateAlarmTool(private val context: Context) : McpTool {
             putExtra(AlarmClock.EXTRA_MINUTES, minute)
             putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             if (message != null) putExtra(AlarmClock.EXTRA_MESSAGE, message)
-            if (!daysStr.isNullOrBlank()) {
-                val days = daysStr.split(",")
-                    .map { it.trim().lowercase() }
-                    .mapNotNull { dayMap[it] }
-                    .toIntArray()
-                if (days.isNotEmpty()) {
-                    putExtra(AlarmClock.EXTRA_DAYS, ArrayList(days.toList()))
-                }
-            }
+            if (days.isNotEmpty()) putExtra(AlarmClock.EXTRA_DAYS, ArrayList(days.map { it.calendarDay }))
         }
 
         // On API 29+ a background startActivity is silently dropped — fail loudly instead of
@@ -97,10 +81,36 @@ class CreateAlarmTool(private val context: Context) : McpTool {
                 "hour" to hour,
                 "minute" to minute,
                 "message" to (message ?: ""),
-                "days" to (daysStr ?: ""),
+                "days" to days.joinToString(",") { it.short },
             ))
         } catch (e: Exception) {
             ToolResult.error("Failed to create alarm: ${e.message}")
         }
     }
+}
+
+/** A weekday as `days` takes it: [short] (`mon`) or [full] (`monday`). */
+internal enum class AlarmDay(val full: String, val calendarDay: Int) {
+    MON("monday", Calendar.MONDAY),
+    TUE("tuesday", Calendar.TUESDAY),
+    WED("wednesday", Calendar.WEDNESDAY),
+    THU("thursday", Calendar.THURSDAY),
+    FRI("friday", Calendar.FRIDAY),
+    SAT("saturday", Calendar.SATURDAY),
+    SUN("sunday", Calendar.SUNDAY);
+
+    val short: String get() = name.lowercase()
+}
+
+/**
+ * Pure: the days in [value], comma-separated, Monday first without repeats; empty when it is blank.
+ * Fails on a day it doesn't know: dropping it would set an alarm for fewer days, or a one-time one.
+ */
+internal fun parseDays(value: String): Result<List<AlarmDay>> {
+    val names = value.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+    val days = names.map { name ->
+        AlarmDay.entries.firstOrNull { name == it.short || name == it.full }
+            ?: return Result.failure(IllegalArgumentException("Unknown day '$name'. Use: ${AlarmDay.entries.joinToString { it.short }}"))
+    }
+    return Result.success(days.distinct().sorted())
 }

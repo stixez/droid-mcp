@@ -121,6 +121,7 @@
     <!-- Approval dialog -->
     <string name="main_requester_asking">%1$s fragt an.</string>
     <string name="main_show_less">Weniger anzeigen</string>
+    <string name="main_nfc_tag_scanned">NFC-Tag gescannt. Ein verbundener Computer kann ihn jetzt lesen.</string>
     <string name="main_show_all">Alles anzeigen</string>
     <string name="main_allow_one_hour">1 Stunde erlauben</string>
     <string name="main_always_allow">Immer erlauben</string>

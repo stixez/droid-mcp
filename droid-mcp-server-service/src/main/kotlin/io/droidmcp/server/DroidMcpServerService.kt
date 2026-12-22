@@ -35,6 +35,9 @@ import io.droidmcp.core.DroidMcp
  * </service>
  * ```
  *
+ * Tools that use the camera or location work in the background only when the service also has those
+ * types: see [extraForegroundTypes].
+ *
  * Start/stop with [start] / [stop]. On API 33+ the host must hold
  * `POST_NOTIFICATIONS` for the ongoing notification to be visible (the service
  * still runs without it).
@@ -59,6 +62,28 @@ abstract class DroidMcpServerService : Service() {
 
     /** Notification body. Override to customize (e.g. include the port). */
     protected open val notificationText: String get() = "Listening for MCP tool calls"
+
+    /**
+     * More `ServiceInfo.FOREGROUND_SERVICE_TYPE_*` flags to run with, on top of `specialUse`. Android
+     * gives a background app the camera or location only through a service of type `camera` or
+     * `location`, so return those your tools need, and only while their permission is granted. Each
+     * also has to be in the manifest's `android:foregroundServiceType`, with its
+     * `FOREGROUND_SERVICE_CAMERA` or `FOREGROUND_SERVICE_LOCATION` permission.
+     *
+     * Android accepts these types only while the app is on screen. When it refuses them (after a
+     * reboot, say) the service runs without, so call [refreshForegroundTypes] when the app comes to
+     * the front or a permission is granted. Default: none.
+     */
+    protected open fun extraForegroundTypes(): Int = 0
+
+    /** Re-enter the foreground with the current [extraForegroundTypes]. No-op before the first start. */
+    protected fun refreshForegroundTypes() {
+        if (!inForeground) return
+        runCatching { startForegroundCompat(buildNotification()) }.onFailure { Log.w(TAG, "Could not update the service types", it) }
+    }
+
+    /** Set once `startForeground` has succeeded. Main thread only. */
+    private var inForeground = false
 
     private val lock = Any()
     private var server: DroidMcp? = null
@@ -170,12 +195,25 @@ abstract class DroidMcpServerService : Service() {
             .build()
 
     private fun startForegroundCompat(notification: Notification) {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val base = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
         } else {
             0
         }
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        val extra = extraForegroundTypes()
+        if (extra != 0) {
+            try {
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, base or extra)
+                inForeground = true
+                return
+            } catch (e: Exception) {
+                // Not on screen, or the permission is gone. A service already running keeps the types it has.
+                Log.i(TAG, "Running without the extra service types: ${e.message}")
+                if (inForeground) return
+            }
+        }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, base)
+        inForeground = true
     }
 
     private fun ensureChannel() {

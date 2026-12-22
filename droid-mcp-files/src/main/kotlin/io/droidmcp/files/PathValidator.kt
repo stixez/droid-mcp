@@ -74,12 +74,15 @@ internal object PathValidator {
         return isInAndroidDir(path)
     }
 
-    /** Whether [path] is the root's `Android/` folder or inside it. */
+    /**
+     * Whether [path] is the root's `Android/` folder or inside it. Letter case is ignored, as shared
+     * storage ignores it: `/sdcard/android/data` is the same folder.
+     */
     fun isInAndroidDir(path: String): Boolean {
         val canonical = File(path).canonicalPath
         return allowedRoots.any { root ->
             val android = root + File.separator + "Android"
-            canonical == android || canonical.startsWith(android + File.separator)
+            canonical.equals(android, ignoreCase = true) || canonical.startsWith(android + File.separator, ignoreCase = true)
         }
     }
 

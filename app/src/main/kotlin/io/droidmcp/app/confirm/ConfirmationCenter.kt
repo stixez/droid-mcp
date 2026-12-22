@@ -128,12 +128,15 @@ class ConfirmationCenter(
             finish(id)
             throw ToolCallNotAnswered(COULD_NOT_ASK)
         }
-        return try {
+        val allowed = try {
             withTimeoutOrNull(timeoutMs) { answer.await() }
                 ?: throw ToolCallNotAnswered("Nobody answered on the phone within ${timeoutMs / 1000} s. It did not run.")
         } finally {
             finish(id)
         }
+        // Another request can have joined while this one waited; allowing this tap must not let it answer that.
+        if (allowed && request.toolName in UI_DRIVERS && hasPending()) throw ToolCallNotAnswered(BLOCKED_WHILE_PENDING)
+        return allowed
     }
 
     /**

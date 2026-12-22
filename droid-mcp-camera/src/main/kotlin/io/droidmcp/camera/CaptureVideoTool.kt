@@ -60,7 +60,11 @@ private const val ENCODER_GRACE_MS = 3_000L
  * [android.hardware.camera2.params.SessionConfiguration] (API 28+, met by the SDK's min API). No audio
  * is captured, so no `RECORD_AUDIO` permission is needed.
  *
- * Result keys: `file_path` (MediaStore content URI), `duration_ms`, `width`, `height`, `bit_rate`.
+ * The file carries a rotation hint from the sensor's mounting, so it plays upright when the phone
+ * was held upright.
+ *
+ * Result keys: `file_path` (MediaStore content URI), `duration_ms`, `width` and `height` (as
+ * played), `bit_rate`.
  */
 class CaptureVideoTool(private val context: Context) : McpTool {
 
@@ -73,7 +77,7 @@ class CaptureVideoTool(private val context: Context) : McpTool {
     override val outputSchema = OutputSchema.obj {
         string("file_path", "content:// URI of the saved video")
         integer("duration_ms")
-        integer("width")
+        integer("width", "As played, with the rotation applied")
         integer("height")
         integer("bit_rate")
     }
@@ -105,6 +109,9 @@ class CaptureVideoTool(private val context: Context) : McpTool {
             val videoSize = videoSizes?.let { pickVideoSize(it) }
                 ?: return@withContext ToolResult.error("Cannot determine video resolution")
             val bitRate = bitRateFor(cameraId, videoSize)
+            // The sensor is mounted sideways on most phones; assume upright, like take_photo.
+            val rotation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
+            val sideways = rotation % 180 != 0
 
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(System.currentTimeMillis())
             tempFile = File(context.cacheDir, "VIDEO_$timestamp.mp4")
@@ -123,6 +130,7 @@ class CaptureVideoTool(private val context: Context) : McpTool {
                 setVideoSize(videoSize.width, videoSize.height)
                 setVideoFrameRate(30)
                 setVideoEncodingBitRate(bitRate)
+                setOrientationHint(rotation)
                 setOutputFile(tempFile.absolutePath)
                 prepare()
             }
@@ -146,7 +154,7 @@ class CaptureVideoTool(private val context: Context) : McpTool {
                         }
                         override fun onError(camera: CameraDevice, error: Int) {
                             camera.close()
-                            if (cont.isActive) cont.resumeWithException(RuntimeException("Camera error: $error"))
+                            if (cont.isActive) cont.resumeWithException(CameraTools.deviceError(error))
                         }
                     }, handler)
                 }
@@ -254,12 +262,12 @@ class CaptureVideoTool(private val context: Context) : McpTool {
             ToolResult.success(mapOf(
                 "file_path" to uri.toString(),
                 "duration_ms" to (durationSec * 1000L),
-                "width" to videoSize.width,
-                "height" to videoSize.height,
+                "width" to if (sideways) videoSize.height else videoSize.width,
+                "height" to if (sideways) videoSize.width else videoSize.height,
                 "bit_rate" to bitRate,
             ))
         } catch (e: Exception) {
-            ToolResult.error("Failed to capture video: ${e.message}")
+            ToolResult.error(CameraTools.failure("capture video", e))
         } finally {
             try { mediaRecorder?.stop() } catch (_: Exception) {}
             try { mediaRecorder?.release() } catch (_: Exception) {}

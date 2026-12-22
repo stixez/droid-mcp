@@ -2,10 +2,15 @@ package io.droidmcp.files
 
 import io.droidmcp.core.*
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 /**
  * Writes UTF-8 text to a file, sandboxed to external storage via [PathValidator]. `mode` is
- * `create` (default; fails if the file exists), `overwrite` or `append`. Parent directories are
+ * `create` (default; fails if the file exists), `overwrite` or `append`. An overwrite writes a
+ * temporary file next to the target and renames it over, so a full disk or a crash leaves the old
+ * contents in place. Parent directories are
  * created only with `create_dirs`. Content is capped at [MAX_CHARS] characters. Nothing under
  * `Android/` (other apps' data) can be written.
  * On API 30+ only this app's own files and new files in shared folders such as Download/ or
@@ -55,7 +60,11 @@ class WriteFileTool : McpTool {
 
         val bytes = content.toByteArray(Charsets.UTF_8)
         try {
-            if (mode == "append") file.appendBytes(bytes) else file.writeBytes(bytes)
+            when {
+                mode == "append" -> file.appendBytes(bytes)
+                existed -> replaceContents(file, bytes)
+                else -> file.writeBytes(bytes)
+            }
         } catch (e: Exception) {
             return ToolResult.error("Failed to write $path — ${e.message}. On Android 11+ other apps' files and most folders outside Download/ and Documents/ are read-only.")
         }
@@ -67,7 +76,23 @@ class WriteFileTool : McpTool {
         ))
     }
 
+    /** Overwrites [file] through a temporary sibling, keeping the old contents if writing fails. */
+    private fun replaceContents(file: File, bytes: ByteArray) {
+        // Through a link: replace what it points at (validated to be in the sandbox), not the link.
+        val target = file.canonicalFile
+        // The name keeps its extension: folders such as Pictures/ refuse files of other types.
+        val temp = File(target.parentFile, ".droid-mcp-${UUID.randomUUID()}-${target.name.takeLast(MAX_TEMP_NAME_TAIL)}")
+        try {
+            temp.writeBytes(bytes)
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            temp.delete()
+        }
+    }
 }
+
+/** How much of the target's name a temporary file keeps, so a long name stays within the limit. */
+private const val MAX_TEMP_NAME_TAIL = 60
 
 /** Largest accepted `content`, in characters. */
 private const val MAX_CHARS = 1_048_576

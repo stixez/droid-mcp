@@ -44,7 +44,8 @@ data class ShellPolicy(
 
         /**
          * Settings keys that hand another component (or a remote host) broad control
-         * of the device: accessibility / notification-listener / IME selection, ADB,
+         * of the device or its traffic: accessibility / notification-listener / IME selection,
+         * autofill, passkey and assistant services, the system proxy and private DNS, ADB,
          * developer options, and package-verifier toggles.
          */
         val RECOMMENDED_DENIED_SETTING_KEYS: Set<String> = setOf(
@@ -54,6 +55,19 @@ data class ShellPolicy(
             "enabled_notification_assistant",
             "default_input_method",
             "enabled_input_methods",
+            "autofill_service",
+            "credential_service",
+            "credential_service_primary",
+            "assistant",
+            "voice_interaction_service",
+            "voice_recognition_service",
+            "http_proxy",
+            "global_http_proxy_host",
+            "global_http_proxy_port",
+            "global_http_proxy_exclusion_list",
+            "global_proxy_pac_url",
+            "private_dns_mode",
+            "private_dns_specifier",
             "adb_enabled",
             "adb_wifi_enabled",
             "development_settings_enabled",

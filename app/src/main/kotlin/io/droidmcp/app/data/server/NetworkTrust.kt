@@ -33,12 +33,15 @@ fun hoursVerdict(hours: ActiveHours, now: LocalDateTime): TrustVerdict? {
  * - "Trusted Wi-Fi only" serves on [AppSettings.trustedNetworks], by name, and nowhere else.
  * - Otherwise, without HTTPS the token travels in plain text, so a network the user hasn't
  *   served on before pauses the server until they say "serve here" ([TrustVerdict.canServeHere]).
- *   A readable name is checked against the trusted list. While Android hides the name (in the
- *   background after a reboot) or there is none (Ethernet), the network's fingerprint is checked
- *   against [AppSettings.trustedFingerprints] instead. [servedHere] is an address the user said
- *   "serve here" for without a name or fingerprint to remember; it holds until the address changes.
+ *   A readable name is checked against the trusted list, and only that: other networks can share a
+ *   fingerprint. While Android hides the name (in the background after a reboot) or there is none
+ *   (Ethernet), the network's fingerprint is checked against [AppSettings.trustedFingerprints]
+ *   instead. [servedHere] is the connection the user last said "serve here" on
+ *   ([LocalNetwork.hereKey]); it holds until the phone reconnects.
  *   Off Wi-Fi and Ethernet the address belongs to mobile data or the phone's own hotspot, where
  *   nobody else on a shared network can listen.
+ * - The server listens on every interface, so with several networks connected ([LocalNetwork.others])
+ *   each one has to pass.
  *
  * [saved] gives the network rules, which apply at once; [bound] gives what the server was built
  * with (HTTPS, USB only), which needs a restart to change. [hiddenName] explains a hidden name;
@@ -55,49 +58,62 @@ fun trustVerdict(
     if (bound.usbOnly) return null
     if (saved.trustedWifiOnly) {
         if (!net.onWifi) return TrustVerdict(pausedReason(R.string.server_pause_not_on_wifi))
-        if (net.wired) return TrustVerdict(pausedReason(R.string.server_pause_wired_not_trusted))
-        val ssid = net.ssid ?: return TrustVerdict(hiddenName(), needsAppOpen = hiddenInBackground())
-        return if (ssid in saved.trustedNetworks) null else TrustVerdict(pausedReason(R.string.server_pause_untrusted_wifi, ssid))
+        return net.lans.firstNotNullOfOrNull { lan ->
+            val ssid = lan.ssid
+            when {
+                lan.wired -> TrustVerdict(pausedReason(R.string.server_pause_wired_not_trusted))
+                ssid != null -> if (ssid in saved.trustedNetworks) null else TrustVerdict(pausedReason(R.string.server_pause_untrusted_wifi, ssid))
+                lan === net || net.lans.size == 1 -> TrustVerdict(hiddenName(), needsAppOpen = hiddenInBackground())
+                else -> TrustVerdict(pausedReason(R.string.server_pause_second_wifi))
+            }
+        }
     }
-    if (bound.tlsEnabled || !net.onWifi) return null
-    if (net.address != null && net.address == servedHere) return null
-    val known = net.fingerprint?.let { saved.trustedFingerprints[it] }
-    val ssid = net.ssid
-    if (ssid != null) {
-        // "" = trusted while its name was hidden; now that the name shows, it's the same network.
-        return if (ssid in saved.trustedNetworks || known == "") null
-        else TrustVerdict(unencryptedReason(ssid), canServeHere = true)
+    if (bound.tlsEnabled) return null
+    if (servedHere != null && net.hereKey == servedHere) return null
+    return net.lans.firstNotNullOfOrNull { lan ->
+        val ssid = lan.ssid
+        when {
+            ssid != null -> if (ssid in saved.trustedNetworks) null else TrustVerdict(unencryptedReason(ssid), canServeHere = true)
+            lan.fingerprint != null && lan.fingerprint in saved.trustedFingerprints -> null
+            lan.wired -> TrustVerdict(WIRED_REASON, canServeHere = true)
+            lan === net || net.lans.size == 1 -> TrustVerdict(hiddenName(), canServeHere = true, needsAppOpen = hiddenInBackground())
+            else -> TrustVerdict(pausedReason(R.string.server_pause_second_wifi), canServeHere = true)
+        }
     }
-    if (known != null) return null
-    if (net.wired) return TrustVerdict(WIRED_REASON, canServeHere = true)
-    return TrustVerdict(hiddenName(), canServeHere = true, needsAppOpen = hiddenInBackground())
 }
 
 /**
  * Pure: what to save so the current network stays recognised, or null when nothing changes.
  * A trusted name gets its fingerprint recorded (or moved, when the router changed). A network
- * approved while its name was hidden, by fingerprint or by [servedHere], gets its name trusted
- * once the name shows, so readable names and fingerprints agree.
+ * approved while its name was hidden gets its name trusted once the name shows, but only during
+ * the same connection ([servedHere]): later, another network with the same fingerprint could be
+ * the one with a name, so the user is asked again.
  */
 fun learnTrust(net: LocalNetwork, s: AppSettings, servedHere: String?): AppSettings? {
-    if (s.trustedWifiOnly || !net.onWifi) return null
-    val ssid = net.ssid ?: return null
-    val fingerprint = net.fingerprint
-    val approvedHidden = (fingerprint != null && s.trustedFingerprints[fingerprint] == "") ||
-        (net.address != null && net.address == servedHere)
-    if (ssid !in s.trustedNetworks && !approvedHidden) return null
-    val names = s.trustedNetworks + ssid
-    val prints = if (fingerprint == null) s.trustedFingerprints else s.trustedFingerprints + (fingerprint to ssid)
-    return if (names == s.trustedNetworks && prints == s.trustedFingerprints) null
-    else s.copy(trustedNetworks = names, trustedFingerprints = prints)
+    if (s.trustedWifiOnly) return null
+    val approvedHere = servedHere != null && net.hereKey == servedHere
+    val learned = net.lans.fold(s) { acc, lan ->
+        val ssid = lan.ssid
+        if (ssid == null || (ssid !in acc.trustedNetworks && !approvedHere)) acc else acc.trusting(lan)
+    }
+    return learned.takeIf { it != s }
 }
 
-/** "Serve on this network": the settings that trust [net] from now on, or null if it can't be saved. */
+/** [lan] added to the trusted networks: its name when known, and its fingerprint when it has one. */
+private fun AppSettings.trusting(lan: LocalNetwork): AppSettings = copy(
+    trustedNetworks = lan.ssid?.let { trustedNetworks + it } ?: trustedNetworks,
+    trustedFingerprints = lan.fingerprint?.let { trustedFingerprints + (it to lan.ssid.orEmpty()) } ?: trustedFingerprints,
+)
+
+/**
+ * "Serve on this network": the settings that trust every network [net] stands for from now on, or
+ * null if there is nothing to save. One with neither name nor fingerprint is trusted only for this
+ * connection ([LocalNetwork.hereKey]).
+ */
 fun trustNetwork(net: LocalNetwork, s: AppSettings): AppSettings? {
-    if (net.ssid == null && net.fingerprint == null) return null
-    val names = net.ssid?.let { s.trustedNetworks + it } ?: s.trustedNetworks
-    val prints = net.fingerprint?.let { s.trustedFingerprints + (it to net.ssid.orEmpty()) } ?: s.trustedFingerprints
-    return s.copy(trustedNetworks = names, trustedFingerprints = prints)
+    val saveable = net.lans.filter { it.ssid != null || it.fingerprint != null }
+    if (saveable.isEmpty()) return null
+    return saveable.fold(s) { acc, lan -> acc.trusting(lan) }
 }
 
 /** Shown on Home with a "Serve on this network" button. */

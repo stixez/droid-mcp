@@ -5,7 +5,6 @@ import android.nfc.NdefMessage
 import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
 import android.nfc.Tag
-import android.nfc.TagLostException
 import android.nfc.tech.Ndef
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.OutputSchema
@@ -14,6 +13,7 @@ import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.IOException
 
 /**
  * Reads NDEF data from the most recently scanned NFC tag.
@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
  * Requires NFC to be available and enabled. Read-only.
  *
  * For NDEF tags it first tries a live read; if the tag has left the field
- * (`TagLostException`) it serves the NDEF snapshot [NfcTagCache] took at
+ * (any I/O failure) it serves the NDEF snapshot [NfcTagCache] took at
  * discovery time and reports `cached = true`.
  *
  * Output keys: `has_tag`; when a tag is cached, `tag_id` (hex), `is_ndef`, and
@@ -65,7 +65,7 @@ class ReadNfcTagTool(private val context: Context) : McpTool {
         val tag = NfcTagCache.lastTag
             ?: return@withContext ToolResult.success(mapOf(
                 "has_tag" to false,
-                "message" to "No NFC tag has been scanned yet. Hold a tag near the device first.",
+                "message" to NO_TAG_MESSAGE,
             ))
 
         val ndef = Ndef.get(tag)
@@ -85,14 +85,16 @@ class ReadNfcTagTool(private val context: Context) : McpTool {
             val isWritable = ndef.isWritable
             NfcTagCache.refresh(tag, ndefMessage, maxSize, isWritable)
             ToolResult.success(ndefResult(tag, ndefMessage, maxSize, isWritable, cached = false))
-        } catch (e: TagLostException) {
-            // The tag left the field (the usual case by the time a tool runs):
-            // serve the NDEF snapshot taken when it was discovered.
+        } catch (e: Exception) {
+            // The tag left the field (the usual case by the time a tool runs). That shows as a
+            // TagLostException, but connect() throws a plain IOException for it, and Android 13+ a
+            // SecurityException once another tag was seen: serve the snapshot taken at discovery.
+            if (e !is IOException && e !is SecurityException) {
+                return@withContext ToolResult.error("Failed to read NFC tag: ${e.message}")
+            }
             val snap = NfcTagCache.snapshot
                 ?: return@withContext ToolResult.error("Failed to read NFC tag: tag is out of range and no cached NDEF data is available. Tap the tag again.")
             ToolResult.success(ndefResult(tag, snap.message, snap.maxSize, snap.isWritable, cached = true))
-        } catch (e: Exception) {
-            ToolResult.error("Failed to read NFC tag: ${e.message}")
         } finally {
             try { ndef.close() } catch (_: Exception) {}
         }

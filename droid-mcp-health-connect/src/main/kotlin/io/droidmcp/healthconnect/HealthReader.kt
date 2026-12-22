@@ -1,5 +1,6 @@
 package io.droidmcp.healthconnect
 
+import android.app.ActivityManager
 import android.content.Context
 import android.health.connect.AggregateRecordsGroupedByPeriodResponse
 import android.health.connect.AggregateRecordsRequest
@@ -10,6 +11,7 @@ import android.health.connect.ReadRecordsRequestUsingFilters
 import android.health.connect.ReadRecordsResponse
 import android.health.connect.datatypes.AggregationType
 import android.health.connect.datatypes.Record
+import android.health.connect.datatypes.SleepSessionRecord
 import android.os.Build
 import android.os.OutcomeReceiver
 import androidx.annotation.RequiresApi
@@ -39,7 +41,7 @@ internal class HealthReader(private val manager: HealthConnectManager) {
         return groups.associateBy { it.startTime.toLocalDate() }
     }
 
-    /** The newest [limit] records of [type] in [range]. */
+    /** The newest [limit] records of [type] that begin in [range]. */
     suspend fun <T : Record> newest(type: Class<T>, range: DateRange, limit: Int): List<T> {
         val request = ReadRecordsRequestUsingFilters.Builder(type)
             .setTimeRangeFilter(filter(range))
@@ -48,6 +50,15 @@ internal class HealthReader(private val manager: HealthConnectManager) {
             .build()
         return await<ReadRecordsResponse<T>> { receiver -> manager.readRecords(request, direct, receiver) }.records
     }
+
+    /**
+     * The newest [limit] nights that end in [range]. Health Connect goes by the start, which for most
+     * nights is the day before, so this reads from a day earlier and drops the nights outside.
+     */
+    suspend fun nights(range: DateRange, limit: Int): List<SleepSessionRecord> =
+        newest(SleepSessionRecord::class.java, range.copy(start = range.start.minusDays(1)), limit + NIGHTS_OUTSIDE)
+            .filter { endsIn(range, it.endTime, it.endZoneOffset) }
+            .take(limit)
 
     private fun filter(range: DateRange) = LocalTimeRangeFilter.Builder()
         .setStartTime(range.start.atStartOfDay())
@@ -68,21 +79,37 @@ internal class HealthReader(private val manager: HealthConnectManager) {
         }
 
     companion object {
+        /** Extra nights to read, for those that begin on the last day and end after it. */
+        private const val NIGHTS_OUTSIDE = 20
+
         /** Null when this phone has no Health Connect (a work profile, for example). */
         fun of(context: Context): HealthReader? =
             context.getSystemService(HealthConnectManager::class.java)?.let(::HealthReader)
 
+        private fun mayReadInBackground(context: Context): Boolean =
+            PermissionHelper.hasPermissions(context, listOf(HealthConnectTools.READ_IN_BACKGROUND))
+
+        /**
+         * An error when the app is in the background and may not read there, else null. Without this
+         * check, single records come back empty instead of failing: Health Connect then shows an app
+         * only what it wrote itself.
+         */
+        fun backgroundError(context: Context): ToolResult? {
+            if (mayReadInBackground(context)) return null
+            val process = ActivityManager.RunningAppProcessInfo().also(ActivityManager::getMyMemoryState)
+            // A foreground service counts as being in use.
+            return if (process.importance > ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE) refused() else null
+        }
+
+        private fun refused() = ToolResult.error(
+            "health_access_refused",
+            "Health Connect refused the read. Open the host app on the phone, or allow it to read health data in the background.",
+        )
+
         /** What to tell the client about a failed read. */
         fun error(context: Context, e: Exception): ToolResult {
             val security = e is SecurityException || (e as? HealthConnectException)?.errorCode == HealthConnectException.ERROR_SECURITY
-            val background = PermissionHelper.hasPermissions(context, listOf(HealthConnectTools.READ_IN_BACKGROUND))
-            return when {
-                security && !background -> ToolResult.error(
-                    "health_access_refused",
-                    "Health Connect refused the read. Open the host app on the phone, or allow it to read health data in the background.",
-                )
-                else -> ToolResult.error("Failed to read Health Connect: ${e.message}")
-            }
+            return if (security && !mayReadInBackground(context)) refused() else ToolResult.error("Failed to read Health Connect: ${e.message}")
         }
     }
 }

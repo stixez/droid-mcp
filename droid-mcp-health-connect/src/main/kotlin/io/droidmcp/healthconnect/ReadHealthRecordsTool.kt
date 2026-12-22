@@ -33,7 +33,8 @@ import java.time.format.DateTimeFormatter
  *
  * Several apps can save the same thing (a watch and a phone both counting steps), so entries can
  * overlap and shouldn't be added up; [GetHealthSummaryTool] gives totals. `source` is the package of
- * the app that saved the entry. Times are local to where the entry was recorded.
+ * the app that saved the entry. Entries are picked by the day they begin, nights of sleep by the day
+ * they end, so last night is found under today. Times are local to where the entry was recorded.
  */
 class ReadHealthRecordsTool(private val context: Context) : McpTool {
 
@@ -41,7 +42,7 @@ class ReadHealthRecordsTool(private val context: Context) : McpTool {
     override val description = "List single entries from Health Connect, newest first: nights of sleep with stages, workouts, heart rate, weigh-ins or steps. Entries from different apps can overlap, so don't add them up; for daily totals use get_health_summary."
     override val parameters = listOf(
         ToolParameter("type", "Kind of entry", ParameterType.STRING, required = true, enumValues = TYPES.keys.toList()),
-        ToolParameter("start_date", "First day, YYYY-MM-DD (default: 6 days before end_date)", ParameterType.STRING),
+        ToolParameter("start_date", "First day, YYYY-MM-DD (default: 6 days before end_date). A night of sleep counts for the day it ends.", ParameterType.STRING),
         ToolParameter("end_date", "Last day, YYYY-MM-DD (default: today)", ParameterType.STRING),
         ToolParameter("limit", "Max entries (1-100, default 20)", ParameterType.INTEGER, minimum = 1.0, maximum = 100.0),
     )
@@ -70,6 +71,11 @@ class ReadHealthRecordsTool(private val context: Context) : McpTool {
             integer("steps", optional = true)
             string("source", "App that saved it")
         }
+        string(
+            "incomplete_before",
+            "Set when the user hasn't allowed older data: entries from before this day may be missing, so don't read them as zero",
+            optional = true,
+        )
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
@@ -79,17 +85,23 @@ class ReadHealthRecordsTool(private val context: Context) : McpTool {
         val limit = (params["limit"] as? Number)?.toInt()?.coerceIn(1, 100) ?: 20
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return ToolResult.error(NEEDS_ANDROID_14)
         if (!permission.isGranted(context)) return ToolResult.error("No access to $type data. The user must allow it in the host app.")
+        HealthReader.backgroundError(context)?.let { return it }
         val reader = HealthReader.of(context) ?: return ToolResult.error(UNAVAILABLE)
         return try {
             val records = when (permission) {
-                HealthPermission.Sleep -> reader.newest(SleepSessionRecord::class.java, range, limit).map { sleep(it) }
+                HealthPermission.Sleep -> reader.nights(range, limit).map { sleep(it) }
                 HealthPermission.Exercise -> reader.newest(ExerciseSessionRecord::class.java, range, limit).map { exercise(it) }
                 HealthPermission.HeartRate -> reader.newest(HeartRateRecord::class.java, range, limit).map { heartRate(it) }
                 HealthPermission.Weight -> reader.newest(WeightRecord::class.java, range, limit).map { weight(it) }
                 HealthPermission.Steps -> reader.newest(StepsRecord::class.java, range, limit).map { r -> times(r) + ("steps" to r.count) + source(r) }
                 HealthPermission.Distance -> emptyList() // not offered as a type
             }
-            ToolResult.success(mapOf("type" to type, "count" to records.size, "records" to records))
+            ToolResult.success(buildMap {
+                put("type", type)
+                put("count", records.size)
+                put("records", records)
+                range.incompleteBefore(HealthConnectTools.mayReadHistory(context))?.let { put("incomplete_before", it.toString()) }
+            })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

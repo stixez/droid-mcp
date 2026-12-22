@@ -12,6 +12,7 @@ public final class io/droidmcp/healthconnect/GetHealthSummaryTool : io/droidmcp/
 public final class io/droidmcp/healthconnect/HealthConnectTools {
 	public static final field INSTANCE Lio/droidmcp/healthconnect/HealthConnectTools;
 	public final fun all (Landroid/content/Context;)Ljava/util/List;
+	public final fun hasAllPermissions (Landroid/content/Context;)Z
 	public final fun hasPermissions (Landroid/content/Context;)Z
 	public final fun isSupported ()Z
 	public final fun optionalPermissions ()Ljava/util/List;

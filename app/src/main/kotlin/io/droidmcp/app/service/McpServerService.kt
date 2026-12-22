@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import io.droidmcp.app.MainActivity
@@ -15,7 +17,9 @@ import io.droidmcp.app.appGraph
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.app.ui.text.Strings
+import io.droidmcp.camera.CameraTools
 import io.droidmcp.core.DroidMcp
+import io.droidmcp.location.LocationTools
 import io.droidmcp.server.DroidMcpServerService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +51,11 @@ class McpServerService : DroidMcpServerService() {
                 .drop(1)
                 .collect { (status, net) -> refreshNotification(status, net) }
         }
+        // Android hands out camera and location access only while the app is on screen.
+        scope.launch {
+            combine(appGraph.foreground.isForeground, appGraph.permissions.granted) { visible, granted -> visible to granted }
+                .collect { (visible, _) -> if (visible) refreshForegroundTypes() }
+        }
         scope.launch {
             controller.status
                 .map { (it as? ServerStatus.Paused)?.needsAppOpen == true }
@@ -57,6 +66,18 @@ class McpServerService : DroidMcpServerService() {
                     if (!waiting) PausedAlert.cancel(this@McpServerService)
                 }
         }
+    }
+
+    /** Camera and location for their tools while the app is closed, as far as the user granted them. */
+    override fun extraForegroundTypes(): Int {
+        var types = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && CameraTools.hasPermissions(this)) {
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && LocationTools.hasPermissions(this)) {
+            types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        }
+        return types
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

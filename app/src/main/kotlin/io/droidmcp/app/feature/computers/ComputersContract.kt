@@ -25,7 +25,12 @@ data class ComputerUi(
 )
 
 /** A tool the user can tick for a computer. */
-data class ToolChoice(val name: String, val readOnly: Boolean)
+data class ToolChoice(
+    val name: String,
+    val readOnly: Boolean,
+    /** Switched on on the Tools screen. */
+    val enabled: Boolean = true,
+)
 
 /** Tools offered on the phone right now, grouped as on the Tools screen. [id] is stable; [title] is translated. */
 data class ToolChoiceGroup(val id: String, val title: String, val tools: List<ToolChoice>)
@@ -52,9 +57,9 @@ enum class ToolPreset(
     /** The ids of the [groups][ToolChoiceGroup.id] it draws from. */
     val groupIds: Set<String> get() = groups
 
-    /** Pure: the tools of [offered] this preset covers. */
+    /** Pure: the tools of [offered] this preset covers. Not those switched off on the phone: picking them by hand can. */
     fun tools(offered: List<ToolChoiceGroup>): Set<String> =
-        offered.filter { it.id in groups }.flatMap { it.tools }.filter { it.readOnly || !readOnly }.map { it.name }.toSet()
+        offered.filter { it.id in groups }.flatMap { it.tools }.filter { it.enabled && (it.readOnly || !readOnly) }.map { it.name }.toSet()
 }
 
 /** The "Choose tools" dialog for one computer. */

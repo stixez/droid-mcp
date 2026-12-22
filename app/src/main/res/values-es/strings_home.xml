@@ -121,6 +121,7 @@
     <!-- Approval dialog -->
     <string name="main_requester_asking">%1$s lo está pidiendo.</string>
     <string name="main_show_less">Ver menos</string>
+    <string name="main_nfc_tag_scanned">Etiqueta NFC escaneada. Un ordenador conectado ya puede leerla.</string>
     <string name="main_show_all">Ver todo</string>
     <string name="main_allow_one_hour">Permitir 1 hora</string>
     <string name="main_always_allow">Permitir siempre</string>

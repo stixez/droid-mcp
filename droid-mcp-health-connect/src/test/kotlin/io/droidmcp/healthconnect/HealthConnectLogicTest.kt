@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneOffset
 
 class HealthConnectLogicTest {
 
@@ -31,6 +32,24 @@ class HealthConnectLogicTest {
         assertThat(parse("start_date" to "2026-12-23").exceptionOrNull()).hasMessageThat().contains("after")
         assertThat(parse("start_date" to "2026-11-22").getOrThrow().days).isEqualTo(31)
         assertThat(parse("start_date" to "2026-11-21").exceptionOrNull()).hasMessageThat().contains("31 days")
+    }
+
+    @Test
+    fun `a night belongs to the day it ends`() {
+        val offset = ZoneOffset.ofHours(1)
+        val morning = today.atTime(7, 0).toInstant(offset)
+        assertThat(endsIn(DateRange(today, today), morning, offset)).isTrue()
+        assertThat(endsIn(DateRange(today.minusDays(1), today.minusDays(1)), morning, offset)).isFalse()
+        // 00:30 there is still the day before in UTC.
+        assertThat(endsIn(DateRange(today, today), today.atTime(0, 30).toInstant(offset), offset)).isTrue()
+    }
+
+    @Test
+    fun `days Health Connect may have left out are named`() {
+        val old = DateRange(today.minusDays(60), today.minusDays(50))
+        assertThat(old.incompleteBefore(historyAllowed = false, today)).isEqualTo(LocalDate.of(2026, 11, 23))
+        assertThat(old.incompleteBefore(historyAllowed = true, today)).isNull()
+        assertThat(DateRange(today.minusDays(29), today).incompleteBefore(historyAllowed = false, today)).isNull()
     }
 
     @Test

@@ -140,6 +140,15 @@ internal object CalendarUtils {
         }
     }
 
+    /** The `CALENDAR_ACCESS_LEVEL` of calendar [calendarId], or null if there is no such calendar. */
+    fun calendarAccessLevel(context: Context, calendarId: Long): Int? = context.contentResolver.query(
+        CalendarContract.Calendars.CONTENT_URI,
+        arrayOf(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL),
+        "${CalendarContract.Calendars._ID} = ?",
+        arrayOf(calendarId.toString()),
+        null,
+    )?.use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else null }
+
     /** A calendar's ARGB color as `#RRGGBB` (alpha dropped). */
     fun formatColor(argb: Int): String = String.format(Locale.US, "#%06X", argb and 0xFFFFFF)
 

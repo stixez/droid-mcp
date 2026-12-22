@@ -102,6 +102,25 @@ class ToolRegistryExecutionTest {
     }
 
     @Test
+    fun `a tool taken away while the approval waited doesn't run`() = runBlocking {
+        var ran = false
+        lateinit var registry: ToolRegistry
+        var whileAsking: () -> Unit = {}
+        registry = ToolRegistry(confirmer = { whileAsking(); true }).apply { register(destructive("send") { ran = true }) }
+
+        whileAsking = { registry.setToolEnabled("send", false) }
+        assertThat(registry.executeTool("send", emptyMap()).errorMessage).startsWith("tool_disabled")
+        registry.setToolEnabled("send", true)
+
+        whileAsking = {}
+        assertThat(registry.executeTool("send", emptyMap(), "Laptop") { false }.errorMessage).startsWith("tool_not_allowed")
+
+        whileAsking = { registry.unregister("send") }
+        assertThat(registry.executeTool("send", emptyMap()).errorMessage).startsWith("Unknown tool")
+        assertThat(ran).isFalse()
+    }
+
+    @Test
     fun `a confirmer that throws or never answers declines`() = runBlocking {
         var ran = false
         val throwing = ToolRegistry(confirmer = { error("boom") }).apply { register(destructive("a") { ran = true }) }

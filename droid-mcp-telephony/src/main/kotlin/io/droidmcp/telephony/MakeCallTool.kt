@@ -1,6 +1,7 @@
 package io.droidmcp.telephony
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -52,8 +53,13 @@ class MakeCallTool(private val context: Context) : McpTool {
             return ToolResult.error("CALL_PHONE permission not granted")
         }
         val telephony = context.getSystemService(TelephonyManager::class.java)
-        if (isEmergencyNumber(telephony, number)) {
-            return ToolResult.error("emergency_number_refused", "Emergency calls must be made by a person. Ask the user to dial $number.")
+        when (isEmergencyNumber(telephony, number)) {
+            true -> return ToolResult.error("emergency_number_refused", "Emergency calls must be made by a person. Ask the user to dial $number.")
+            // Emergency numbers are short, so an ordinary one can still be called.
+            null -> if (DialNumber.digits(number).length <= DialNumber.LONGEST_EMERGENCY) {
+                return ToolResult.error("emergency_number_refused", "The phone can't tell whether $number is an emergency number right now. Ask the user to dial it.")
+            }
+            false -> Unit
         }
         val telecom = context.getSystemService(TelecomManager::class.java)
             ?: return ToolResult.error("This device can't make calls")
@@ -90,12 +96,7 @@ class MakeCallTool(private val context: Context) : McpTool {
     private fun callState(telephony: TelephonyManager?): Int? {
         if (telephony == null || !PermissionHelper.hasPermissions(context, listOf(Manifest.permission.READ_PHONE_STATE))) return null
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                telephony.callStateForSubscription
-            } else {
-                @Suppress("DEPRECATION")
-                telephony.callState
-            }
+            deviceCallState(telephony)
         } catch (_: SecurityException) {
             null
         } catch (_: Exception) {
@@ -103,18 +104,25 @@ class MakeCallTool(private val context: Context) : McpTool {
         }
     }
 
-    /** The phone's own list, which follows the SIM and country, on top of the numbers that work everywhere. */
-    private fun isEmergencyNumber(telephony: TelephonyManager?, number: String): Boolean {
-        if (number in DialNumber.ALWAYS_EMERGENCY) return true
+    /**
+     * The phone's own list, which follows the SIM and country, on top of the numbers that work
+     * everywhere. Null when the phone can't say. Checked with and without a leading `+`: some
+     * networks route `+112` to emergency services, and Android's list doesn't have it.
+     */
+    private fun isEmergencyNumber(telephony: TelephonyManager?, number: String): Boolean? {
+        val digits = DialNumber.digits(number)
+        if (digits in DialNumber.ALWAYS_EMERGENCY) return true
         return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                telephony?.isEmergencyNumber(number) == true
-            } else {
-                @Suppress("DEPRECATION")
-                PhoneNumberUtils.isEmergencyNumber(number)
+            setOf(number, digits).any {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    (telephony ?: return null).isEmergencyNumber(it)
+                } else {
+                    @Suppress("DEPRECATION")
+                    PhoneNumberUtils.isEmergencyNumber(it)
+                }
             }
         } catch (_: Exception) {
-            false
+            null
         }
     }
 
@@ -124,12 +132,26 @@ class MakeCallTool(private val context: Context) : McpTool {
     }
 }
 
+/**
+ * The call state of the whole phone. Its replacement, `callStateForSubscription`, covers one SIM only:
+ * a call on the other one would look like no call. Needs `READ_PHONE_STATE`.
+ */
+@SuppressLint("MissingPermission") // Callers check it, and handle the SecurityException.
+@Suppress("DEPRECATION")
+internal fun deviceCallState(telephony: TelephonyManager): Int = telephony.callState
+
 /** Which strings [MakeCallTool] dials. */
 internal object DialNumber {
     private val allowed = Regex("^\\+?[0-9\\s\\-().]+$")
 
     /** Emergency numbers GSM phones accept in any country; the phone adds the local ones. */
     val ALWAYS_EMERGENCY = setOf("112", "911", "999", "000", "110", "118", "119")
+
+    /** The most digits treated as a possible emergency number when the phone can't say. */
+    const val LONGEST_EMERGENCY = 6
+
+    /** [number] without its leading `+`. */
+    fun digits(number: String): String = number.removePrefix("+")
 
     /**
      * [raw] as digits with an optional leading `+`, or null when it isn't a plain phone number.

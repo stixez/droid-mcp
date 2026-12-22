@@ -535,6 +535,11 @@ class McpProtocolImpl(
             audit(declined)
             return jsonRpcError(id, REQUEST_DECLINED, declined.errorMessage ?: "Resource read declined")
         }
+        // Approving can take a minute; the resource may have been switched off, or taken from this client, meanwhile.
+        if (provider != null && resources.providerFor(uri, visibleToolNames(clientLabel)) !== provider) {
+            audit(ToolResult.error("resource_not_found", uri))
+            return jsonRpcError(id, REQUEST_DECLINED, "The resource is no longer available to this client")
+        }
         val outcome = provider?.let { onIo { it.read(uri) } }
         if (provider != null && outcome == null) {
             audit(ToolResult.error("resource_timeout", uri))
@@ -817,7 +822,7 @@ class McpProtocolImpl(
         var context: CoroutineContext = ProgressSink { update -> call.progress?.invoke(update) }
         if (envelope.formElicitation) context += ElicitationSink { message, schema -> call.ask(message, schema) }
         call.job = callScope.async(context, start = CoroutineStart.LAZY) {
-            registry.executeTool(toolName, arguments, clientLabel)
+            registry.executeTool(toolName, arguments, clientLabel) { clientStillValid() && allowedFor(clientLabel, it) }
         }
         return serveToolCall(call, id, params, outbound)
     }

@@ -26,6 +26,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Records the screen as an MP4 (H.264, no audio) for `duration_sec` seconds and saves it to
@@ -46,7 +47,7 @@ import java.util.Locale
 class RecordScreenTool(private val context: Context) : McpTool {
 
     override val name = "record_screen"
-    override val description = "Record the screen as a video (no audio) for `duration_sec` seconds and save it to the gallery (Movies/droid-mcp). Returns its path when done, not the video. To record actions, send their calls at the same time as this one. For a still image use capture_screen. Needs screen-capture consent granted to the host app."
+    override val description = "Record the screen as a video (no audio) for `duration_sec` seconds and save it to the gallery (Movies/droid-mcp). Returns its path when done, not the video. To record actions, send their calls at the same time as this one; if the phone asks before each call, the user has to allow this tool for an hour first, because actions are refused while a question waits. For a still image use capture_screen. Needs screen-capture consent granted to the host app."
     override val parameters = listOf(
         ToolParameter("duration_sec", "How long to record, in seconds (1-60, default 10)", ParameterType.INTEGER, minimum = 1.0, maximum = 60.0),
     )
@@ -65,13 +66,26 @@ class RecordScreenTool(private val context: Context) : McpTool {
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         val seconds = (params["duration_sec"] as? Number)?.toInt()?.coerceIn(1, 60) ?: 10
         if (MediaProjectionHolder.projection == null) return ToolResult.error(NO_PROJECTION)
+        // Before the encoder and the file exist: phones may have one encoder only, and a refused
+        // call must not touch the file of the one that runs.
+        if (!running.compareAndSet(false, true)) return busy()
+        return try {
+            record(seconds)
+        } finally {
+            running.set(false)
+        }
+    }
+
+    private fun busy() = ToolResult.error("recording_in_progress", "Another recording is running")
+
+    private suspend fun record(seconds: Int): ToolResult {
         val display = context.getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
             ?: return ToolResult.error("Default display not available")
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
         display.getRealMetrics(metrics)
 
-        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val dir = File(context.cacheDir, "droid-mcp-recordings").apply { mkdirs() }
         val file = File(dir, "screen_$stamp.mp4")
         var recorder: ScreenRecorder? = null
@@ -83,7 +97,7 @@ class RecordScreenTool(private val context: Context) : McpTool {
             val density = (metrics.densityDpi.toLong() * size.width / metrics.widthPixels).toInt().coerceAtLeast(1)
             session = when (val start = MediaProjectionHolder.startRecording(recorder.surface, size, density, metrics)) {
                 is MediaProjectionHolder.RecordingStart.Started -> start.session
-                MediaProjectionHolder.RecordingStart.Busy -> return ToolResult.error("recording_in_progress", "Another recording is running")
+                MediaProjectionHolder.RecordingStart.Busy -> return busy()
                 MediaProjectionHolder.RecordingStart.NoProjection -> return ToolResult.error(NO_PROJECTION)
             }
 
@@ -183,6 +197,8 @@ class RecordScreenTool(private val context: Context) : McpTool {
     }
 
     private companion object {
+        /** A recording is running or being set up, in any instance: there is one screen. */
+        val running = AtomicBoolean(false)
         const val NO_PROJECTION = "MediaProjection not available. The host app must grant screen capture consent first."
         val LONGEST_SIDES = listOf(1920, 1280, 960)
         const val FIRST_FRAME_MS = 3_000L

@@ -151,18 +151,34 @@ class ToolRegistry(
      * rethrown rather than swallowed, so a cancelled request stops its tool.
      *
      * When a [confirmer] is set and [requiresConfirmation] matches, the host is asked first; the
-     * tool runs only on approval, otherwise the result is a `tool_call_declined` error.
+     * tool runs only on approval, otherwise the result is a `tool_call_declined` error. A tool
+     * switched off or unregistered while the host was being asked doesn't run.
      *
      * @param clientLabel The HTTP client making the call (passed to the [confirmer]); null in-process.
      */
-    suspend fun executeTool(name: String, params: Map<String, Any>, clientLabel: String? = null): ToolResult {
-        if (name in disabled) {
-            return ToolResult.error("tool_disabled", "Tool '$name' is disabled by the host")
-        }
-        val tool = tools[name]
-            ?: return ToolResult.error("Unknown tool: $name")
+    suspend fun executeTool(name: String, params: Map<String, Any>, clientLabel: String? = null): ToolResult =
+        executeTool(name, params, clientLabel) { true }
+
+    /**
+     * [executeTool] for a transport with its own access rules: [stillAllowed] is asked again after an
+     * approval, which can take a minute, so a client that lost the tool or its token meanwhile
+     * doesn't get the call it was waiting for.
+     */
+    internal suspend fun executeTool(
+        name: String,
+        params: Map<String, Any>,
+        clientLabel: String?,
+        stillAllowed: (McpTool) -> Boolean,
+    ): ToolResult {
+        if (name in disabled) return toolDisabled(name)
+        var tool = tools[name] ?: return unknownTool(name)
         if (confirmer != null && asks(tool, clientLabel)) {
             confirm(confirmer, ToolCallRequest(name, params, tool.annotations, clientLabel))?.let { return it }
+            if (name in disabled) return toolDisabled(name)
+            tool = tools[name] ?: return unknownTool(name)
+            if (!stillAllowed(tool)) {
+                return ToolResult.error("tool_not_allowed", "Tool '$name' is no longer available to this client. It did not run.")
+            }
         }
         return try {
             // withTimeout inside withContext(IO) so the deadline runs on a real-time clock even
@@ -179,6 +195,10 @@ class ToolRegistry(
             ToolResult.error("Tool '$name' failed: ${e.message}")
         }
     }
+
+    private fun toolDisabled(name: String) = ToolResult.error("tool_disabled", "Tool '$name' is disabled by the host")
+
+    private fun unknownTool(name: String) = ToolResult.error("Unknown tool: $name")
 
     /** True when [clientLabel] calling [tool] would ask the host's confirmer first. */
     internal fun needsConfirmation(tool: McpTool, clientLabel: String?): Boolean = confirmer != null && asks(tool, clientLabel)

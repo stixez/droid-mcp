@@ -18,6 +18,7 @@
         <item quantity="many">Desbloquea %1$d herramientas</item>
     </plurals>
     <string name="setup_capability_allowed">%1$s permitido</string>
+    <string name="setup_allow_more">Permitido solo en parte. Permitir más</string>
 
     <!-- Restricted settings hint -->
     <string name="setup_restricted_hint">Si Android muestra \"Ajuste restringido\" para el control de pantalla o el acceso a notificaciones, abre Información de la app, toca el menú (arriba a la derecha) y elige \"Permitir ajustes restringidos\". Android lo hace con las apps instaladas fuera de Play Store.</string>

@@ -14,6 +14,7 @@
         <item quantity="other">解锁 %1$d 个工具</item>
     </plurals>
     <string name="setup_capability_allowed">已允许%1$s</string>
+    <string name="setup_allow_more">仅部分允许，点此允许更多</string>
 
     <!-- Restricted settings hint -->
     <string name="setup_restricted_hint">如果 Android 对屏幕控制或通知使用权显示“受限设置”，请打开应用信息，点按右上角的菜单，然后选择“允许受限设置”。对于从 Play 商店以外安装的应用，Android 会这样做。</string>

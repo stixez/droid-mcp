@@ -163,7 +163,12 @@ object Capabilities {
             R.string.cap_health_title,
             R.string.cap_health_description,
             HealthConnectTools.requiredPermissions() + HealthConnectTools.optionalPermissions(),
-        )?.copy(isGranted = HealthConnectTools::hasPermissions),
+        )?.copy(
+            isGranted = HealthConnectTools::hasPermissions,
+            isPartial = { !HealthConnectTools.hasAllPermissions(it) },
+            // Its own page rather than the dialog, which Android stops showing after two refusals.
+            grantMore = GrantMethod.SystemSettings { healthConnectHome() },
+        ),
         runtime(BLUETOOTH, R.string.cap_bluetooth_title, R.string.cap_bluetooth_description, BluetoothTools.requiredPermissions()),
 
         Capability(
@@ -267,6 +272,14 @@ object Capabilities {
     private fun appNotificationSettings(context: Context): Intent =
         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+
+    /** From there the user picks "App permissions": the page for one app is reserved for the system. */
+    private fun healthConnectHome(): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")
+        } else {
+            Intent(Settings.ACTION_SETTINGS)
+        }
 
     private fun isOurKeyboardEnabled(context: Context): Boolean =
         context.getSystemService(InputMethodManager::class.java)

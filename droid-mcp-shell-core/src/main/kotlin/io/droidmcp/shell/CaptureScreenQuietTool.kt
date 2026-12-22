@@ -1,5 +1,6 @@
 package io.droidmcp.shell
 
+import android.os.Build
 import android.util.Base64
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.OutputSchema
@@ -22,12 +23,16 @@ import io.droidmcp.core.ToolResult
  *
  * Privilege: requires a working [ShellBackend]. Read-only.
  *
- * Params: `display` (optional, default 0 → primary; non-zero adds `-d`).
+ * Params: `display` (optional, default 0 → primary; non-zero adds `-d`). From Android 10 on
+ * `screencap -d` takes a physical display id, a long number, so the logical id is looked up in
+ * `dumpsys display` first.
  *
  * On success the result map carries `format` (`"png"`), `size_bytes`, and
  * `image_base64`.
  */
-class CaptureScreenQuietTool(private val shell: ShellBackend) : McpTool {
+class CaptureScreenQuietTool internal constructor(private val shell: ShellBackend, private val sdk: Int) : McpTool {
+
+    constructor(shell: ShellBackend) : this(shell, Build.VERSION.SDK_INT)
 
     override val name = "capture_screen_quiet"
     override val description = "Take a screenshot through the shell and return it as an image, with no consent prompt or indicator. Needs Shizuku or root."
@@ -46,8 +51,17 @@ class CaptureScreenQuietTool(private val shell: ShellBackend) : McpTool {
         val args = buildList {
             add("-p")
             if (display != 0) {
+                var id: String? = display.toString()
+                if (sdk >= Build.VERSION_CODES.Q) {
+                    val lookup = shell.gatedExec("dumpsys", listOf("display")) { result ->
+                        id = physicalDisplayId(result.stdout, display)
+                        if (id != null) ToolResult.success(emptyMap())
+                        else ToolResult.error("invalid_args", "No physical display with id $display. Virtual displays can't be captured.")
+                    }
+                    if (!lookup.isSuccess) return lookup
+                }
                 add("-d")
-                add(display.toString())
+                add(id!!)
             }
         }
         return shell.gatedExecBinary("screencap", args) { result ->
@@ -80,3 +94,11 @@ class CaptureScreenQuietTool(private val shell: ShellBackend) : McpTool {
         }
     }
 }
+
+/**
+ * Pure: the physical id of logical display [displayId] in the output of `dumpsys display`, whose
+ * viewports read `displayId=0, uniqueId='local:4619827259835644672'`. Null for a virtual or
+ * unknown display.
+ */
+internal fun physicalDisplayId(dumpsys: String, displayId: Int): String? =
+    Regex("""\bdisplayId=$displayId, uniqueId='local:(\d+)'""").find(dumpsys)?.groupValues?.get(1)

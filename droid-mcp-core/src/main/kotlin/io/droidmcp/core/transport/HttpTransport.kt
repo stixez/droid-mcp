@@ -17,6 +17,7 @@ import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.request.*
@@ -345,6 +346,9 @@ class HttpTransport(
     /** Installs the `/mcp` and `/health` routes; `internal` so tests can mount it in `testApplication`. */
     internal fun Application.installMcpModule() {
         install(ContentNegotiation) { json() }
+        // A client that hangs up cancels its call, so a tool (or an approval) nobody waits for stops.
+        // A call parked on a question isn't affected: its request was answered.
+        install(HttpRequestLifecycle) { cancelCallOnClose = true }
         routing {
             route("/mcp") {
                 post {
@@ -717,6 +721,7 @@ class HttpTransport(
     /**
      * Mint a revocable token for a named client. Re-pairing an existing label
      * replaces its token. Returns the new token, or `null` on an open server.
+     * @throws IllegalArgumentException if [label] is blank or [TokenStore.PRIMARY_LABEL].
      */
     fun pairClient(label: String): String? = tokenStore?.pair(label)?.also {
         // The old token stops working, so do its subscriptions and questions.

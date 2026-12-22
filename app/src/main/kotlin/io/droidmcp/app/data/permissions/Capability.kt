@@ -49,6 +49,9 @@ data class Capability(
     val isGranted: (Context) -> Boolean,
     /** Lost when the app restarts (screen capture); the UI says so. */
     val sessionOnly: Boolean = false,
+    /** Granted only in part (some kinds of health data): Setup keeps offering [grantMore]. */
+    val isPartial: (Context) -> Boolean = { false },
+    val grantMore: GrantMethod = grant,
 ) {
     /** Read when shown, so a language change applies without restarting the process. */
     val title: String get() = Strings.get(titleRes)

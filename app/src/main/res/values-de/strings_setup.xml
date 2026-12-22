@@ -16,6 +16,7 @@
         <item quantity="other">Schaltet %1$d Tools frei</item>
     </plurals>
     <string name="setup_capability_allowed">%1$s erlaubt</string>
+    <string name="setup_allow_more">Nur teilweise erlaubt. Mehr erlauben</string>
 
     <!-- Restricted settings hint -->
     <string name="setup_restricted_hint">Wenn Android bei Bildschirmsteuerung oder Benachrichtigungszugriff „Eingeschränkte Einstellung“ anzeigt, öffne die App-Info, tippe oben rechts auf das Menü und wähle „Eingeschränkte Einstellungen zulassen“. Android macht das bei Apps, die nicht aus dem Play Store installiert wurden.</string>

@@ -443,6 +443,7 @@ get_health_summary  [readOnly, idempotent]
   => days[].heart_rate_max?: integer
   => days[].weight_kg?: number
   => not_allowed: array<string>
+  => incomplete_before?: string
 
 get_keyguard_info  [readOnly, idempotent]
   => is_device_secure: boolean
@@ -752,6 +753,7 @@ list_downloads  [readOnly, idempotent]
   => directory?: string
 
 list_installed_apps  [readOnly, idempotent]
+  query: string
   include_system: boolean
   limit: integer min=1 max=100
   => apps: array
@@ -761,6 +763,8 @@ list_installed_apps  [readOnly, idempotent]
   => apps[].is_system_app: boolean
   => count: integer
   => include_system: boolean
+  => total: integer
+  => truncated: boolean
 
 list_notification_watches  [readOnly, idempotent]
   => count: integer
@@ -1070,6 +1074,7 @@ read_health_records  [readOnly, idempotent]
   => records[].kg?: number
   => records[].steps?: integer
   => records[].source: string
+  => incomplete_before?: string
 
 read_messages  [readOnly, idempotent]
   box: string enum=inbox|sent
@@ -1273,6 +1278,7 @@ search_media  [readOnly, idempotent]
   => results[].name: string|null
   => results[].path: string|null
   => results[].date_taken: string|null
+  => results[].date_modified: string|null
   => results[].size_bytes: integer
   => results[].mime_type: string|null
   => results[].width: integer

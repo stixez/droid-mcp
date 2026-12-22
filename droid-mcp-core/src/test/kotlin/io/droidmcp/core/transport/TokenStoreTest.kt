@@ -104,6 +104,15 @@ class TokenStoreTest {
     }
 
     @Test
+    fun `pair rejects the primary label and blank values`() {
+        val store = TokenStore()
+        listOf("primary", "", "  ").forEach { label ->
+            assertThat(runCatching { store.pair(label) }.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+        }
+        assertThat(store.pairedClients()).isEmpty()
+    }
+
+    @Test
     fun `restore rejects the primary label and blank values`() {
         val store = TokenStore()
         assertThrows<IllegalArgumentException> { store.restore(TokenStore.PairedClient(TokenStore.PRIMARY_LABEL, "x".repeat(20), 0)) }
