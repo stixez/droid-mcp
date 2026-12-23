@@ -41,6 +41,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 
 /** The `/files/{id}` addresses made by [offerTransfer]: who can use them, and what a transfer leaves behind. */
@@ -48,7 +49,14 @@ class HttpTransportFilesTest {
 
     private val token = "test-token-0123456789"
     private val content = ByteArray(300_000) { (it % 251).toByte() }
-    private val audits = mutableListOf<ToolCallAudit>()
+    private val audits = CopyOnWriteArrayList<ToolCallAudit>()
+
+    /** The [count] first audited transfers called [name]: the server writes one only after the client has its answer. */
+    private fun transfers(name: String, count: Int = 1): List<ToolCallAudit> {
+        val deadline = System.nanoTime() + 5_000_000_000
+        while (audits.count { it.toolName == name } < count && System.nanoTime() < deadline) Thread.sleep(10)
+        return audits.filter { it.toolName == name }
+    }
 
     private class Target(val failCommit: Boolean = false) : UploadTarget {
         val bytes = ByteArrayOutputStream()
@@ -140,7 +148,7 @@ class HttpTransportFilesTest {
             assertThat(response.headers[HttpHeaders.ContentDisposition]).startsWith("attachment")
             assertThat(response.headers[HttpHeaders.ContentDisposition]).doesNotContain("\"b\"")
         }
-        val transfers = audits.filter { it.toolName == "files/download" }
+        val transfers = transfers("files/download", count = 2)
         assertThat(transfers).hasSize(2)
         assertThat(transfers.all { it.success && it.argumentsJson == """{"path":"/x"}""" && it.clientLabel == "primary" }).isTrue()
         assertThat(transport.activeTransfers).isEqualTo(0)
@@ -198,7 +206,7 @@ class HttpTransportFilesTest {
         assertThat(target.bytes.toByteArray()).isEqualTo(content)
         assertThat(target.committed to target.aborted).isEqualTo(1 to 0)
         assertThat(upload(path, content).status).isEqualTo(HttpStatusCode.NotFound)
-        assertThat(audits.last { it.toolName == "files/upload" }.success).isTrue()
+        assertThat(transfers("files/upload").last().success).isTrue()
     }
 
     @Test
@@ -210,7 +218,7 @@ class HttpTransportFilesTest {
         assertThat(refused.status).isEqualTo(HttpStatusCode.Conflict)
         assertThat(refused.bodyAsText()).contains("already exists")
         assertThat(target.committed to target.aborted).isEqualTo(0 to 1)
-        assertThat(audits.last().errorMessage).contains("already exists")
+        assertThat(transfers("files/upload").last().errorMessage).contains("already exists")
         target = Target()
         assertThat(upload(path, content).status).isEqualTo(HttpStatusCode.Created)
     }
@@ -294,7 +302,7 @@ class HttpTransportFilesTest {
         val path = link("shrunk")
         val received = runCatching { fetch(path).bodyAsBytes().size }
         assertThat(received.getOrDefault(0)).isLessThan(content.size + 5)
-        assertThat(audits.last { it.toolName == "files/download" }.success).isFalse()
+        assertThat(transfers("files/download").last().success).isFalse()
     }
 
     @Test
