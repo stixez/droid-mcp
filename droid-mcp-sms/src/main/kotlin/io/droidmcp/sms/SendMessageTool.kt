@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Sends an SMS to `to` with text `body` via `SmsManager` (version-checked: system service on
- * API 31+, else `getDefault()`). The recipient must match `phoneRegex` or an error is returned;
+ * API 31+, else `getDefault()`). The recipient must pass [SmsUtils.isValidPhoneNumber];
  * the body is always split with `divideMessage`/`sendMultipartTextMessage`. Requires `SEND_SMS`.
  *
  * Each part carries an immutable sent-`PendingIntent` (unique request code, delivered to a
@@ -33,19 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class SendMessageTool(private val context: Context) : McpTool {
 
-    // Character-set check (+, digits, and common formatting punctuation) plus a separate
-    // digit-count check (3-15, covering short codes through full E.164 numbers) — a
-    // length-only regex like the previous one would both reject real short codes (3-6 digits)
-    // and accept a pure-punctuation string like "(((((((" that contains no digits at all.
-    private val phoneCharsetRegex = Regex("^\\+?[0-9\\s\\-().]+$")
-
-    private fun isValidPhoneNumber(input: String): Boolean {
-        if (!phoneCharsetRegex.matches(input)) return false
-        return input.count { it.isDigit() } in 3..15
-    }
-
     override val name = "send_message"
-    override val description = "Send an SMS to a phone number. Waits up to 15 s for the network to confirm; `sent` is true only when every part was confirmed. On timeout (`status: \"timeout\"`) the message may still arrive, so don't resend it automatically."
+    override val description = "Send an SMS to a phone number. Waits up to 15 s for the network to confirm; `sent` is true only when every part was confirmed. On timeout (`status: \"timeout\"`) the message may still arrive, so don't resend it automatically. For pictures or a group, use send_mms."
     override val parameters = listOf(
         ToolParameter("to", "Recipient phone number", ParameterType.STRING, required = true),
         ToolParameter("body", "Message text", ParameterType.STRING, required = true),
@@ -66,17 +55,12 @@ class SendMessageTool(private val context: Context) : McpTool {
         val body = params["body"]?.toString()
             ?: return ToolResult.error("body is required")
 
-        if (!isValidPhoneNumber(to)) {
+        if (!SmsUtils.isValidPhoneNumber(to)) {
             return ToolResult.error("Invalid phone number format: $to")
         }
 
-        @Suppress("DEPRECATION")
         val smsManager = try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(SmsManager::class.java)
-            } else {
-                SmsManager.getDefault()
-            }
+            SmsUtils.smsManager(context)
         } catch (e: Exception) {
             return ToolResult.error("Failed to send SMS: ${e.message}")
         } ?: return ToolResult.error("Failed to send SMS: SmsManager unavailable")

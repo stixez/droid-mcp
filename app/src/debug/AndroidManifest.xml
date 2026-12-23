@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- Debug builds only: the end-to-end test (scripts/e2e) sets up and starts the server
+        <!-- Debug and minified test builds only: the end-to-end test (scripts/e2e) sets up and starts the server
              from adb. DUMP is held by the shell, never by an installed app, so nothing on the
              phone can send it. -->
         <receiver

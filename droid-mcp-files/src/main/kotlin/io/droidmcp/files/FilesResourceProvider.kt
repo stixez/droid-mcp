@@ -4,9 +4,9 @@ import android.os.Environment
 import io.droidmcp.core.McpResourceTemplate
 import io.droidmcp.core.ResourceContents
 import io.droidmcp.core.ResourceProvider
+import io.droidmcp.core.support.FileTypes
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.URLConnection
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
@@ -42,7 +42,7 @@ class FilesResourceProvider : ResourceProvider {
         if (!file.isFile || !file.canRead()) return null
         val length = file.length()
         if (length > MAX_BYTES) return null
-        val mimeType = URLConnection.guessContentTypeFromName(file.name)
+        val mimeType = FileTypes.guess(file.name)
         return try {
             val bytes = file.readBytes()
             val text = if (bytes.size <= MAX_TEXT_BYTES && isText(bytes, mimeType)) decodeUtf8(bytes) else null

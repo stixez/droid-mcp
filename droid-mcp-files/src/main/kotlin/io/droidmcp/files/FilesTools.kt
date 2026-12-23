@@ -9,9 +9,9 @@ import io.droidmcp.core.PermissionHelper
 import io.droidmcp.core.ResourceProvider
 
 /**
- * Provider for the sandboxed file tools: [BrowseFilesTool], [ReadFileTool] and
- * [SearchFilesTool], plus the write tools [WriteFileTool], [CreateDirectoryTool], [MoveFileTool]
- * and [DeleteFileTool]. All paths are confined to external storage by [PathValidator].
+ * Provider for the sandboxed file tools: [BrowseFilesTool], [ReadFileTool],
+ * [SearchFilesTool] and [CreateDownloadLinkTool], plus the write tools [WriteFileTool],
+ * [CreateDirectoryTool], [MoveFileTool], [DeleteFileTool] and [CreateUploadLinkTool]. All paths are confined to external storage by [PathValidator].
  *
  * The write tools are opt-in (`all(context, includeWriteTools = true)`), and even then registered
  * only when the File API can actually write shared storage: always on
@@ -38,11 +38,13 @@ object FilesTools {
         add(BrowseFilesTool(context))
         add(ReadFileTool(context))
         add(SearchFilesTool(context))
+        add(CreateDownloadLinkTool())
         if (includeWriteTools && canWrite(context)) {
             add(WriteFileTool())
             add(CreateDirectoryTool())
             add(MoveFileTool())
             add(DeleteFileTool())
+            add(CreateUploadLinkTool(context))
         }
     }
 

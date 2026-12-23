@@ -23,6 +23,7 @@ By default the server listens on every interface, so anyone on the same Wi-Fi ca
 | Reuse a leaked token | `rotateToken()`, or revoke one client's token (`revokeClient`). |
 | One client reaches more than it should | `restrictClientTools` limits each paired client to the tools you choose; others are hidden and refused. `confirmClientToolCalls` can make one client ask first for every call. |
 | Reach the server over a network it shouldn't serve | `acceptConnectionsOn` refuses requests by the local address they arrived on (403), before the token is checked. |
+| Use someone else's file link | `/files/{id}` needs the token like `/mcp` does, and answers only the client the link was made for. Ids are random, last 10 minutes, and an upload id works once. The tool that made the link, and `read_file` or `write_file`, are checked again on use. Each transfer is in the audit log. |
 | Reach files outside shared storage | Paths are resolved, symlinks included, and refused outside external storage. Write tools are opt-in. See [Files](TOOLS.md#files). |
 | Change things on an observe-only setup | `readOnly = true` lists and runs only read-only tools. |
 | Call a tool you didn't mean to expose | `setDisabledTools` hides it from listing and calling; its resources and prompts disappear too. |
@@ -40,6 +41,7 @@ In the droid-mcp app:
 - **Screen control while an approval waits:** tools that tap, type or press notification buttons are refused while any approval is on screen, whatever the caller's approval level, so a model can't answer another computer's request.
 - **Remembered approvals** ("1 hour", "Always") don't cover a computer with its own approval level, and it isn't offered them.
 - **The `.local` name** is answered over multicast DNS while the server serves HTTPS on Wi-Fi (Android 14+). It announces only the name and the phone's IPv4 address, and no token. Another device can claim the same name (mDNS has no authentication), so the app uses the name only with HTTPS, where a client that trusts the certificate refuses an impostor. Over plain HTTP, commands use the IP address.
+- **Sharing to the computers.** The Share menu entry is open to every app, as Android requires, so any app on the phone can add an item, on screen. Only `content://` addresses are read, and none of the app's own, so another app can't have droid-mcp copy its own settings or keys to where a client could fetch them. A file must come with access granted by the sending app, which Android allows only to an app that can read it itself. When it comes without, droid-mcp could be reading it with its own permissions for an app that has none: photos and other media are then refused (Android 10+), and for the rest, such as contacts, and photos on Android 9, the Share screen asks before saving. As with approvals, screen control is refused while it asks, and taps count only once the question has been in front for a second with nothing covering it. Items are kept in private storage for 7 days, and every client with the share tools can fetch them. Treat shared text like any other text from the phone: see [Prompt injection](#prompt-injection).
 - **Backups** (Settings > Backup) are encrypted with the user's password: PBKDF2-HMAC-SHA256 with 600,000 rounds and AES-256-GCM, with the header authenticated. Without the tick box they hold settings, trusted networks and approvals but no tokens and no private key. With it they hold the tokens and the HTTPS private key, so anyone with the file and the password can act as this phone's server. The app never uploads them anywhere.
 
 > [!NOTE]
@@ -47,12 +49,14 @@ In the droid-mcp app:
 
 ## Prompt injection
 
-Web pages, messages, notifications, the clipboard and screen text can contain instructions for the model. droid-mcp returns them as data but can't stop a model from obeying. Two defenses:
+Web pages, messages, notifications, shared items, the clipboard and screen text can contain instructions for the model. droid-mcp returns them as data but can't stop a model from obeying. Two defenses:
 
 - **Confirm on the phone:** `confirmToolCalls { request -> askUser(request) }` runs before every tool that changes something (`destructiveHint`) or reaches the internet (`openWorldHint`), since a fetched URL can carry data the model just read. The host app also refuses tools that tap, type, press notification buttons or draw overlays while an approval is waiting, so a model can't answer its own approval, and `invoke_notification_action` never acts on the host's own notifications. Decline, error or timeout returns `tool_call_declined` and the tool never runs. A confirmer that throws `ToolCallNotAnswered(reason)` (its prompt timed out, or couldn't be shown) gets `tool_call_declined: <reason>`, so clients and the audit log don't record a refusal the user never made.
 - **Screen control is never pre-approved for good.** In the droid-mcp app, approvals can be remembered for an hour or always, but tools that tap, type or press notification buttons get at most an hour, with a warning in the dialog. Driving the screen reaches every app, so an agent allowed it could open a messaging app and press Send, getting around the approval on `send_message`. Entries saved by older versions are removed.
 - **Calls ask every time.** In the droid-mcp app, `make_call` needs an OK on the phone for each call, even with "Ask before risky actions" off, and can't be remembered. The tool itself refuses emergency numbers, written with or without a `+`, short numbers the phone can't look up, and codes with `*` or `#`, which can change carrier settings such as call forwarding.
 - **Confirm on the client:** `ToolCallConfirmer.viaClientElicitation(fallback)` asks the desktop user through MCP elicitation, for clients that support it. It catches a misled model, not a compromised client; for that, confirm on the phone.
+
+- **Texts and pictures leave by MMS too.** `send_mms` can send a file from shared storage to any number, so it's approved like `send_message`, and a client without `send_message`, or without `read_file` for the file, can't use it. Pictures are re-encoded first, which drops location and other metadata; GIFs, videos, sound and contact cards go as they are.
 
 ## What the host app owns
 

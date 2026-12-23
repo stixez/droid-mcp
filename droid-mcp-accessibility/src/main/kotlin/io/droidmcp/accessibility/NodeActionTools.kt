@@ -11,9 +11,10 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 
 /**
- * The shared selector parameter list reused by every node-action tool
+ * The shared selector parameter list (and [ScreenChangeSupport.PARAMETER]) reused by every node-action tool
  * ([ClickNodeTool], [LongClickNodeTool], [SetNodeTextTool], [ScrollNodeTool]):
  * `text`, `view_id`, `class_name`, `package_name`, `index`. See [parseSelector]
  * for the validation rules.
@@ -28,6 +29,7 @@ private fun nodeSelectorParams(textKey: String = "text"): List<ToolParameter> = 
     ToolParameter("class_name", "Exact match against node class.", ParameterType.STRING, required = false),
     ToolParameter("package_name", "Exact match against node package.", ParameterType.STRING, required = false),
     ToolParameter("index", "If the selector matches multiple nodes, zero-indexed pick. Must be >= 0. Default 0.", ParameterType.INTEGER, required = false, minimum = 0.0),
+    ScreenChangeSupport.PARAMETER,
 )
 
 /**
@@ -157,9 +159,10 @@ class ClickNodeTool(private val context: Context) : McpTool {
         boolean("success")
         string("action")
         string("view_id", nullable = true)
+        ScreenChangeSupport.field(this)
     }
     override suspend fun execute(params: Map<String, Any>): ToolResult =
-        perform(AccessibilityNodeInfo.ACTION_CLICK, params)
+        ScreenChanges.around(params) { perform(AccessibilityNodeInfo.ACTION_CLICK, params) }
 }
 
 /**
@@ -177,9 +180,10 @@ class LongClickNodeTool(private val context: Context) : McpTool {
         boolean("success")
         string("action")
         string("view_id", nullable = true)
+        ScreenChangeSupport.field(this)
     }
     override suspend fun execute(params: Map<String, Any>): ToolResult =
-        perform(AccessibilityNodeInfo.ACTION_LONG_CLICK, params)
+        ScreenChanges.around(params) { perform(AccessibilityNodeInfo.ACTION_LONG_CLICK, params) }
 }
 
 /**
@@ -207,6 +211,7 @@ class SetNodeTextTool(private val context: Context) : McpTool {
         boolean("success")
         string("action")
         string("view_id", nullable = true)
+        ScreenChangeSupport.field(this)
     }
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         val text = params["text"]?.toString()
@@ -214,13 +219,15 @@ class SetNodeTextTool(private val context: Context) : McpTool {
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        return perform(
-            AccessibilityNodeInfo.ACTION_SET_TEXT,
-            params,
-            args,
-            requireEditable = true,
-            textKey = MATCH_TEXT_KEY,
-        )
+        return ScreenChanges.around(params) {
+            perform(
+                AccessibilityNodeInfo.ACTION_SET_TEXT,
+                params,
+                args,
+                requireEditable = true,
+                textKey = MATCH_TEXT_KEY,
+            )
+        }
     }
 
     private companion object {
@@ -249,6 +256,7 @@ class ScrollNodeTool(private val context: Context) : McpTool {
         boolean("success")
         string("action")
         string("view_id", nullable = true)
+        ScreenChangeSupport.field(this)
     }
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         val action = when ((params["direction"] as? String)?.lowercase()) {
@@ -256,6 +264,6 @@ class ScrollNodeTool(private val context: Context) : McpTool {
             "backward", "back" -> AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
             else -> return ToolResult.error("direction must be 'forward' or 'backward'.")
         }
-        return perform(action, params)
+        return ScreenChanges.around(params) { perform(action, params) }
     }
 }

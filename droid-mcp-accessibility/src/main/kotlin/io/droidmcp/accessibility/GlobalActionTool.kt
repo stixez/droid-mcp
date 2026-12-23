@@ -8,6 +8,7 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 
 /**
  * `global_action` — dispatch a system-wide `AccessibilityService` global
@@ -31,14 +32,18 @@ class GlobalActionTool(private val context: Context) : McpTool {
     override val description = "Press a system button or open a system surface: back, home, recents, notifications, quick_settings, power_dialog, lock_screen or screenshot."
     override val parameters = listOf(
         ToolParameter("action", "One of: back, home, recents, notifications, quick_settings, power_dialog, lock_screen, screenshot.", ParameterType.STRING, required = true, enumValues = listOf("back", "home", "recents", "notifications", "quick_settings", "power_dialog", "lock_screen", "screenshot")),
+        ScreenChangeSupport.PARAMETER,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         string("action")
+        ScreenChangeSupport.field(this)
     }
 
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }
+
+    private suspend fun act(params: Map<String, Any>): ToolResult {
         val svc = AccessibilityServiceHolder.service ?: return ToolResult.error(notConnectedError())
         val name = (params["action"] as? String)?.lowercase()
             ?: return ToolResult.error("action is required")

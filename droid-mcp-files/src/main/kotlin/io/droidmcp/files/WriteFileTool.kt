@@ -92,7 +92,7 @@ class WriteFileTool : McpTool {
 }
 
 /** How much of the target's name a temporary file keeps, so a long name stays within the limit. */
-private const val MAX_TEMP_NAME_TAIL = 60
+internal const val MAX_TEMP_NAME_TAIL = 60
 
 /** Largest accepted `content`, in characters. */
 private const val MAX_CHARS = 1_048_576

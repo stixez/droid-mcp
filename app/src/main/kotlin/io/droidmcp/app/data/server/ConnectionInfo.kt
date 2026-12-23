@@ -1,5 +1,7 @@
 package io.droidmcp.app.data.server
 
+import io.droidmcp.core.support.CurlCommands
+
 /**
  * How a desktop client reaches this phone. Pure functions over plain values, so the exact
  * strings users paste into their terminal are unit-tested.
@@ -54,6 +56,15 @@ data class ConnectionInfo(
           }
         }
     """.trimIndent()
+
+    /**
+     * Puts the token in the environment variable that the `curl` commands of file links read it from.
+     * It lasts as long as that terminal; the client has to be started there afterwards.
+     */
+    fun tokenVariablePosix(): String = "export ${CurlCommands.TOKEN_VARIABLE}='${token.replace("'", "'\\''")}'"
+
+    /** [tokenVariablePosix] for PowerShell. */
+    fun tokenVariablePowerShell(): String = "${'$'}env:${CurlCommands.TOKEN_VARIABLE} = '${token.replace("'", "''")}'"
 
     companion object {
         const val SERVER_NAME = "phone"

@@ -25,7 +25,7 @@
     <string name="cap_contacts_title">Contacts</string>
     <string name="cap_contacts_description">Look up people and add or edit contacts.</string>
     <string name="cap_sms_title">Messages</string>
-    <string name="cap_sms_description">Read and search texts, and send new ones.</string>
+    <string name="cap_sms_description">Read and search texts and picture messages, and send new ones.</string>
     <string name="cap_call_log_title">Call history</string>
     <string name="cap_call_log_description">See recent and missed calls.</string>
     <string name="cap_photos_title">Photos and videos</string>

@@ -53,6 +53,22 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
         }
+        // The release build, shrunk by the same R8 rules, plus the debug builds' E2eReceiver: what
+        // scripts/e2e tests before a release, since R8 breakage shows only at runtime. Never published.
+        create("minified") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-minified"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+    }
+
+    sourceSets {
+        getByName("minified") {
+            kotlin.directories += "src/debug/kotlin"
+            manifest.srcFile("src/debug/AndroidManifest.xml")
+        }
     }
 
     // Release: one APK per CPU type, since ML Kit's native libraries make a universal APK over

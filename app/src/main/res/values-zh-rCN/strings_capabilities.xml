@@ -24,7 +24,7 @@
     <string name="cap_contacts_title">联系人</string>
     <string name="cap_contacts_description">查找联系人，并添加或编辑联系人。</string>
     <string name="cap_sms_title">短信</string>
-    <string name="cap_sms_description">读取和搜索短信，并发送新短信。</string>
+    <string name="cap_sms_description">读取和搜索短信与彩信，并发送新消息。</string>
     <string name="cap_call_log_title">通话记录</string>
     <string name="cap_call_log_description">查看最近通话和未接来电。</string>
     <string name="cap_photos_title">照片和视频</string>

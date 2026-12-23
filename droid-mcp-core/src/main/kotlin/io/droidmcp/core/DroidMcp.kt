@@ -91,6 +91,9 @@ class DroidMcp private constructor(
         httpTransport?.stop()
     }
 
+    /** Files HTTP clients are downloading or uploading right now; see [offerTransfer]. */
+    val activeTransfers: Int get() = httpTransport?.activeTransfers ?: 0
+
     /** Whether the HTTP server is currently running. */
     fun isServerRunning(): Boolean = httpTransport?.isRunning() ?: false
 

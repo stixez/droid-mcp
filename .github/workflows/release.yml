@@ -6,7 +6,12 @@ on:
       - 'v*'
 
 jobs:
+  # Nothing is published unless the minified app works on an old and a recent Android.
+  e2e:
+    uses: ./.github/workflows/e2e.yml
+
   release:
+    needs: e2e
     runs-on: ubuntu-latest
     permissions:
       contents: write

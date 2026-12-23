@@ -1,11 +1,37 @@
 package io.droidmcp.sms
 
+import android.content.Context
+import android.os.Build
 import android.provider.Telephony
 import android.telephony.PhoneNumberUtils
+import android.telephony.SmsManager
 import io.droidmcp.core.support.SqlLike
 
 /** Module-local helpers shared by the SMS tools. */
 internal object SmsUtils {
+
+    private val phoneCharset = Regex("^\\+?[0-9\\s\\-().]+$")
+
+    /**
+     * Only phone characters, with 3 to 15 digits: short codes through full E.164 numbers. Counted
+     * separately, since a length check alone accepts "(((((((".
+     */
+    fun isValidPhoneNumber(input: String): Boolean = phoneCharset.matches(input) && input.count { it.isDigit() } in 3..15
+
+    /** The default SIM's `SmsManager`; null on a device without one. */
+    @Suppress("DEPRECATION")
+    fun smsManager(context: Context): SmsManager? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(SmsManager::class.java) else SmsManager.getDefault()
+
+    /** The MIME type to send [fileName] by MMS with, or null for a kind MMS doesn't carry. */
+    fun attachmentType(fileName: String, guessed: String?): String? = when (val ext = fileName.substringAfterLast('.', "").lowercase()) {
+        "vcf" -> "text/x-vCard"
+        "heic", "heif", "webp" -> "image/$ext"
+        "3gp" -> "video/3gpp"
+        "amr" -> "audio/amr"
+        "m4a" -> "audio/mp4"
+        else -> guessed?.takeIf { it.startsWith("image/") || it.startsWith("video/") || it.startsWith("audio/") }
+    }
 
     /** Strips everything except digits, keeping a leading `+` (e.g. `+1 (555) 010-9999` → `+15550109999`). */
     fun normalizeNumber(value: String): String {

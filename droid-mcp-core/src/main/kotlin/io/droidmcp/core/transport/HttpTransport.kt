@@ -7,12 +7,17 @@ import android.os.Build
 import io.droidmcp.core.AuditSink
 import io.droidmcp.core.ClientToolPolicy
 import io.droidmcp.core.DROID_MCP_VERSION
+import io.droidmcp.core.FileDownload
+import io.droidmcp.core.FileUpload
 import io.droidmcp.core.PromptRegistry
 import io.droidmcp.core.ResourceRegistry
 import io.droidmcp.core.ToolRegistry
+import io.droidmcp.core.TransferLink
+import io.droidmcp.core.UploadTarget
 import io.droidmcp.core.protocol.McpEnvelope
 import io.droidmcp.core.protocol.McpOutbound
 import io.droidmcp.core.protocol.McpProtocolImpl
+import io.droidmcp.core.protocol.ToolSchemas
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
 import io.ktor.server.application.*
@@ -24,8 +29,13 @@ import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.readBuffer
+import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -33,6 +43,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -45,6 +57,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Ktor/Netty MCP server for desktop clients, speaking the Streamable HTTP transport of MCP
@@ -72,6 +85,10 @@ import java.util.concurrent.ConcurrentHashMap
  * [registry], [resources] or [prompts] change, `notifications/resources/updated` for the URIs it
  * named ([ResourceRegistry.notifyUpdated]), plus a keep-alive comment every [KEEPALIVE_MS] ms.
  * Revoking or replacing a client's token ends its subscriptions.
+ *
+ * `GET` and `PUT /files/{id}` move the files tools offered with
+ * [offerTransfer][io.droidmcp.core.offerTransfer], behind the same address, origin and token checks:
+ * an id works only with the token of the client it was made for ([TransferLinks]).
  *
  * **Older clients** ([McpProtocolImpl.LEGACY_PROTOCOL_VERSIONS]) open with `initialize` and send
  * neither the envelope nor the `Mcp-*` headers. They are served on the same endpoint, behind the
@@ -247,6 +264,17 @@ class HttpTransport(
 
     private fun generationOf(label: String): Long = generations[label] ?: 0L
 
+    /** Addresses for the files tools offered; see [io.droidmcp.core.offerTransfer]. */
+    private val transferLinks = TransferLinks()
+
+    private val runningTransfers = AtomicInteger()
+
+    /** Files being sent or received right now. */
+    val activeTransfers: Int get() = runningTransfers.get()
+
+    /** An upload that sends nothing for this long is given up: a computer that just vanished never closes it. */
+    internal var uploadStallMs = STALL_SECONDS * 1_000L
+
     /** Open subscriptions, oldest first. Guarded by itself. */
     private val listeners = LinkedHashSet<Listener>()
 
@@ -294,6 +322,8 @@ class HttpTransport(
                 // HTTP/1.1 only. With HTTP/2 on, Netty negotiates ALPN over HTTPS and drops clients
                 // that offer none (Node's https module, openssl s_client) right after the handshake.
                 enableHttp2 = false
+                // Ktor's 10 s would end a long download at the first Wi-Fi hiccup.
+                responseWriteTimeoutSeconds = STALL_SECONDS
                 if (tlsConfig == null) {
                     connector {
                         host = this@HttpTransport.host
@@ -387,8 +417,12 @@ class HttpTransport(
                     }
 
                     val canStream = method == "tools/call" && acceptsEventStream(call)
+                    val baseUrl = baseUrl(call)
                     respondToMessage(call, canStream, request?.get("id"), legacy) { outbound ->
-                        protocol.handleParsed(parsed, clientLabel, outbound, clientStillValid, legacy)
+                        protocol.handleParsed(parsed, clientLabel, outbound, clientStillValid, legacy) { toolName, transfer ->
+                            val link = transferLinks.create(clientLabel, toolName, transfer, clientStillValid)
+                            TransferLink("$baseUrl/files/${link.id}", TransferLinks.TTL_MS / 1000)
+                        }
                     }
                 }
 
@@ -404,6 +438,19 @@ class HttpTransport(
                 }
             }
 
+            route("/files/{id}") {
+                get {
+                    val link = transferLink(call) ?: return@get
+                    val download = link.transfer as? FileDownload
+                    if (download == null) respondMethodNotAllowed(call, "PUT") else sendFile(call, link, download)
+                }
+                put {
+                    val link = transferLink(call) ?: return@put
+                    val upload = link.transfer as? FileUpload
+                    if (upload == null) respondMethodNotAllowed(call, "GET") else receiveFile(call, link, upload)
+                }
+            }
+
             get("/health") {
                 if (!checkOrigin(call)) return@get
                 if (authenticate(call) == null) return@get
@@ -416,9 +463,180 @@ class HttpTransport(
         }
     }
 
-    private suspend fun respondMethodNotAllowed(call: ApplicationCall) {
-        call.response.header(HttpHeaders.Allow, "POST")
-        call.respond(HttpStatusCode.MethodNotAllowed, """{"error":"Use POST"}""")
+    private suspend fun respondMethodNotAllowed(call: ApplicationCall, allowed: String = "POST") {
+        call.response.header(HttpHeaders.Allow, allowed)
+        call.respond(HttpStatusCode.MethodNotAllowed, """{"error":"Use $allowed"}""")
+    }
+
+    /**
+     * Where the client reaches this server: the `Host` it used, which over `adb forward` or a VPN
+     * isn't an address the phone knows itself by. Anything that isn't a plain host falls back to the
+     * address the request arrived on.
+     */
+    private fun baseUrl(call: ApplicationCall): String {
+        val host = call.request.header(HttpHeaders.Host)?.trim()?.takeIf(PLAIN_HOST::matches)
+            ?: call.request.local.localAddress.let { if (':' in it) "[${it.substringBefore('%')}]:$activePort" else "$it:$activePort" }
+        return "${if (isTlsEnabled) "https" else "http"}://$host"
+    }
+
+    /** The link this request names, after the same checks as `/mcp`; null once an error was answered. */
+    private suspend fun transferLink(call: ApplicationCall): TransferLinks.Link? {
+        if (!checkOrigin(call)) return null
+        val clientLabel = authenticate(call) ?: return null
+        val link = call.parameters["id"]?.let { transferLinks.find(it, clientLabel) }
+        if (link == null) {
+            respondError(call, HttpStatusCode.NotFound, "This link doesn't exist, has expired or belongs to another client")
+            return null
+        }
+        if (!mayUse(link)) {
+            respondError(call, HttpStatusCode.Forbidden, "This client may no longer use ${link.toolName}")
+            return null
+        }
+        return link
+    }
+
+    /** The token still works and the tool that made [link], and those it stands on, are still open to its client. */
+    private fun mayUse(link: TransferLinks.Link): Boolean =
+        accepting && link.clientStillValid() && protocol.canUse(link.clientLabel, link.transfer.requiredTools + link.toolName)
+
+    private suspend fun respondError(call: ApplicationCall, status: HttpStatusCode, message: String) =
+        call.respondText(buildJsonObject { put("error", message) }.toString(), ContentType.Application.Json, status)
+
+    /** Runs one transfer: counted in [activeTransfers] and audited, whether [block] returns an error, throws or is cancelled. */
+    private suspend fun transfer(link: TransferLinks.Link, name: String, block: suspend () -> String?) {
+        val startedAt = System.nanoTime()
+        var error: String? = "cancelled: the connection was closed"
+        runningTransfers.incrementAndGet()
+        try {
+            error = block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: e::class.java.simpleName
+            throw e
+        } finally {
+            runningTransfers.decrementAndGet()
+            protocol.auditTransfer(name, link.clientLabel, link.transfer.auditArguments, error, (System.nanoTime() - startedAt) / 1_000_000)
+        }
+    }
+
+    private suspend fun sendFile(call: ApplicationCall, link: TransferLinks.Link, download: FileDownload) =
+        transfer(link, "files/download") {
+            // One range is enough to resume a broken download. If-Range has nothing to compare with here.
+            val asked = call.request.header(HttpHeaders.Range)?.takeIf { call.request.header(HttpHeaders.IfRange) == null }
+                ?.let(::parseRangesSpecifier)?.takeIf { it.unit == RangeUnits.Bytes.unitToken && it.ranges.size == 1 }
+            val range = asked?.mergeToSingle(download.size)
+            if (asked != null && range == null) {
+                call.response.header(HttpHeaders.ContentRange, "bytes */${download.size}")
+                val message = "The file has only ${download.size} bytes"
+                respondError(call, HttpStatusCode.RequestedRangeNotSatisfiable, message)
+                return@transfer message
+            }
+            val input = try {
+                openOrClose(download.open) { it.close() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val message = e.message ?: "The file can't be read any more"
+                respondError(call, HttpStatusCode.Gone, message)
+                return@transfer message
+            }
+            input.use {
+                call.response.header(
+                    HttpHeaders.ContentDisposition,
+                    ContentDisposition.Attachment.withParameter(ContentDisposition.Parameters.FileNameAsterisk, download.fileName).toString(),
+                )
+                call.response.header(HttpHeaders.CacheControl, "no-store")
+                call.response.header("X-Content-Type-Options", "nosniff")
+                call.response.header(HttpHeaders.AcceptRanges, RangeUnits.Bytes.unitToken)
+                if (range != null) call.response.header(HttpHeaders.ContentRange, "bytes ${range.first}-${range.last}/${download.size}")
+                val length = if (range == null) download.size else range.last - range.first + 1
+                val status = if (range == null) HttpStatusCode.OK else HttpStatusCode.PartialContent
+                val type = runCatching { ContentType.parse(download.mimeType) }.getOrDefault(ContentType.Application.OctetStream)
+                call.respondBytesWriter(type, status, length) {
+                    if (range != null) withContext(Dispatchers.IO) { input.skipFully(range.first) }
+                    val buffer = ByteArray(TRANSFER_BUFFER)
+                    var left = length
+                    while (left > 0) {
+                        if (!mayUse(link)) error("access was withdrawn")
+                        val read = withContext(Dispatchers.IO) { input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt()) }
+                        // Shorter than announced: breaking off tells the client the file is incomplete.
+                        if (read < 0) error("the file got shorter while it was being sent")
+                        writeFully(buffer, 0, read)
+                        left -= read
+                    }
+                }
+            }
+            null
+        }
+
+    private suspend fun receiveFile(call: ApplicationCall, link: TransferLinks.Link, upload: FileUpload) {
+        // The announced size is what shows a cut-off upload for what it is.
+        val size = call.request.header(HttpHeaders.ContentLength)?.toLongOrNull()?.takeIf { it >= 0 }
+        if (size == null) {
+            respondError(call, HttpStatusCode.LengthRequired, "Send the file with a Content-Length")
+            return
+        }
+        if (size > upload.maxBytes) {
+            respondError(call, HttpStatusCode.PayloadTooLarge, "At most ${upload.maxBytes} bytes fit")
+            return
+        }
+        if (!link.busy.compareAndSet(false, true)) {
+            respondError(call, HttpStatusCode.Conflict, "An upload to this link is already running")
+            return
+        }
+        try {
+            transfer(link, "files/upload") {
+                val target = try {
+                    openOrClose({ upload.open(size) }) { it.abort() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val message = e.message ?: "The file can't be written"
+                    respondError(call, HttpStatusCode.Conflict, message)
+                    return@transfer message
+                }
+                val saved = try {
+                    saveBody(call, link, target, size)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    val message = e.message ?: "The file can't be written"
+                    respondError(call, HttpStatusCode.Conflict, message)
+                    return@transfer message
+                }
+                transferLinks.remove(link)
+                call.respondText(ToolSchemas.toJsonElement(saved).toString(), ContentType.Application.Json, HttpStatusCode.Created)
+                null
+            }
+        } finally {
+            link.busy.set(false)
+        }
+    }
+
+    /** Writes exactly [size] bytes of the request to [target] and commits it, or aborts it and throws. */
+    private suspend fun saveBody(call: ApplicationCall, link: TransferLinks.Link, target: UploadTarget, size: Long): Map<String, Any?> {
+        var committed = false
+        try {
+            val body = call.receiveChannel()
+            val buffer = ByteArray(TRANSFER_BUFFER)
+            var received = 0L
+            while (true) {
+                val read = withTimeoutOrNull(uploadStallMs) { body.readAvailable(buffer) }
+                    ?: error("nothing arrived for ${uploadStallMs / 1_000} s, after $received of $size bytes")
+                if (read < 0) break
+                received += read
+                if (received > size) error("more data arrived than announced")
+                if (!mayUse(link)) error("access was withdrawn")
+                withContext(Dispatchers.IO) { target.write(buffer, read) }
+            }
+            if (received != size) error("the upload broke off after $received of $size bytes")
+            if (!mayUse(link)) error("access was withdrawn")
+            // Not cancellable: once the file is in place it must not be aborted as well.
+            return withContext(NonCancellable + Dispatchers.IO) { target.commit().also { committed = true } }
+        } finally {
+            if (!committed) withContext(NonCancellable + Dispatchers.IO) { runCatching { target.abort() } }
+        }
     }
 
     /**
@@ -703,6 +921,7 @@ class HttpTransport(
         // End open subscriptions first so their responses finish instead of holding the
         // engine's grace period open.
         endListeners { true }
+        transferLinks.removeIf { true }
         running?.stop(1000, 2000)
         // Tools waiting on a client's answer won't get one from this server any more.
         protocol.abandonWaitingCalls()
@@ -756,6 +975,7 @@ class HttpTransport(
         // First, so a request authenticated before this point fails its later check.
         generations.merge(label, 1L, Long::plus)
         endListeners { it == label }
+        transferLinks.removeIf { it == label }
         protocol.abandonWaitingCalls { it == label }
     }
 
@@ -792,6 +1012,10 @@ class HttpTransport(
         private const val ACCEL_BUFFERING_HEADER = "X-Accel-Buffering"
         private const val BASE64_PREFIX = "=?base64?"
         private const val BASE64_SUFFIX = "?="
+        private const val TRANSFER_BUFFER = 64 * 1024
+        private const val STALL_SECONDS = 60
+        /** A host name or address with an optional port, as `Host` carries it. */
+        private val PLAIN_HOST = Regex("(?:[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+])(?::\\d{1,5})?")
         /** Messages a slow subscription reader can fall behind by before the oldest are dropped. */
         private const val STREAM_BUFFER = 64
         /** Open `subscriptions/listen` streams one client may keep. */

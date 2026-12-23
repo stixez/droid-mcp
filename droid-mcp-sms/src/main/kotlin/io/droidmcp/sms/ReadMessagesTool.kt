@@ -1,121 +1,55 @@
 package io.droidmcp.sms
 
 import android.content.Context
-import android.provider.Telephony
 import io.droidmcp.core.*
 import io.droidmcp.core.support.StrictDates
-import java.text.SimpleDateFormat
-import java.util.*
 
 /**
- * Reads SMS from the inbox or sent box via `ContentResolver` on `Telephony.Sms`, optionally
- * filtered by `address` and `since` (strict `yyyy-MM-dd`; an unparseable value is an error),
- * newest first. `address` matches a raw case-insensitive substring, a digits-only substring after
+ * Reads text messages, SMS and MMS together, newest first: from the inbox or sent box, or one
+ * conversation. `address` matches a raw case-insensitive substring, a digits-only substring after
  * normalizing formatting (`+1 (555) 010-9999` → `+15550109999`), or `PhoneNumberUtils.compare`
- * (tolerates national vs international prefixes). A SQL `LIKE` pre-filter
- * ([SmsUtils.addressPrefilter]) narrows the rows the provider returns, and
- * [SmsUtils.addressMatches] is the precise check in the cursor loop. Requires
- * `READ_SMS`. Output: `messages` (list of {id, address, body, date formatted
- * `yyyy-MM-dd HH:mm`, read}), `count`, and the resolved `box`. `box` is 'inbox'
- * (default) or 'sent'; `limit` clamps to 1–100 (default 10).
+ * (tolerates national vs international prefixes); see [SmsUtils.addressMatches]. In a group it
+ * matches who sent the message, not everyone in the group. `since` is a strict `yyyy-MM-dd`; an
+ * unparseable value is an error. Requires `READ_SMS`. Output: `messages` (see [messageFields]),
+ * `count`, and the resolved `box`. `box` is 'inbox' (default), 'sent' or 'all' (default with
+ * `thread_id`); `limit` clamps to 1–100 (default 10).
  */
 class ReadMessagesTool(private val context: Context) : McpTool {
 
     override val name = "read_messages"
-    override val description = "Read recent SMS messages from the inbox or sent box, newest first, optionally from one phone number or since a date."
+    override val description = "Read recent text messages (SMS, and MMS with pictures and groups), newest first, optionally from one phone number, one conversation or since a date. For a whole conversation, get its thread_id from list_conversations."
     override val parameters = listOf(
-        ToolParameter("box", "Message box: 'inbox' or 'sent'. Default 'inbox'.", ParameterType.STRING, enumValues = listOf("inbox", "sent")),
+        ToolParameter("box", "Message box: 'inbox', 'sent' or 'all'. Default 'inbox', or 'all' with thread_id.", ParameterType.STRING, enumValues = listOf("inbox", "sent", "all")),
         ToolParameter("address", "Filter by phone number", ParameterType.STRING),
+        ToolParameter("thread_id", "Only this conversation, from list_conversations", ParameterType.INTEGER),
         ToolParameter("since", "Only messages after this date (YYYY-MM-DD)", ParameterType.STRING),
         ToolParameter("limit", "Max results. Default 10.", ParameterType.INTEGER, minimum = 1.0, maximum = 100.0),
     )
     override val annotations = ToolAnnotations(readOnlyHint = true, idempotentHint = true)
     override val outputSchema = OutputSchema.obj {
-        array("messages") {
-            integer("id")
-            string("address", nullable = true)
-            string("body", nullable = true)
-            string("date")
-            boolean("read")
-        }
+        array("messages") { messageFields() }
         integer("count")
         string("box")
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
-        val box = params["box"]?.toString()?.trim()?.lowercase() ?: "inbox"
-        if (box !in setOf("inbox", "sent")) {
-            return ToolResult.error("Invalid box '$box'. Use: inbox, sent")
+        val threadId = params["thread_id"]?.let {
+            (it as? Number)?.toLong() ?: return ToolResult.error("thread_id must be a number")
+        }
+        val box = params["box"]?.toString()?.trim()?.lowercase() ?: if (threadId != null) "all" else "inbox"
+        if (box !in setOf("inbox", "sent", "all")) {
+            return ToolResult.error("Invalid box '$box'. Use: inbox, sent, all")
         }
         val address = params["address"]?.toString()?.takeIf { it.isNotBlank() }
-        val since = params["since"]?.toString()
+        val sinceMillis = params["since"]?.toString()?.let {
+            StrictDates.parse("yyyy-MM-dd", it)?.time
+                ?: return ToolResult.error("Invalid since date '$it'. Use format: YYYY-MM-DD")
+        }
         val limit = (params["limit"] as? Number)?.toInt()?.coerceIn(1, 100) ?: 10
 
-        val uri = when (box) {
-            "sent" -> Telephony.Sms.Sent.CONTENT_URI
-            else -> Telephony.Sms.Inbox.CONTENT_URI
-        }
-
-        val selectionParts = mutableListOf<String>()
-        val selectionArgs = mutableListOf<String>()
-
-        // Stored addresses vary in formatting and country prefix ("+1 555-0109" vs "5550109"),
-        // which a plain substring LIKE can't reconcile, so SmsUtils.addressMatches decides in the
-        // cursor loop. The LIKE pre-filter only narrows the candidates (always a superset of the
-        // matches) so a filtered read doesn't pull the whole box through the provider.
-        if (address != null) {
-            SmsUtils.addressPrefilter(address)?.let {
-                selectionParts.add(it.selection)
-                selectionArgs.add(it.arg)
-            }
-        }
-        if (since != null) {
-            // Previously a bad `since` was silently swallowed, dropping the filter entirely
-            // while the caller believed messages were date-filtered — now it's an error.
-            val sinceMillis = StrictDates.parse("yyyy-MM-dd", since)?.time
-                ?: return ToolResult.error("Invalid since date '$since'. Use format: YYYY-MM-DD")
-            selectionParts.add("${Telephony.Sms.DATE} >= ?")
-            selectionArgs.add(sinceMillis.toString())
-        }
-
-        val selection = if (selectionParts.isNotEmpty()) selectionParts.joinToString(" AND ") else null
-        val args = if (selectionArgs.isNotEmpty()) selectionArgs.toTypedArray() else null
-        val sortOrder = "${Telephony.Sms.DATE} DESC"
-
-        val messages = mutableListOf<Map<String, Any?>>()
-        val timeFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-
-        val projection = arrayOf(
-            Telephony.Sms._ID,
-            Telephony.Sms.ADDRESS,
-            Telephony.Sms.BODY,
-            Telephony.Sms.DATE,
-            Telephony.Sms.READ,
-        )
-
-        context.contentResolver.query(uri, projection, selection, args, sortOrder)?.use { cursor ->
-            val idIdx = cursor.getColumnIndexOrThrow(Telephony.Sms._ID)
-            val addressIdx = cursor.getColumnIndexOrThrow(Telephony.Sms.ADDRESS)
-            val bodyIdx = cursor.getColumnIndexOrThrow(Telephony.Sms.BODY)
-            val dateIdx = cursor.getColumnIndexOrThrow(Telephony.Sms.DATE)
-            val readIdx = cursor.getColumnIndexOrThrow(Telephony.Sms.READ)
-            var count = 0
-            while (cursor.moveToNext() && count < limit) {
-                val rowAddress = cursor.getString(addressIdx)
-                if (address != null && !SmsUtils.addressMatches(rowAddress, address)) continue
-                messages.add(mapOf(
-                    "id" to cursor.getLong(idIdx),
-                    "address" to rowAddress,
-                    "body" to cursor.getString(bodyIdx),
-                    "date" to timeFormat.format(Date(cursor.getLong(dateIdx))),
-                    "read" to (cursor.getInt(readIdx) == 1),
-                ))
-                count++
-            }
-        }
-
+        val messages = MessageStore(context).messages(box, limit, address, sinceMillis, threadId)
         return ToolResult.success(mapOf(
-            "messages" to messages,
+            "messages" to messages.map(MessageStore::toMap),
             "count" to messages.size,
             "box" to box,
         ))

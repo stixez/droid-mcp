@@ -47,7 +47,7 @@ enum class ToolPreset(
 ) {
     Messages(R.string.computers_preset_messages, setOf("sms", "contacts", "calendar", "calllog", "notifications-reply")),
     Screen(R.string.computers_preset_screen, setOf("accessibility", "ime", "screenshot", "guide", "apps", "intent", "clipboard", "screen")),
-    Files(R.string.computers_preset_files, setOf("media", "files", "downloads", "camera", "qr", "mlkit")),
+    Files(R.string.computers_preset_files, setOf("media", "files", "downloads", "share", "camera", "qr", "mlkit")),
     /** Only looks: `toggle_wifi` or `set_volume` don't belong to checking on the phone. */
     Status(R.string.computers_preset_status, setOf("device", "screen", "settings", "network", "wifi", "bluetooth", "audio", "sensors", "keyguard"), readOnly = true),
     ;
@@ -137,6 +137,7 @@ sealed interface ComputersIntent {
     data object CopyCommand : ComputersIntent
     data object CopyJson : ComputersIntent
     data class CopySetup(val shell: TrustShell) : ComputersIntent
+    data class CopyTokenVariable(val shell: TrustShell) : ComputersIntent
     data class AskRevoke(val name: String) : ComputersIntent
     data object ConfirmRevoke : ComputersIntent
     data object CancelRevoke : ComputersIntent

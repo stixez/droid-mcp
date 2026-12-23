@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the user shared from other apps: its screen and the card on Home. -->
+<resources>
+    <string name="shared_title">Shared with your computers</string>
+    <string name="shared_about">Computers connected to this phone can fetch these. They are deleted after %1$d days; the originals stay where they are.</string>
+    <string name="shared_saved">Saved. Now ask your AI about it, for example “look at what I just shared”.</string>
+    <string name="shared_saving">Saving…</string>
+    <string name="shared_saving_one">Saving %1$s</string>
+    <string name="shared_saving_of">Saving %1$d of %2$d: %3$s</string>
+    <string name="shared_saving_keep_open">Keep this open until it\'s done.</string>
+    <string name="shared_server_off">The server is off. Computers can fetch these once it runs.</string>
+    <string name="shared_server_paused">Saved, but the server is paused, so computers can\'t fetch these yet. %1$s.</string>
+    <string name="shared_start_server">Start</string>
+    <string name="shared_nothing">There was nothing in this share to save.</string>
+    <string name="shared_problem_space">Not everything was saved: there isn\'t enough free space on the phone.</string>
+    <string name="shared_problem_unreadable">Not everything was saved: the other app didn\'t hand over the file.</string>
+    <string name="shared_problem_full">Not everything was saved: too many items are waiting. Delete some and share again.</string>
+    <string name="shared_problem_not_confirmed">Not everything was saved, because you didn\'t allow it.</string>
+    <string name="shared_unsure_title">Save this for your computers?</string>
+    <string name="shared_unsure_text">Save it only if you just shared it. droid-mcp can\'t tell whether the app that sent it may read it itself.</string>
+    <string name="shared_unsure_no">Don\'t save</string>
+    <string name="shared_unsure_covered">Another app\'s window covers this question. Close it to answer.</string>
+    <string name="shared_empty_title">Nothing shared yet</string>
+    <string name="shared_empty_text">In any app, tap Share and pick droid-mcp. The AI on your computer can then fetch that photo, file or link.</string>
+    <string name="shared_delete">Delete %1$s</string>
+    <string name="shared_delete_all">Delete all</string>
+    <string name="shared_delete_all_title">Delete everything here?</string>
+    <string name="shared_delete_all_text">Computers can\'t fetch these any more. The originals stay where they are.</string>
+    <string name="shared_size_and_time">%1$s · %2$s</string>
+    <plurals name="home_shared_count">
+        <item quantity="one">%1$d item is waiting</item>
+        <item quantity="other">%1$d items are waiting</item>
+    </plurals>
+</resources>

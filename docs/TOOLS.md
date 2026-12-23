@@ -32,7 +32,7 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 
 | Area | Modules |
 |------|---------|
-| Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Clipboard](#clipboard), [Notifications](#notifications) |
+| Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Share](#share), [Clipboard](#clipboard), [Notifications](#notifications) |
 | Device state | [Device](#device), [Screen](#screen), [Keyguard](#keyguard), [Telephony](#telephony), [Network](#network), [WiFi](#wifi), [Bluetooth](#bluetooth), [Audio](#audio), [USB](#usb), [NFC](#nfc), [Biometric](#biometric) |
 | Sensors and location | [Location](#location), [Sensors](#sensors), [Health](#health), [Health Connect](#health-connect) (opt-in) |
 | Device actions | [Apps](#apps), [Alarms](#alarms), [Settings](#settings), [Do Not Disturb](#do-not-disturb), [Flashlight](#flashlight), [Vibration](#vibration), [Wallpaper](#wallpaper), [Ringtone](#ringtone), [Text-to-Speech](#text-to-speech), [Print](#print), [Intent and Share](#intent-and-share) |
@@ -80,11 +80,18 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `read_messages` | Messages from one box, optionally filtered by number or date | `box` (`inbox`/`sent`, default `inbox`)<br>`address`<br>`since` (YYYY-MM-DD)<br>`limit` (1-100, default 10) |
-| `search_messages` | Messages whose body contains a keyword | `query` (required)<br>`limit` (1-100, default 10) |
+| `list_conversations` | Conversations, newest first: the numbers in each, whether it's a group, unread count and last message | `address`<br>`limit` (1-50, default 10) |
+| `read_messages` | SMS and MMS messages, newest first, optionally from one number, conversation or date | `box` (`inbox`/`sent`/`all`, default `inbox`, or `all` with `thread_id`)<br>`address`<br>`thread_id` (from `list_conversations`)<br>`since` (YYYY-MM-DD)<br>`limit` (1-100, default 10) |
+| `search_messages` | SMS and MMS messages whose text contains a keyword | `query` (required)<br>`limit` (1-100, default 10) |
 | `send_message` | Send an SMS and wait up to 15 s for the radio to confirm each part | `to` (required, phone number)<br>`body` (required) |
+| `get_message_attachment` | A picture from an MMS as an image content block, or the text of a contact card or note. Videos and sound aren't supported. | `attachment_id` (required, from a message's `attachments`) |
+| `send_mms` | Send a picture, video, sound or contact card, or one message to a group, and wait up to 50 s for the carrier. Pictures are scaled down to the carrier's limit and sent as JPEG without their metadata, location included; a GIF that fits goes as it is. | `to` (required, array of phone numbers; more than one makes a group)<br>`body`<br>`attachment_path`<br>`subject`<br>(`body` or `attachment_path` is required) |
 
-`send_message` rejects malformed phone numbers. A radio-reported failure is an error. If no confirmation arrives within 15 s, the call still succeeds, with `sent: false` and `status: "timeout"`: the message may still arrive, so don't resend it automatically. A confirmed send returns `sent: true` and `status: "sent"`.
+`send_message` rejects malformed phone numbers. A radio-reported failure is an error. If no confirmation arrives within 15 s, the call still succeeds, with `sent: false` and `status: "timeout"`: the message may still arrive, so don't resend it automatically. A confirmed send returns `sent: true` and `status: "sent"`. `send_mms` does the same with its 50 s.
+
+`list_conversations` and `get_message_attachment` need `read_messages` to be allowed for the same client, `send_mms` needs `send_message`, and its `attachment_path` needs `read_file` (`droid-mcp-files`).
+
+`send_mms` needs mobile data and a carrier that supports MMS. RCS chats aren't in Android's message store, so none of these tools see them. The module adds a content provider (`<applicationId>.droidmcp.mms`, not exported) that hands an outgoing MMS to Android.
 
 ## Call Log
 
@@ -99,7 +106,7 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 
 **Needs:** `READ_EXTERNAL_STORAGE` on API 32 and below; nothing on API 33+.
 
-The write tools (`write_file`, `create_directory`, `move_file`, `delete_file`) are opt-in: `FilesTools.all(context, includeWriteTools = true)`. Even then they're registered only where file writes work:
+The write tools (`write_file`, `create_upload_link`, `create_directory`, `move_file`, `delete_file`) are opt-in: `FilesTools.all(context, includeWriteTools = true)`. Even then they're registered only where file writes work:
 
 - API 30+: always.
 - API 28: once `WRITE_EXTERNAL_STORAGE` is granted.
@@ -111,12 +118,15 @@ The write tools (`write_file`, `create_directory`, `move_file`, `delete_file`) a
 | `read_file` | Read a text file. Binary files return an error. | `path` (required)<br>`max_lines` (1-1000, default 100) |
 | `search_files` | Case-insensitive filename search, recursive to depth 5 and time-bounded | `query` (required)<br>`path` (default `/sdcard`)<br>`limit` (1-100, default 10) |
 | `write_file` | Write UTF-8 text (up to 1M characters). Creates new files only, unless `mode` says otherwise. | `path` (required)<br>`content` (required)<br>`mode` (`create`/`overwrite`/`append`, default `create`)<br>`create_dirs` (default false) |
+| `create_download_link` | A temporary URL for copying a file of any type or size to the computer, with a ready `curl` command. HTTP server only. | `path` (required) |
+| `create_upload_link` | A temporary URL for copying one file of any type or size from the computer to the phone. HTTP server only. | `path` (required, including the file name)<br>`overwrite` (default false)<br>`create_dirs` (default false) |
 | `create_directory` | Create a directory and any missing parents. Succeeds unchanged when it already exists. | `path` (required) |
 | `move_file` | Move or rename a file or directory | `source` (required)<br>`destination` (required)<br>`overwrite` (default false) |
 | `delete_file` | Delete a file, or a directory with `recursive` (at most 1000 entries) | `path` (required)<br>`recursive` (default false) |
 
 Paths are sandboxed to external storage; anything outside it is rejected.
 
+- The link tools need `read_file` and `write_file` to be allowed for the same client. How the URLs work: [File links](PAIRING.md#file-links).
 - On Android 11+, other apps' non-media files are not visible, and writes work only on this app's own files and on new files in shared folders such as Download/ and Documents/.
 - The storage root, its top-level folders (DCIM, Download, …) and everything under `Android/` (other apps' data) can't be moved, deleted or replaced, and the write tools don't write under `Android/`. Plain files in the root are fine.
 - `move_file` with `overwrite` sets the old destination aside and puts it back if the move fails. If a cross-volume move copies a directory but can't remove all of the original, it reports an error saying both now exist. A rename that only changes letter case works.
@@ -143,6 +153,29 @@ Paths are sandboxed to external storage; anything outside it is rejected.
 | `search_downloads` | Downloads whose filename contains the query (case-insensitive) | `query` (required)<br>`limit` (1-100, default 10) |
 
 On Android 11+, other apps' non-media files are hidden.
+
+## Share
+
+**Needs:** nothing. The user hands over each item with the Share button of another app, so files Android hides from this one (a PDF in Drive, a picture in a chat) work too.
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `list_shared_items` | What the user shared, newest first: `id`, `kind` (`text` or `file`), name, type, size, and the start of a text | `limit` (1-100, default 20) |
+| `get_shared_item` | One item: the text or link, a picture as an image (at most 1280 px a side), and for files a temporary URL with a ready `curl` command | `id` (required) |
+| `delete_shared_items` | Delete items; the user's originals stay | `ids` (required, array) |
+
+Items are copies in the app's private storage. They go after 7 days, at most 500 are kept, and 200 MB of the phone's storage is left free. Text over 50,000 characters is cut, with a URL for the whole. How the URLs work: [File links](PAIRING.md#file-links). In-process there is no URL, and files come with their `path`.
+
+In your own app, add an exported activity for `ACTION_SEND` and `ACTION_SEND_MULTIPLE`, and keep it open while it saves:
+
+```kotlin
+lifecycleScope.launch {
+    val result = ShareReceiver(applicationContext).receive(intent, confirm = { names -> askUser(names) })
+    // result.saved and result.failed say what to show the user
+}
+```
+
+`confirm` is asked about files the sending app may not be allowed to read itself, such as a contact; without it they are refused. Call `SharedInbox(context).deleteExpired()` about once a day, so old items go even when nobody uses the tools, and leave `files/droid-mcp-shared` out of your app's backups. The other direction, sharing from a tool, is `share_content` in [Intent and Share](#intent-and-share).
 
 ## Clipboard
 
@@ -567,6 +600,8 @@ Hosts can also collect `NotificationListenerBus.events`, a `SharedFlow<Notificat
 | `find_and_tap` | Find a node and click it, or its nearest clickable ancestor. Returns `node_not_found` if nothing matches. | `match` (required)<br>`match_kind` (`text`/`desc`/`id`/`class`, default `text`)<br>`case_insensitive` (default true; substring kinds only) |
 | `scroll_to_find` | Scroll until `match` appears: the largest scrollable container scrolls itself, or gets swiped when it won't. Returns `found`, `scrolls` and the matched `node`, or `scroll_exhausted`. | `match` (required, case-insensitive substring of text or description)<br>`direction` (`down`/`up`/`left`/`right`, default `down`; `down` reveals content below)<br>`max_scrolls` (1-20, default 5) |
 
+**Seeing the result.** `tap`, `long_press`, `find_and_tap`, `click_node`, `long_click_node`, `set_node_text`, `scroll_node`, `gesture` and `global_action` also take `return_changes` (default false). With it they wait for the screen to settle (3 s at most) and add `screen`: whether it `changed`, the new or changed `elements` with the `center` to tap, and the texts that are `gone`. That saves a `query_screen` call after each step. It needs `query_screen` to be allowed for the client, and masks passwords the same way.
+
 **Selector.** `text` (case-insensitive substring of text or content description), `view_id`, `class_name`, `package_name` (exact matches). At least one is required; they combine with AND. `index` picks among multiple matches. Ancestor fallback climbs at most 8 levels.
 
 `take_screenshot_via_a11y` needs Android 11+.
@@ -579,14 +614,16 @@ Hosts can also collect `NotificationListenerBus.events`, a `SharedFlow<Notificat
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `is_ime_active` | Whether the droid-mcp keyboard is active with an editor bound. Use it to gate the other tools. | - |
-| `type_text` | Commit text at the cursor | `text` (required) |
-| `commit_keystroke` | Send a named key | `key` (required, `enter`/`backspace`/`del`/`tab`/`escape`/`up`/`down`/`left`/`right`/`home`/`end`/`page_up`/`page_down`) |
-| `delete_text` | Delete characters around the cursor. At least one count must be above 0. | `before` (0-2000, default 0)<br>`after` (0-2000, default 0) |
+| `type_text` | Commit text at the cursor | `text` (required)<br>`return_changes` (default false) |
+| `commit_keystroke` | Send a named key | `key` (required, `enter`/`backspace`/`del`/`tab`/`escape`/`up`/`down`/`left`/`right`/`home`/`end`/`page_up`/`page_down`)<br>`return_changes` (default false) |
+| `delete_text` | Delete characters around the cursor. At least one count must be above 0. | `before` (0-2000, default 0)<br>`after` (0-2000, default 0)<br>`return_changes` (default false) |
 | `set_selection` | Move the cursor (equal `start` and `end`) or select a range | `start` (required, ≥ 0)<br>`end` (required, ≥ `start`) |
 | `get_text_around_cursor` | Text before and after the cursor. Password fields are refused with `password_field`. | `before` (1-2000, default 200)<br>`after` (1-2000, default 200) |
 | `switch_to_previous_ime` | Switch back to the previous keyboard | - |
 
 The editing tools (`type_text`, `commit_keystroke`, `delete_text`, `set_selection`, `get_text_around_cursor`) return an error when no text field is focused, with a separate message when the droid-mcp keyboard isn't the active one. Focus a field first, for example with `find_and_tap`.
+
+`return_changes` works as in [Accessibility](#accessibility): the result says what the typing changed on screen, such as search suggestions. It needs the accessibility service to be on and `query_screen` to be allowed for the client; without either, nothing is typed and the error says so.
 
 ## Overlay
 

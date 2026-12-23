@@ -1,5 +1,6 @@
 package io.droidmcp.app.feature.computers
 
+import io.droidmcp.app.feature.home.tokenVariableCommand
 import androidx.lifecycle.viewModelScope
 import io.droidmcp.app.R
 import io.droidmcp.app.core.mvi.MviViewModel
@@ -95,6 +96,9 @@ class ComputersViewModel(
             is ComputersIntent.CopySetup -> currentState.takeIf { it.canSetUpInOneLine }
                 ?.let { setupCommand(it.showingConnection, it.certificate, intent.shell) }?.let {
                 emit(ComputersEffect.Copy(it, Strings.get(R.string.computers_copied_command)))
+            }
+            is ComputersIntent.CopyTokenVariable -> currentState.showingConnection?.let {
+                emit(ComputersEffect.Copy(it.tokenVariableCommand(intent.shell), Strings.get(R.string.computers_copied_command)))
             }
             is ComputersIntent.AskReplaceToken -> setState { copy(confirmReplace = intent.name) }
             ComputersIntent.CancelReplaceToken -> setState { copy(confirmReplace = null) }

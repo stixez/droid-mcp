@@ -1,5 +1,6 @@
 package io.droidmcp.app
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runCurrent
 
 import android.content.ContextWrapper
@@ -555,6 +556,18 @@ class ViewModelTest {
         center.answer(second.id, allow = true)
         assertThat(send.await().getOrNull()).isTrue()
         coroutineContext.cancelChildren()
+    }
+
+    @Test fun `no tap while a screen asks the user something`() = runTest(dispatcher) {
+        val center = ConfirmationCenter(ContextWrapper(null), isAppInForeground = { true })
+        val answer = CompletableDeferred<Boolean>()
+        val question = async { center.whileAsking { answer.await() } }
+        runCurrent()
+        val tap = runCatching { center.confirm(ToolCallRequest("tap", emptyMap(), ToolAnnotations(), "Laptop")) }
+        assertThat(tap.exceptionOrNull()?.message).isEqualTo(ConfirmationCenter.BLOCKED_WHILE_PENDING)
+        answer.complete(true)
+        assertThat(question.await()).isTrue()
+        assertThat(center.hasPending()).isFalse()
     }
 
     @Test fun `approval policy remembers and forgets`() = runTest(dispatcher) {

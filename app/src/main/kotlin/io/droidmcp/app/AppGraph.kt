@@ -1,5 +1,10 @@
 package io.droidmcp.app
 
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import io.droidmcp.app.data.shared.InboxStore
+import io.droidmcp.app.data.shared.SharedStore
+import io.droidmcp.share.SharedInbox
 import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
@@ -68,6 +73,16 @@ class AppGraph(app: Application) {
     val permissions = PermissionRepository(app)
     val network = NetworkAddress(app)
 
+    private val shareScreenShown = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /**
+     * The Share screen is in front, so the Wi-Fi name can be read again. It isn't [foreground]:
+     * approvals would then wait for a dialog that only MainActivity shows.
+     */
+    fun onShareScreenShown() {
+        shareScreenShown.tryEmit(Unit)
+    }
+
     /**
      * One network callback for everyone (server, notification, screens) instead of one each. Also
      * re-read when Wi-Fi details access changes: the Wi-Fi name becomes readable without any network
@@ -86,6 +101,7 @@ class AppGraph(app: Application) {
             .drop(1)
             .filter { it }
             .map { network.current() },
+        shareScreenShown.map { network.current() },
     )
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -145,6 +161,9 @@ class AppGraph(app: Application) {
             app.contentResolver.openOutputStream(uri.toUri(), "wt")?.use { it.write(bytes) } ?: error("Couldn't open $uri")
         }
     }
+
+    /** What the user shared from other apps, for computers to fetch. */
+    val shared: SharedStore by lazy { InboxStore(SharedInbox(app)) }
 
     /** Answers for `<name>.local` while the server serves on Wi-Fi; see [localNameTarget]. */
     val localName = LocalNameResponder(app)

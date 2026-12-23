@@ -10,6 +10,7 @@ The server speaks MCP 2026-07-28 over Streamable HTTP at `/mcp`. That revision h
 |---|---|
 | `POST /mcp` | JSON-RPC, one message per request. `Content-Type: application/json` (else 415), at most 4 MB (else 413). |
 | `GET /mcp`, `DELETE /mcp` | 405. Notifications come through `subscriptions/listen` instead. |
+| `GET /files/{id}`, `PUT /files/{id}` | Download or upload one file, at an address a tool gave out. See [File links](#file-links). |
 | `GET /health` | Tool count and read-only state. Needs the token. |
 
 Every request is checked for (the last two only from 2026-07-28 clients):
@@ -35,6 +36,34 @@ A client that opens with `initialize` is served the way its version expects: `in
 - **HTTP+SSE.** The separate transport from 2024-11-05 isn't served, only Streamable HTTP.
 
 A request counts as an older client's only if its `_meta` names no protocol version, it has no `Mcp-Method` or `Mcp-Name` header (`initialize` aside), and `MCP-Protocol-Version` is absent or one of the versions above. Anything else must follow the 2026-07-28 rules, so where those headers are present they always match what runs. SDK hosts that call `McpProtocolImpl.handleMessage` themselves get 2026-07-28 only.
+
+## File links
+
+`create_download_link`, `create_upload_link` and `get_shared_item` return a temporary URL, so a file of any type or size travels outside the JSON messages. `command` in the result is a `curl` line for it, for a POSIX shell (Git Bash on Windows). It never contains the token but reads it from an environment variable, so set that before starting the client. The droid-mcp app has the command ready to copy, on Home and for each computer under Computers. Over HTTPS the line also uses the certificate the app's setup command saved as `~/droid-mcp.pem`.
+
+```bash
+export DROID_MCP_TOKEN='<the token this computer uses>'   # macOS, Linux, Git Bash
+claude
+```
+
+```powershell
+$env:DROID_MCP_TOKEN = '<the token this computer uses>'   # Windows PowerShell
+claude
+```
+
+The variable lasts as long as that terminal. Every program started from it can read the token, so set it only where you start the client.
+
+A client that knows its own token can also make the request itself.
+
+- **Token.** The URL alone opens nothing: send the same `Authorization` header as for `/mcp`. Another client's token gets 404.
+- **Lifetime.** 10 minutes. A download address works until then; an upload address takes one file. Addresses go away when the server stops or the client's token is revoked or replaced.
+- **Resuming.** Downloads take a `Range` with one range, so `curl -C -` continues a broken one (leave out the check at the start of `command`, which refuses to replace a file). A file that changed since the link was made needs a new link.
+- **Stalls.** A transfer that doesn't move for 60 s is ended.
+- **How many.** A client can hold 1,000 addresses; past that the oldest stop working.
+- **Uploads** need a `Content-Length` (else 411). The file appears under its name only once all of it has arrived; an interrupted upload leaves nothing behind.
+- **Limits and approvals.** The tool is checked again when the address is used, so taking it from a client stops its links too. An approval covers handing out the address, for that one path.
+
+Tools of your own can offer links with `offerTransfer(...)` from `io.droidmcp.core`; it returns null when the call didn't come over HTTP.
 
 ## Tokens
 

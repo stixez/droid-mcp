@@ -22,7 +22,7 @@
     <string name="tools_read_only_title">Read-only mode</string>
     <string name="tools_read_only_subtitle">Clients can look, but can\'t send, change or delete anything.</string>
     <string name="tools_file_writes_title">Allow file changes</string>
-    <string name="tools_file_writes_subtitle">Adds tools that write, move and delete files in shared storage.</string>
+    <string name="tools_file_writes_subtitle">Adds tools that write, receive, move and delete files in shared storage.</string>
 
     <!-- Group cards -->
     <plurals name="tools_group_needs_permission">
@@ -59,6 +59,7 @@
     <string name="group_media">Photos and videos</string>
     <string name="group_files">Files</string>
     <string name="group_downloads">Downloads</string>
+    <string name="group_share">Shared by you</string>
     <string name="group_location">Location</string>
     <string name="group_health">Activity</string>
 

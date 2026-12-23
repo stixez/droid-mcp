@@ -1,12 +1,12 @@
 # droid-mcp
 
-Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:app`, an installable "MCP server for your phone". Tools serve on-device models (in-process) and desktop MCP clients (HTTP server on the phone).
+Android MCP SDK (170+ phone capabilities as tools, one module per area) plus `:app`, an installable "MCP server for your phone". Tools serve on-device models (in-process) and desktop MCP clients (HTTP server on the phone).
 
 ## Quick reference
 
 - Kotlin 2.4, Gradle 9.8, AGP 9 with built-in Kotlin (modules don't apply `kotlin.android`). minSdk 28; libraries compile against 36, `app` and `sample-app` against 37
 - Before committing: `./gradlew assembleDebug testDebugUnitTest apiCheck lintDebug` (what CI runs). On Windows the qr, mlkit and files tests that need POSIX paths or symlinks are skipped; CI (Linux) runs them
-- CI also runs `scripts/e2e/run.sh` on an emulator (HTTP and HTTPS against the debug app). Locally: `:app:assembleDebug`, then `ADB=<path to adb> ANDROID_SERIAL=<emulator> scripts/e2e/run.sh` from Git Bash
+- CI also runs `scripts/e2e/run.sh` on API 28 and 35 emulators (HTTP and HTTPS), and a release isn't published unless it passes (`.github/workflows/e2e.yml`). It tests `minified`: the release build type with debug signing, the `.debug` suffix and `E2eReceiver`. Locally: `:app:assembleMinified`, then `ADB=<path to adb> ANDROID_SERIAL=<emulator> scripts/e2e/run.sh` from Git Bash
 - Opt-in modules, kept out of `droid-mcp-all` for their dependencies or permissions: `shizuku`, `root`, `health-connect`, `audit`, `tls`, `server-service`
 - Module list: `settings.gradle.kts`; tools per module: `docs/TOOLS.md`
 - `sample-app` is a minimal one-screen SDK example (core, device, calendar); `app` is the product and the reference for services and special access
@@ -17,8 +17,9 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - Every tool declares `outputSchema` matching exactly what `execute()` returns on success: `nullable = true` for nullable values, `optional = true` for keys only sometimes present, no entry for a key passed to `withImage()`
 - Every module has a provider object (`CalendarTools`) with `all(context)`, `requiredPermissions()`, `hasPermissions(context)`. Modules with browsable data also have `resources(...)`: a `ResourceProvider` that checks its own permissions, returns empty instead of throwing, and sets `requiredTools` so gating the tool hides the resource
 - Limits: `(params["limit"] as? Number)?.toInt()?.coerceIn(1, 100) ?: 10`, declared with `minimum`/`maximum`. Fixed choices declare `enumValues`. Keep schema and `execute()` identical
-- Shared helpers live in `io.droidmcp.core.support` (`ActivityLaunch`, `SqlLike`, `StrictDates`, `CalendarSupport`, `UsageAccess`, `AppLabels`, `CompletionSupport`); use them instead of module copies
+- Shared helpers live in `io.droidmcp.core.support` (`ActivityLaunch`, `SqlLike`, `StrictDates`, `CalendarSupport`, `UsageAccess`, `AppLabels`, `CompletionSupport`, `ScreenChangeSupport`, `PictureSupport`, `CurlCommands`, `FileTypes`); use them instead of module copies
 - Tools run on `Dispatchers.IO` with a timeout (`ToolRegistry`). Long tools call `reportProgress(...)`; tools needing input call `elicit(...)` (null when unsupported)
+- A tool that exposes what another tool guards checks that tool with `canCallTool(...)` (`return_changes` needs `query_screen`, file links need `read_file`/`write_file`, `list_conversations` needs `read_messages`). Big files go through `offerTransfer(...)` (`/files/{id}`), not the JSON result
 - ContentResolver: `?.use { cursor -> }`, paging in the loop. File paths go through `PathValidator` (external storage only)
 - Imports, not inline fully qualified names
 
@@ -29,7 +30,7 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - Don't request permissions from library code; host apps own the permission UX
 - Don't use `SmsManager.getDefault()`; use `context.getSystemService()` on API 31+
 - Don't require media permissions for File API access on API 33+
-- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
+- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the `content://`-only rule of `ShareReceiver`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
 
 ## Adding a tool module
 
@@ -55,14 +56,15 @@ Android MCP SDK (160+ phone capabilities as tools, one module per area) plus `:a
 - **VPNs:** `acceptConnectionsOn` refuses requests that arrive over a VPN (a `tun` interface or any VPN address, IPv6 too) unless Settings > Tailscale and VPNs is on. `NetworkAddress` needs its own VPN callback: the plain request never matches one. The Tailscale address (stable) goes in the certificate; other VPN addresses don't
 - **Live resources:** `ServerController` sends `notifyResourceUpdated` for the notifications and SMS resources from `NotificationListenerBus.changes` and `SmsTools.observeInbox`
 - **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`). `ConfirmationCenter.ALWAYS_ASK` (`make_call`) asks on every call, whatever the settings
+- **Share menu:** `ShareActivity` (exported, any app can start it) hands the intent to `ShareReceiver` in `droid-mcp-share`, which copies into the private `SharedInbox`. It reads only `content://` addresses of other apps, and only with a grant from the sender: without one, media is refused and the user is asked about the rest; keep it that way, or an app could make us copy our own files to where clients fetch them. The copy runs in the ViewModel: the access to the files ends with the activity
 - **Tool sets:** `ToolPreset` (Computers) saves the tools it covers at that moment as a chosen list; it names catalog group ids, never `calls`
 - **Per-computer tokens:** saved as `PairedComputer`s and restored on every build with `DroidMcp.restoreClient`
 - **Design:** Material 3, fixed palette (no dynamic color), JetBrains Mono for technical text (`AppTheme.code`), shared pieces in `ui/components`
-- **Release:** R8 with broad keeps for Netty, Ktor and BouncyCastle; per-ABI APKs (~45 MB). Signing from `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; CI decodes `KEYSTORE_BASE64`. After release-config changes, install the release APK and make real MCP calls; R8 breakage only shows at runtime. Include an ML Kit tool (`recognize_text`): libraries that load classes by name break first
+- **Release:** R8 with broad keeps for Netty, Ktor and BouncyCastle; per-ABI APKs (~45 MB). Signing from `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; CI decodes `KEYSTORE_BASE64`. After release-config changes, install the release APK and make real MCP calls; R8 breakage only shows at runtime. `scripts/e2e` does this on the minified build, `recognize_text` included: libraries that load classes by name break first. A tool that depends on such a library belongs in `smoke.mjs`
 
 ## Testing on a device
 
-- Use a dedicated emulator. In debug builds, `E2eReceiver` sets a token and starts the server USB only from adb (see `scripts/e2e/run.sh`); open the app first, since Android starts the foreground service only while it's in front. `adb emu sms send <number> <text>` delivers an SMS. `adb install -g` grants runtime permissions; special access: `settings put secure enabled_accessibility_services …`, `cmd notification allow_listener …`, `ime enable/set …`, `appops set … SYSTEM_ALERT_WINDOW allow`
+- Use a dedicated emulator. In debug and minified builds, `E2eReceiver` sets a token and starts the server USB only from adb (see `scripts/e2e/run.sh`); open the app first, since Android starts the foreground service only while it's in front. `adb emu sms send <number> <text>` delivers an SMS. `adb install -g` grants runtime permissions; special access: `settings put secure enabled_accessibility_services …`, `cmd notification allow_listener …`, `ime enable/set …`, `appops set … SYSTEM_ALERT_WINDOW allow`
 - `uiautomator dump` (and any UiAutomation client) unbinds accessibility services while it runs, so the app briefly sees Screen control as off. It also fails silently during animations and leaves the old dump file behind. Prefer screenshots and coordinates
 - Android hides app overlays over system Settings and permission dialogs; test `guide_user` over a normal app
 - The SSID (trusted Wi-Fi) needs precise location, and Android hides it from a background app (after boot or a network change) unless something keeps the process in use, such as the bound accessibility service, or the app has "All the time" location. Opening the app reads it again. `pm revoke ... ACCESS_BACKGROUND_LOCATION` resets the Home banner test

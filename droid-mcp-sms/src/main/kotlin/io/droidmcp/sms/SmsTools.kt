@@ -7,9 +7,9 @@ import io.droidmcp.core.PermissionHelper
 import io.droidmcp.core.ResourceProvider
 
 /**
- * Provider for the SMS tool module. Wires up [ReadMessagesTool], [SendMessageTool], and
- * [SearchMessagesTool]. Reads query `Telephony.Sms` (needs `READ_SMS`); sending uses
- * `SmsManager` (needs `SEND_SMS`).
+ * Provider for the text-message module: [ReadMessagesTool], [SearchMessagesTool],
+ * [ListConversationsTool] and [GetMessageAttachmentTool] read SMS and MMS (`READ_SMS`);
+ * [SendMessageTool] and [SendMmsTool] send through `SmsManager` (`SEND_SMS`).
  */
 object SmsTools {
 
@@ -18,6 +18,9 @@ object SmsTools {
         ReadMessagesTool(context),
         SendMessageTool(context),
         SearchMessagesTool(context),
+        ListConversationsTool(context),
+        GetMessageAttachmentTool(context),
+        SendMmsTool(context),
     )
 
     /** Permissions this module needs: `READ_SMS` and `SEND_SMS`. */

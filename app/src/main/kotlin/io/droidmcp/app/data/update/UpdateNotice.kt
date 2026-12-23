@@ -80,13 +80,17 @@ object UpdateAlarm {
     }
 }
 
-/** Receives [UpdateAlarm]: checks if a day has passed, and notifies about a new version. */
+/**
+ * Receives [UpdateAlarm]: checks if a day has passed, and notifies about a new version. Also deletes
+ * shared items past their time, which nothing else does while nobody looks at them.
+ */
 class UpdateCheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val graph = context.appGraph
         val pending = goAsync()
         graph.appScope.launch {
             try {
+                runCatching { graph.shared.deleteExpired() }
                 graph.updates.checkIfDue()
             } finally {
                 pending.finish()

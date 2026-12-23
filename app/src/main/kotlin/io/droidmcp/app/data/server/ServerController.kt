@@ -527,10 +527,13 @@ class ServerController(
     private fun idleExpired(): Boolean {
         val minutes = currentSettings.value.idleStopMinutes
         if (minutes <= 0 || _status.value !is ServerStatus.Running) return false
-        if (SystemClock.elapsedRealtime() - lastUse < minutes * MS_PER_MINUTE) return false
+        if (transferring() || SystemClock.elapsedRealtime() - lastUse < minutes * MS_PER_MINUTE) return false
         scope.launch { stopWhenIdle(minutes) }
         return true
     }
+
+    /** A file is on its way to or from a client, which counts as use for as long as it takes. */
+    private fun transferring(): Boolean = ((server?.activeTransfers ?: 0) > 0).also { if (it) markUsed() }
 
     private fun stopWhenIdle(minutes: Int) {
         if (_status.value !is ServerStatus.Running) return
@@ -553,6 +556,7 @@ class ServerController(
                 val limit = minutes * MS_PER_MINUTE
                 idleWake.collectLatest {
                     while (true) {
+                        transferring()
                         val idle = SystemClock.elapsedRealtime() - lastUse
                         if (idle >= limit) {
                             stopWhenIdle(minutes)

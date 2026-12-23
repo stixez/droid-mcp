@@ -23,7 +23,7 @@
     <string name="tools_read_only_title">Modo solo lectura</string>
     <string name="tools_read_only_subtitle">Los clientes pueden mirar, pero no pueden enviar, cambiar ni borrar nada.</string>
     <string name="tools_file_writes_title">Permitir cambios en archivos</string>
-    <string name="tools_file_writes_subtitle">Añade herramientas que escriben, mueven y borran archivos del almacenamiento compartido.</string>
+    <string name="tools_file_writes_subtitle">Añade herramientas que escriben, reciben, mueven y borran archivos del almacenamiento compartido.</string>
 
     <!-- Group cards -->
     <plurals name="tools_group_needs_permission">
@@ -62,6 +62,7 @@
     <string name="group_media">Fotos y vídeos</string>
     <string name="group_files">Archivos</string>
     <string name="group_downloads">Descargas</string>
+    <string name="group_share">Compartido por ti</string>
     <string name="group_location">Ubicación</string>
     <string name="group_health">Actividad física</string>
 

@@ -5,15 +5,11 @@ import io.droidmcp.app.data.update.UpdateAlarm
 import android.app.PendingIntent
 import android.app.UiModeManager
 import android.content.Intent
-import android.graphics.Color
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.SystemBarStyle
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -54,8 +50,8 @@ import io.droidmcp.app.confirm.ApprovalScope
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.confirm.PendingConfirmation
 import io.droidmcp.app.ui.navigation.AppShell
+import io.droidmcp.app.ui.theme.ActivityTheme
 import io.droidmcp.app.ui.theme.AppTheme
-import io.droidmcp.app.ui.theme.DroidMcpTheme
 import io.droidmcp.nfc.NfcTagCache
 
 class MainActivity : ComponentActivity() {
@@ -86,26 +82,7 @@ class MainActivity : ComponentActivity() {
             viewModelStore.clear()
         }
         setContent {
-            // Null until DataStore has loaded: acting on the defaults would flip the night mode
-            // (and recreate the activity) on every cold start.
-            val loaded by graph.settings.settings.collectAsStateWithLifecycle(initialValue = null)
-            val themeMode = loaded?.themeMode
-            val dark = when (themeMode) {
-                ThemeMode.Light -> false
-                ThemeMode.Dark -> true
-                ThemeMode.System, null -> isSystemInDarkTheme()
-            }
-            // Status and navigation bar icons must contrast with the app's theme, not the phone's.
-            DisposableEffect(dark) {
-                val transparent = Color.TRANSPARENT
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(transparent, transparent) { dark },
-                    navigationBarStyle = SystemBarStyle.auto(transparent, transparent) { dark },
-                )
-                onDispose {}
-            }
-            LaunchedEffect(themeMode) { themeMode?.let(::applyNightMode) }
-            DroidMcpTheme(darkTheme = dark) {
+            ActivityTheme(graph.settings.settings, onThemeMode = ::applyNightMode) {
                 // Read the saved settings once to pick the first screen; the window background
                 // covers the few milliseconds this takes.
                 val startOnSetup by produceState<Boolean?>(null) {

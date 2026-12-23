@@ -3,6 +3,7 @@ package io.droidmcp.ime
 import android.content.Context
 import android.view.inputmethod.InputConnection
 import com.google.common.truth.Truth.assertThat
+import io.droidmcp.core.support.ScreenChangeSupport
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -57,6 +58,34 @@ class ImeToolsTest {
                 assertThat(tool.annotations.destructiveHint).isTrue()
             }
         }
+    }
+
+    @Test
+    fun `return_changes reports the screen, and without screen control types nothing`() = runTest {
+        val ic = mockk<InputConnection>(relaxed = true) {
+            every { commitText(any(), any()) } returns true
+        }
+        InputMethodServiceHolder.set(mockService(ic, bound = true))
+        val asked = mapOf("text" to "hello", "return_changes" to true)
+
+        val refused = TypeTextTool(context).execute(asked)
+        assertThat(refused.errorMessage).contains("accessibility")
+        verify(exactly = 0) { ic.commitText(any(), any()) }
+
+        ScreenChangeSupport.observer = ScreenChangeSupport.Observer { act -> act().let { it.copy(data = it.data!! + ("screen" to "changed")) } }
+        try {
+            assertThat(TypeTextTool(context).execute(asked).data).containsEntry("screen", "changed")
+            assertThat(TypeTextTool(context).execute(mapOf("text" to "x")).data).doesNotContainKey("screen")
+        } finally {
+            ScreenChangeSupport.observer = null
+        }
+    }
+
+    @Test
+    fun `the tools that change text offer return_changes`() {
+        val offering = ImeTools.all(context).filter { tool -> tool.parameters.any { it.name == "return_changes" } }
+        assertThat(offering.map { it.name }).containsExactly("type_text", "commit_keystroke", "delete_text")
+        offering.forEach { assertThat((it.outputSchema!!["properties"] as Map<*, *>).keys).contains("screen") }
     }
 
     @Test

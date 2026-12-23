@@ -70,6 +70,8 @@ data class HomeState(
     val examples: List<Int> = emptyList(),
     /** The HTTPS certificate was made again; computers need the new one. */
     val certificateChanged: Boolean = false,
+    /** How many things shared from other apps wait for a computer. */
+    val sharedCount: Int = 0,
 ) {
     /** Running and no call has come in since the server started. */
     val waitingForFirstCall: Boolean
@@ -201,6 +203,8 @@ sealed interface HomeIntent {
     data object ShareCertificate : HomeIntent
     data class CopyTrustCommand(val shell: TrustShell) : HomeIntent
     data class CopySetupCommand(val shell: TrustShell) : HomeIntent
+    data class CopyTokenVariable(val shell: TrustShell) : HomeIntent
+    data object OpenShared : HomeIntent
     data object DismissCertificateChanged : HomeIntent
 }
 
@@ -212,6 +216,12 @@ fun setupCommand(connection: ConnectionInfo?, pem: String?, shell: TrustShell): 
         TrustShell.Posix -> c.claudeCodeSetupPosix(pem)
         TrustShell.PowerShell -> c.claudeCodeSetupPowerShell(pem)
     }
+}
+
+/** The command that lets file links' `curl` commands find this computer's token, for [shell]. */
+fun ConnectionInfo.tokenVariableCommand(shell: TrustShell): String = when (shell) {
+    TrustShell.Posix -> tokenVariablePosix()
+    TrustShell.PowerShell -> tokenVariablePowerShell()
 }
 
 /** Where the user starts Claude Code, for the line that makes it trust the phone's certificate. */
@@ -226,6 +236,7 @@ sealed interface HomeEffect {
     data object NavigatePermissions : HomeEffect
     data object NavigateActivity : HomeEffect
     data object NavigateComputers : HomeEffect
+    data object NavigateShared : HomeEffect
     data class OpenUrl(val url: String) : HomeEffect
     data class LaunchGrant(val capability: Capability) : HomeEffect
 

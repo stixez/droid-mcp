@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the user shared from other apps: its screen and the card on Home. -->
+<resources>
+    <string name="shared_title">Mit deinen Computern geteilt</string>
+    <string name="shared_about">Computer, die mit diesem Handy verbunden sind, können das abrufen. Nach %1$d Tagen wird es gelöscht; die Originale bleiben, wo sie sind.</string>
+    <string name="shared_saved">Gespeichert. Frag jetzt deine KI danach, zum Beispiel: „Sieh dir an, was ich gerade geteilt habe“.</string>
+    <string name="shared_saving">Wird gespeichert…</string>
+    <string name="shared_saving_one">%1$s wird gespeichert</string>
+    <string name="shared_saving_of">%1$d von %2$d wird gespeichert: %3$s</string>
+    <string name="shared_saving_keep_open">Lass das offen, bis es fertig ist.</string>
+    <string name="shared_server_off">Der Server ist aus. Computer können das abrufen, sobald er läuft.</string>
+    <string name="shared_server_paused">Gespeichert, aber der Server ist pausiert, daher können Computer das noch nicht abrufen. %1$s.</string>
+    <string name="shared_start_server">Starten</string>
+    <string name="shared_nothing">Hier war nichts dabei, was sich speichern lässt.</string>
+    <string name="shared_problem_space">Nicht alles wurde gespeichert: Auf dem Handy ist nicht genug Platz frei.</string>
+    <string name="shared_problem_unreadable">Nicht alles wurde gespeichert: Die andere App hat die Datei nicht übergeben.</string>
+    <string name="shared_problem_full">Nicht alles wurde gespeichert: Es warten zu viele Elemente. Lösche einige und teile noch einmal.</string>
+    <string name="shared_problem_not_confirmed">Nicht alles wurde gespeichert, weil du es nicht erlaubt hast.</string>
+    <string name="shared_unsure_title">Das für deine Computer speichern?</string>
+    <string name="shared_unsure_text">Speichere es nur, wenn du es gerade selbst geteilt hast. droid-mcp kann nicht erkennen, ob die sendende App es selbst lesen darf.</string>
+    <string name="shared_unsure_no">Nicht speichern</string>
+    <string name="shared_unsure_covered">Das Fenster einer anderen App verdeckt diese Frage. Schließe es, um zu antworten.</string>
+    <string name="shared_empty_title">Noch nichts geteilt</string>
+    <string name="shared_empty_text">Tippe in einer beliebigen App auf „Teilen“ und wähle droid-mcp. Die KI auf deinem Computer kann das Foto, die Datei oder den Link dann abrufen.</string>
+    <string name="shared_delete">%1$s löschen</string>
+    <string name="shared_delete_all">Alle löschen</string>
+    <string name="shared_delete_all_title">Alles hier löschen?</string>
+    <string name="shared_delete_all_text">Computer können das dann nicht mehr abrufen. Die Originale bleiben, wo sie sind.</string>
+    <string name="shared_size_and_time">%1$s · %2$s</string>
+    <plurals name="home_shared_count">
+        <item quantity="one">%1$d Element wartet</item>
+        <item quantity="other">%1$d Elemente warten</item>
+    </plurals>
+</resources>

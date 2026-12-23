@@ -1,5 +1,6 @@
 package io.droidmcp.app.feature.computers
 
+import io.droidmcp.app.feature.home.TokenVariable
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -317,6 +318,8 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { onIntent(ComputersIntent.CopyJson) }) { Text(stringResource(R.string.computers_copy_json)) }
             }
+            Spacer(Modifier.height(16.dp))
+            TokenVariable(onCopy = { onIntent(ComputersIntent.CopyTokenVariable(it)) })
             state.showingUi?.let {
                 AccessSection(it, state.presets.keys, state.presetOf(it), onIntent)
                 ApprovalsSection(it, onIntent)

@@ -24,7 +24,7 @@ class SmsResourceProvider(private val context: Context) : ResourceProvider {
             uri = URI,
             name = "sms-inbox",
             title = "Latest text messages",
-            description = "The newest SMS in the inbox. Subscribe to hear when one arrives.",
+            description = "The newest text messages in the inbox. Subscribe to hear when one arrives.",
             mimeType = "application/json",
         ),
     )
@@ -52,6 +52,8 @@ internal class SmsObserver(private val context: Context, onChange: () -> Unit) :
 
     init {
         context.contentResolver.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+        // MMS changes are announced only here.
+        context.contentResolver.registerContentObserver(Telephony.MmsSms.CONTENT_URI, true, observer)
     }
 
     override fun close() = context.contentResolver.unregisterContentObserver(observer)

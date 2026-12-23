@@ -48,6 +48,7 @@ dependencies {
     api(project(":droid-mcp-bluetooth"))
     api(project(":droid-mcp-wifi"))
     api(project(":droid-mcp-downloads"))
+    api(project(":droid-mcp-share"))
     api(project(":droid-mcp-screen"))
     api(project(":droid-mcp-tts"))
     api(project(":droid-mcp-web"))

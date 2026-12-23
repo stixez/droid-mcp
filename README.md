@@ -25,7 +25,7 @@ Three ways to use it:
 - **SDK, on-device:** your app runs a local model that calls the tools directly.
 - **SDK, MCP server:** your app runs an HTTP server on the phone that any MCP client can reach over Wi-Fi.
 
-There are 160+ tools in 50+ modules, each with only its own permissions. See [all tools](docs/TOOLS.md).
+There are 170+ tools in 50+ modules, each with only its own permissions. See [all tools](docs/TOOLS.md).
 
 ## Use your phone from Claude Code
 
@@ -45,7 +45,7 @@ Then ask *"What's on my calendar today?"*
   <img src="docs/images/ask-first.gif" width="820" alt="Claude Code is asked to text Mom; the phone shows an approval notification, the user taps Allow, the text appears in Messages, and Claude confirms it was sent" />
 </p>
 
-The app asks you before a client sends, deletes or changes anything (once, for an hour, or always; per computer, if you like), logs every call with totals and CSV export, can give each computer its own token and its own set of tools (picked by hand or from ready-made sets), can pause itself off your home Wi-Fi or outside set hours, and can stop when unused. Clients can subscribe to your notifications and text messages to hear when they change. With HTTPS it answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access, so the app checks GitHub once a day and notifies you of a new version (Settings > Check for updates).
+The app asks you before a client sends, deletes or changes anything (once, for an hour, or always; per computer, if you like), copies files of any size between phone and computer, takes photos, files and links you send it with the Share button of any app, logs every call with totals and CSV export, can give each computer its own token and its own set of tools (picked by hand or from ready-made sets), can pause itself off your home Wi-Fi or outside set hours, and can stop when unused. Clients can subscribe to your notifications and text messages to hear when they change. With HTTPS it answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access, so the app checks GitHub once a day and notifies you of a new version (Settings > Check for updates).
 
 <p align="center">
   <img src="docs/images/home.png" width="260" alt="Home screen: server on, a client connected, and the command to copy" />
@@ -64,8 +64,8 @@ dependencyResolutionManagement {
 
 // build.gradle.kts: pick modules, or droid-mcp-all for everything except the opt-in ones
 dependencies {
-    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.20.0")
-    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.20.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.21.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.21.0")
 }
 ```
 
@@ -127,7 +127,7 @@ android {
 
 | Area | Modules |
 |------|---------|
-| Personal data | `calendar` `contacts` `sms` `calllog` `media` `files` `downloads` `clipboard` |
+| Personal data | `calendar` `contacts` `sms` `calllog` `media` `files` `downloads` `share` `clipboard` |
 | Device | `device` `screen` `settings` `sensors` `health` `biometric` `keyguard` `flashlight` `vibration` `audio` `usb` `wallpaper` `ringtone` `dnd` |
 | Connectivity | `network` `wifi` `bluetooth` `telephony` `nfc` `location` `web` |
 | Camera & vision | `camera` `screenshot` `qr` `mlkit` |

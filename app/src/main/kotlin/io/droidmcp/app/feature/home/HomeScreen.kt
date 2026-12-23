@@ -1,5 +1,6 @@
 package io.droidmcp.app.feature.home
 
+import io.droidmcp.core.support.CurlCommands
 import androidx.compose.material.icons.outlined.Share
 import io.droidmcp.app.data.server.localNameSupported
 import io.droidmcp.app.data.server.localHost
@@ -101,6 +102,7 @@ fun HomeRoute(
     onOpenPermissions: () -> Unit,
     onOpenActivity: () -> Unit,
     onOpenComputers: () -> Unit,
+    onOpenShared: () -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -120,6 +122,7 @@ fun HomeRoute(
                 HomeEffect.NavigatePermissions -> onOpenPermissions()
                 HomeEffect.NavigateActivity -> onOpenActivity()
                 HomeEffect.NavigateComputers -> onOpenComputers()
+                HomeEffect.NavigateShared -> onOpenShared()
                 is HomeEffect.OpenUrl -> context.startSafely(Intent(Intent.ACTION_VIEW, effect.url.toUri()))
                 is HomeEffect.LaunchGrant -> launchGrant(effect.capability)
                 is HomeEffect.ShareCertificate -> scope.launch {
@@ -240,6 +243,9 @@ fun HomeContent(state: HomeState, onIntent: (HomeIntent) -> Unit, contentPadding
             }
         }
 
+        if (state.sharedCount > 0) {
+            item(key = "shared") { SharedCard(state.sharedCount, onOpen = { onIntent(HomeIntent.OpenShared) }) }
+        }
         item(key = "connect") { ConnectCard(state, onIntent) }
         item(key = "activity") { ActivityCard(state, onOpen = { onIntent(HomeIntent.OpenActivity) }) }
         if (state.examples.isNotEmpty()) {
@@ -531,6 +537,8 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
                     value = if (state.tokenVisible) connection.token else HomeState.mask(connection.token),
                     onCopy = { onIntent(HomeIntent.CopyToken) },
                 )
+                Spacer(Modifier.height(12.dp))
+                TokenVariable(onCopy = { onIntent(HomeIntent.CopyTokenVariable(it)) })
             }
         }
     }
@@ -551,6 +559,29 @@ private fun DetailRow(label: String, value: String, onCopy: () -> Unit) {
             Text(value, style = AppTheme.code.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         IconButton(onClick = onCopy) { Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.home_copy_detail, label)) }
+    }
+}
+
+/** What was shared from other apps for the computers to fetch; shown while there is something. */
+@Composable
+private fun SharedCard(count: Int, onOpen: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.clickable(onClick = onOpen),
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.shared_title), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    pluralStringResource(R.plurals.home_shared_count, count, count),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -807,6 +838,22 @@ internal fun OneLineSetup(onCopy: (TrustShell) -> Unit) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    ShellCopyButtons(onCopy)
+}
+
+/** Optional: the command that puts the token where file links' `curl` commands look for it, for each shell. */
+@Composable
+internal fun TokenVariable(onCopy: (TrustShell) -> Unit) {
+    Text(
+        stringResource(R.string.home_token_variable, CurlCommands.TOKEN_VARIABLE),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    ShellCopyButtons(onCopy)
+}
+
+@Composable
+private fun ShellCopyButtons(onCopy: (TrustShell) -> Unit) {
     Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TrustShell.entries.forEach { shell ->
             OutlinedButton(onClick = { onCopy(shell) }) {

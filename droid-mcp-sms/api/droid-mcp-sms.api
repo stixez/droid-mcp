@@ -1,3 +1,24 @@
+public final class io/droidmcp/sms/GetMessageAttachmentTool : io/droidmcp/core/McpTool {
+	public static final field MAX_SIDE I
+	public fun <init> (Landroid/content/Context;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
+public final class io/droidmcp/sms/ListConversationsTool : io/droidmcp/core/McpTool {
+	public fun <init> (Landroid/content/Context;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
 public final class io/droidmcp/sms/ReadMessagesTool : io/droidmcp/core/McpTool {
 	public fun <init> (Landroid/content/Context;)V
 	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -22,6 +43,24 @@ public final class io/droidmcp/sms/SendMessageTool : io/droidmcp/core/McpTool {
 	public static final field ACTION_SMS_SENT Ljava/lang/String;
 	public static final field EXTRA_PART_INDEX Ljava/lang/String;
 	public static final field PENDING I
+	public static final field SEND_TIMEOUT_MS J
+	public fun <init> (Landroid/content/Context;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
+public final class io/droidmcp/sms/SendMmsTool : io/droidmcp/core/McpTool {
+	public static final field ACTION_MMS_SENT Ljava/lang/String;
+	public static final field DEFAULT_MAX_SIZE I
+	public static final field MAX_PICTURE_SIDE I
+	public static final field MAX_RECIPIENTS I
+	public static final field MMS_STATUS_OK I
+	public static final field OVERHEAD I
+	public static final field PROGRESS_MS J
 	public static final field SEND_TIMEOUT_MS J
 	public fun <init> (Landroid/content/Context;)V
 	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
