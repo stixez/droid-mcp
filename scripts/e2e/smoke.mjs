@@ -241,11 +241,20 @@ if (process.env.E2E_ADB && inbox) {
   abort.abort()
   check(updated, 'the subscriber gets notifications/resources/updated for the inbox')
   // The first update can come as the SMS arrives, before the messaging app files it in the inbox,
-  // and another follows; a client reads again on each, so allow a few seconds.
+  // and another follows; a client reads again on each. On a slow CI machine that app's first start
+  // alone can take over 10 s.
   let latest = ''
-  for (let i = 0; i < 20 && !latest.includes(marker); i++) {
-    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 500))
-    latest = (await send('resources/read', { uri: inbox.uri })).result?.contents?.[0]?.text ?? ''
+  let reply
+  const deadline = Date.now() + 60000
+  do {
+    reply = await send('resources/read', { uri: inbox.uri })
+    latest = reply.result?.contents?.[0]?.text ?? ''
+    if (!latest.includes(marker)) await new Promise((resolve) => setTimeout(resolve, 500))
+  } while (!latest.includes(marker) && Date.now() < deadline)
+  if (!latest.includes(marker)) {
+    // Ours to fix, or did Android never file it?
+    const stored = spawnSync(process.env.E2E_ADB, ['shell', 'content query --uri content://sms/inbox --projection body'], { encoding: 'utf8' })
+    console.error(`on the phone: ${stored.stdout}${stored.stderr}\nour answer: ${JSON.stringify(reply).slice(0, 1000)}`)
   }
   check(latest.includes(marker), 'the inbox resource shows the new message')
   const { conversations } = await use('list_conversations')
