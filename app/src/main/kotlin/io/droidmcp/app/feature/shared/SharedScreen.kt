@@ -105,7 +105,10 @@ fun SharedContent(state: SharedState, onIntent: (SharedIntent) -> Unit, contentP
         ),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (state.saving) {
+        val unsure = state.unsure
+        if (unsure != null) {
+            item(key = "unsure") { UnsureCard(unsure, onAnswer = { onIntent(SharedIntent.AnswerUnsure(it)) }) }
+        } else if (state.saving) {
             item(key = "saving") { SavingCard(state) }
         }
         items(state.problems, key = { "problem-$it" }) { problem ->
@@ -145,6 +148,28 @@ fun SharedContent(state: SharedState, onIntent: (SharedIntent) -> Unit, contentP
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                 )
+            }
+        }
+    }
+}
+
+/** Asks about files the sending app may not be allowed to read itself: it could be after a contact or photo. */
+@Composable
+private fun UnsureCard(names: List<String>, onAnswer: (Boolean) -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 8.dp)) {
+            Text(stringResource(R.string.shared_unsure_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                names.take(MAX_UNSURE_NAMES).joinToString("\n") + if (names.size > MAX_UNSURE_NAMES) "\n+${names.size - MAX_UNSURE_NAMES}" else "",
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = MAX_UNSURE_NAMES + 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 8.dp, end = 8.dp),
+            )
+            Text(stringResource(R.string.shared_unsure_text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, end = 8.dp))
+            Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
+                TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.shared_unsure_no)) }
+                TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.common_save)) }
             }
         }
     }
@@ -224,6 +249,8 @@ private fun EmptyShared() {
         )
     }
 }
+
+private const val MAX_UNSURE_NAMES = 4
 
 private fun iconFor(item: SharedItem): ImageVector = when {
     item.kind == SharedItem.Kind.Text -> Icons.AutoMirrored.Outlined.Notes

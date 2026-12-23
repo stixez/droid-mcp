@@ -3,6 +3,7 @@ package io.droidmcp.share
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import android.net.Uri
 import android.webkit.MimeTypeMap
@@ -81,6 +82,7 @@ class ShareToolsTest {
             every { packageName } returns "io.example.host"
             every { packageManager.resolveContentProvider("io.example.host.files", 0) } returns ProviderInfo().apply { packageName = "io.example.host" }
             every { packageManager.resolveContentProvider("com.gallery", 0) } returns null
+            every { checkCallingOrSelfUriPermission(any(), any()) } returns PackageManager.PERMISSION_GRANTED
         }
         mockkStatic(MimeTypeMap::class)
         every { MimeTypeMap.getSingleton().getExtensionFromMimeType("image/png") } returns "png"
@@ -106,6 +108,16 @@ class ShareToolsTest {
         assertThat(progress.last()).isEqualTo(ShareProgress(4, 5, name, 2, null))
         verify(exactly = 1) { resolver.openInputStream(any()) }
         verify { resolver.openInputStream(gallery) }
+
+        // Without access from the sender it's up to the user, and refused when nobody asks.
+        every { context.checkCallingOrSelfUriPermission(any(), any()) } returns PackageManager.PERMISSION_DENIED
+        val asked = mutableListOf<List<String>>()
+        val receiver = ShareReceiver(context, inbox)
+        assertThat(receiver.receive(intent).failed).isEqualTo(List(4) { ShareProblem.Unreadable } + ShareProblem.NotConfirmed)
+        assertThat(receiver.receive(intent, confirm = { asked += it; false }).saved).isEmpty()
+        verify(exactly = 1) { resolver.openInputStream(any()) }
+        assertThat(receiver.receive(intent, confirm = { asked += it; true }).saved).hasSize(1)
+        assertThat(asked).containsExactly(listOf("com.gallery"), listOf("com.gallery"))
     }
 
     @Test

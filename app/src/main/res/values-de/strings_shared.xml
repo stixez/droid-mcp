@@ -15,6 +15,10 @@
     <string name="shared_problem_space">Nicht alles wurde gespeichert: Auf dem Handy ist nicht genug Platz frei.</string>
     <string name="shared_problem_unreadable">Nicht alles wurde gespeichert: Die andere App hat die Datei nicht übergeben.</string>
     <string name="shared_problem_full">Nicht alles wurde gespeichert: Es warten zu viele Elemente. Lösche einige und teile noch einmal.</string>
+    <string name="shared_problem_not_confirmed">Nicht alles wurde gespeichert, weil du es nicht erlaubt hast.</string>
+    <string name="shared_unsure_title">Das für deine Computer speichern?</string>
+    <string name="shared_unsure_text">Speichere es nur, wenn du es gerade selbst geteilt hast. droid-mcp kann nicht erkennen, ob die sendende App es selbst lesen darf.</string>
+    <string name="shared_unsure_no">Nicht speichern</string>
     <string name="shared_empty_title">Noch nichts geteilt</string>
     <string name="shared_empty_text">Tippe in einer beliebigen App auf „Teilen“ und wähle droid-mcp. Die KI auf deinem Computer kann das Foto, die Datei oder den Link dann abrufen.</string>
     <string name="shared_delete">%1$s löschen</string>

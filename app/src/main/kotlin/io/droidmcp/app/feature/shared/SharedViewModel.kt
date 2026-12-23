@@ -6,6 +6,7 @@ import io.droidmcp.app.data.server.ServerControl
 import io.droidmcp.app.data.shared.SharedStore
 import io.droidmcp.share.ShareProgress
 import io.droidmcp.share.ShareResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 
 /**
@@ -15,18 +16,26 @@ import kotlinx.coroutines.launch
 class SharedViewModel(
     private val store: SharedStore,
     private val server: ServerControl,
-    receive: (suspend (onProgress: (ShareProgress) -> Unit) -> ShareResult)? = null,
+    receive: (suspend (confirm: suspend (List<String>) -> Boolean, onProgress: (ShareProgress) -> Unit) -> ShareResult)? = null,
 ) : MviViewModel<SharedState, SharedIntent, Nothing>(SharedState(saving = receive != null)) {
+
+    /** Completed with the user's answer about [SharedState.unsure]. */
+    private val answer = CompletableDeferred<Boolean>()
 
     init {
         viewModelScope.launch { store.items.collect { setState { copy(items = it) } } }
         viewModelScope.launch { server.status.collect { setState { copy(status = it) } } }
         if (receive != null) {
             viewModelScope.launch {
-                val result = receive { p -> setState { copy(progress = p) } }
+                val result = receive(::askUser) { p -> setState { copy(progress = p) } }
                 setState { copy(saving = false, progress = null, result = result) }
             }
         }
+    }
+
+    private suspend fun askUser(names: List<String>): Boolean {
+        setState { copy(unsure = names) }
+        return answer.await().also { setState { copy(unsure = null) } }
     }
 
     override fun onIntent(intent: SharedIntent) {
@@ -39,6 +48,7 @@ class SharedViewModel(
                 viewModelScope.launch { store.clear() }
             }
             SharedIntent.StartServer -> server.start()
+            is SharedIntent.AnswerUnsure -> answer.complete(intent.save)
         }
     }
 }

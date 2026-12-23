@@ -15,6 +15,10 @@
     <string name="shared_problem_space">部分内容未保存：手机可用空间不足。</string>
     <string name="shared_problem_unreadable">部分内容未保存：对方应用没有提供文件。</string>
     <string name="shared_problem_full">部分内容未保存：等待中的项目太多。请删除一些后重新分享。</string>
+    <string name="shared_problem_not_confirmed">未保存全部内容，因为你没有允许。</string>
+    <string name="shared_unsure_title">要为你的电脑保存这些内容吗？</string>
+    <string name="shared_unsure_text">仅当你刚刚亲自分享了它时才保存。droid-mcp 无法判断发送它的应用自己是否有权读取。</string>
+    <string name="shared_unsure_no">不保存</string>
     <string name="shared_empty_title">还没有分享任何内容</string>
     <string name="shared_empty_text">在任意应用中点按“分享”，然后选择 droid-mcp。电脑上的 AI 就能获取那张照片、文件或链接。</string>
     <string name="shared_delete">删除 %1$s</string>

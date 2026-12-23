@@ -34,7 +34,10 @@ class ShareActivity : ComponentActivity() {
         val fresh = savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
         val shared = intent.takeIf { fresh && it.action in ACTIONS }
         val receiver = ShareReceiver(applicationContext)
-        val receive: (suspend ((ShareProgress) -> Unit) -> ShareResult)? = shared?.let { share -> { onProgress -> receiver.receive(share, onProgress) } }
+        val receive: (suspend (suspend (List<String>) -> Boolean, (ShareProgress) -> Unit) -> ShareResult)? =
+            shared?.let { share -> { confirm, onProgress -> receiver.receive(share, confirm, onProgress) } }
+        // The screen may ask whether to save something: no tapping "Save" through another app's window.
+        window.decorView.filterTouchesWhenObscured = true
         setContent {
             ActivityTheme(appGraph.settings.settings) {
                 Surface(color = MaterialTheme.colorScheme.surface) {

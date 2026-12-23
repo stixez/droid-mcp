@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Process
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.IntentCompat
@@ -37,13 +36,24 @@ data class ShareProgress(val index: Int, val count: Int, val name: String?, val 
  *
  * Any app can start such an activity, so only `content://` addresses are read, and none of the
  * app's own: a `file://` path or an address of its own provider would make the app copy its private
- * files into a place clients can read. Photos and other media must also come with access granted by
- * the sender, or an app without photo access could have this one, which may have it, copy a photo.
+ * files into a place clients can read. A file also has to come with access granted by the sender. One
+ * without it is readable only through this app's own permissions, which the sender may not have, so an
+ * app without access to contacts or photos could have them copied: [receive] asks the user about those.
  */
 class ShareReceiver(private val context: Context, private val inbox: SharedInbox = SharedInbox(context)) {
 
-    /** Copies everything in [intent]. Cancelling stops the copy; what was already saved stays. */
-    suspend fun receive(intent: Intent, onProgress: (ShareProgress) -> Unit = {}): ShareResult = withContext(Dispatchers.IO) {
+    /**
+     * Copies everything in [intent]. Cancelling stops the copy; what was already saved stays.
+     *
+     * @param confirm Asks the user whether to save the files with these names, which came without
+     *   access from the sender; without it they are refused. The Contacts app shares this way with an
+     *   app that may read contacts, and on Android 9 so do galleries with one that may read photos.
+     */
+    suspend fun receive(
+        intent: Intent,
+        confirm: suspend (names: List<String>) -> Boolean = { false },
+        onProgress: (ShareProgress) -> Unit = {},
+    ): ShareResult = withContext(Dispatchers.IO) {
         val content = SharedContent.of(intent)
         val sharedAt = System.currentTimeMillis()
         val saved = mutableListOf<SharedItem>()
@@ -62,10 +72,14 @@ class ShareReceiver(private val context: Context, private val inbox: SharedInbox
         }
         content.texts.forEach { text -> keep { inbox.addText(text, content.title, sharedAt) } }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(sharedAt))
+        val access = content.uris.map { uri -> runCatching { accessTo(uri) }.getOrDefault(Access.Refused) }
+        val unsure = content.uris.filterIndexed { i, _ -> access[i] == Access.Ask }
+        val confirmed = unsure.isNotEmpty() && confirm(unsure.map { details(context.contentResolver, it).first ?: it.authority.orEmpty() })
         content.uris.forEachIndexed { index, uri ->
             ensureActive()
             keep {
-                if (!mayRead(uri)) throw ShareException(ShareProblem.Unreadable)
+                if (access[index] == Access.Refused) throw ShareException(ShareProblem.Unreadable)
+                if (access[index] == Access.Ask && !confirmed) throw ShareException(ShareProblem.NotConfirmed)
                 save(uri, intent.type, sharedAt, unnamed = "shared-$stamp-${index + 1}") { name, bytes, size ->
                     ensureActive()
                     onProgress(ShareProgress(index, content.uris.size, name, bytes, size))
@@ -86,17 +100,24 @@ class ShareReceiver(private val context: Context, private val inbox: SharedInbox
         return inbox.addFile(name, type, sharedAt, size, { onBytes(name, it, size) }) { resolver.openInputStream(uri) }
     }
 
-    private fun mayRead(uri: Uri): Boolean {
-        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
+    private enum class Access { Granted, Ask, Refused }
+
+    private fun accessTo(uri: Uri): Access {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) return Access.Refused
         // Another profile's address carries its user number: 10@authority.
-        val authority = uri.authority?.substringAfterLast('@') ?: return false
-        val provider = context.packageManager.resolveContentProvider(authority, 0) ?: return true
-        if (provider.packageName == context.packageName) return false
-        // The media provider (Android 10+) gets a grant for each shared address, which Android makes only
-        // if the sender may read it. For other providers it makes none when this app has access anyway,
-        // so a missing one says nothing there.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !provider.forceUriPermissions) return true
-        return context.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        val authority = uri.authority?.substringAfterLast('@') ?: return Access.Refused
+        val provider = context.packageManager.resolveContentProvider(authority, 0)
+        if (provider?.packageName == context.packageName) return Access.Refused
+        // True only for a grant, which Android makes only if the sender may read the address itself; what
+        // this app may read by its own permissions doesn't count.
+        val granted = context.checkCallingOrSelfUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
+        return when {
+            granted -> Access.Granted
+            // The media provider (Android 10+) always gets a grant, so without one the sender had no access.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && provider?.forceUriPermissions == true -> Access.Refused
+            // Others get none when this app has access anyway, so it says nothing about the sender.
+            else -> Access.Ask
+        }
     }
 
     private fun details(resolver: ContentResolver, uri: Uri): Pair<String?, Long?> = runCatching {

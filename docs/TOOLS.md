@@ -170,12 +170,12 @@ In your own app, add an exported activity for `ACTION_SEND` and `ACTION_SEND_MUL
 
 ```kotlin
 lifecycleScope.launch {
-    val result = ShareReceiver(applicationContext).receive(intent)
+    val result = ShareReceiver(applicationContext).receive(intent, confirm = { names -> askUser(names) })
     // result.saved and result.failed say what to show the user
 }
 ```
 
-Call `SharedInbox(context).deleteExpired()` about once a day, so old items go even when nobody uses the tools, and leave `files/droid-mcp-shared` out of your app's backups. The other direction, sharing from a tool, is `share_content` in [Intent and Share](#intent-and-share).
+`confirm` is asked about files the sending app may not be allowed to read itself, such as a contact; without it they are refused. Call `SharedInbox(context).deleteExpired()` about once a day, so old items go even when nobody uses the tools, and leave `files/droid-mcp-shared` out of your app's backups. The other direction, sharing from a tool, is `share_content` in [Intent and Share](#intent-and-share).
 
 ## Clipboard
 

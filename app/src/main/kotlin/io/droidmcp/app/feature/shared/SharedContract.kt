@@ -16,6 +16,8 @@ data class SharedState(
     val saving: Boolean = false,
     /** How far it is; null until the first file starts. */
     val progress: ShareProgress? = null,
+    /** Names of files the sending app may not be allowed to read itself, while the user decides on them. */
+    val unsure: List<String>? = null,
     /** What the last share came to; null when the screen was opened to look. */
     val result: ShareResult? = null,
     val confirmClear: Boolean = false,
@@ -37,6 +39,7 @@ data class SharedState(
                     ShareProblem.NoSpace -> R.string.shared_problem_space
                     ShareProblem.Unreadable -> R.string.shared_problem_unreadable
                     ShareProblem.InboxFull -> R.string.shared_problem_full
+                    ShareProblem.NotConfirmed -> R.string.shared_problem_not_confirmed
                 }
             }
         }
@@ -56,4 +59,7 @@ sealed interface SharedIntent {
     data object CancelClear : SharedIntent
     data object ConfirmClear : SharedIntent
     data object StartServer : SharedIntent
+
+    /** The answer about [SharedState.unsure]. */
+    data class AnswerUnsure(val save: Boolean) : SharedIntent
 }

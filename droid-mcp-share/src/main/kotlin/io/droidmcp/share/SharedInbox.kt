@@ -29,8 +29,8 @@ data class SharedItem(
     enum class Kind { Text, File }
 }
 
-/** Why something shared couldn't be kept. */
-enum class ShareProblem { NoSpace, Unreadable, InboxFull }
+/** Why something shared wasn't kept. [NotConfirmed]: the user was asked about it and didn't agree. */
+enum class ShareProblem { NoSpace, Unreadable, InboxFull, NotConfirmed }
 
 /** Thrown while saving a shared item; nothing of it stays behind. */
 internal class ShareException(val problem: ShareProblem, cause: Throwable? = null) : Exception(problem.name, cause)

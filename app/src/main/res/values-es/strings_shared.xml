@@ -15,6 +15,10 @@
     <string name="shared_problem_space">No se guardó todo: no hay suficiente espacio libre en el teléfono.</string>
     <string name="shared_problem_unreadable">No se guardó todo: la otra aplicación no entregó el archivo.</string>
     <string name="shared_problem_full">No se guardó todo: hay demasiados elementos esperando. Borra algunos y vuelve a compartir.</string>
+    <string name="shared_problem_not_confirmed">No se guardó todo porque no lo permitiste.</string>
+    <string name="shared_unsure_title">¿Guardar esto para tus ordenadores?</string>
+    <string name="shared_unsure_text">Guárdalo solo si acabas de compartirlo tú. droid-mcp no puede saber si la app que lo envió puede leerlo por sí misma.</string>
+    <string name="shared_unsure_no">No guardar</string>
     <string name="shared_empty_title">Aún no has compartido nada</string>
     <string name="shared_empty_text">En cualquier aplicación, toca Compartir y elige droid-mcp. La IA de tu ordenador podrá obtener esa foto, archivo o enlace.</string>
     <string name="shared_delete">Borrar %1$s</string>

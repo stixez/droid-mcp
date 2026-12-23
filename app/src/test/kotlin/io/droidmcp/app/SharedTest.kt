@@ -46,7 +46,7 @@ class SharedTest {
     @Test fun `a share shows its progress, then what came of it`() = runTest(dispatcher) {
         val finish = CompletableDeferred<ShareResult>()
         val store = FakeStore()
-        val vm = SharedViewModel(store, FakeServer(), receive = { onProgress ->
+        val vm = SharedViewModel(store, FakeServer(), receive = { _, onProgress ->
             onProgress(ShareProgress(0, 1, "a.mp4", 50, 200))
             finish.await()
         })
@@ -60,6 +60,22 @@ class SharedTest {
         assertThat(vm.state.value.saving).isFalse()
         assertThat(vm.state.value.items).hasSize(1)
         assertThat(vm.state.value.problems).containsExactly(R.string.shared_problem_space)
+    }
+
+    @Test fun `asks about files the sender may not read, and saves nothing until answered`() = runTest(dispatcher) {
+        var saved: Boolean? = null
+        val vm = SharedViewModel(FakeStore(), FakeServer(), receive = { confirm, _ ->
+            saved = confirm(listOf("Ana.vcf"))
+            ShareResult(emptyList(), listOf(ShareProblem.NotConfirmed))
+        })
+        advanceUntilIdle()
+        assertThat(vm.state.value.unsure).containsExactly("Ana.vcf")
+        assertThat(saved).isNull()
+        vm.onIntent(SharedIntent.AnswerUnsure(save = false))
+        advanceUntilIdle()
+        assertThat(saved).isFalse()
+        assertThat(vm.state.value.unsure).isNull()
+        assertThat(vm.state.value.problems).containsExactly(R.string.shared_problem_not_confirmed)
     }
 
     @Test fun `opened from Home it only shows, deletes and clears after asking`() = runTest(dispatcher) {
