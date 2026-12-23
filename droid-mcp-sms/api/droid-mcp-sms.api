@@ -60,6 +60,7 @@ public final class io/droidmcp/sms/SendMmsTool : io/droidmcp/core/McpTool {
 	public static final field MAX_RECIPIENTS I
 	public static final field MMS_STATUS_OK I
 	public static final field OVERHEAD I
+	public static final field PROGRESS_MS J
 	public static final field SEND_TIMEOUT_MS J
 	public fun <init> (Landroid/content/Context;)V
 	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

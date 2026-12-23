@@ -267,7 +267,7 @@ class HttpTransportFilesTest {
         val release = CountDownLatch(1)
         val closed = mutableListOf<String>()
         val job = launch(Dispatchers.Default) {
-            openOrClose({ opening.countDown(); release.await(); "file" }) { closed.add(it) }
+            openOrClose<String>({ opening.countDown(); release.await(); "file" }) { closed.add(it) }
         }
         withContext(Dispatchers.IO) { opening.await() }
         job.cancel()
