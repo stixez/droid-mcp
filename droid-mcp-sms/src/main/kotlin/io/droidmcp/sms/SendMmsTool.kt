@@ -37,7 +37,7 @@ class SendMmsTool(private val context: Context) : McpTool {
         ToolParameter("to", "Recipient phone numbers. More than one makes a group; to answer in an existing group, pass all its participants from list_conversations.", ParameterType.ARRAY, required = true, itemsType = ParameterType.STRING),
         ToolParameter("body", "Message text", ParameterType.STRING),
         ToolParameter("attachment_path", "Absolute path of the picture, video, sound or .vcf file on the phone. Needs read_file to be allowed too.", ParameterType.STRING),
-        ToolParameter("subject", "Subject line; most apps don't need one", ParameterType.STRING),
+        ToolParameter("subject", "Subject line, at most 40 characters with most carriers; most messages don't need one", ParameterType.STRING),
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
@@ -78,7 +78,10 @@ class SendMmsTool(private val context: Context) : McpTool {
         val maxSize = config?.getInt(SmsManager.MMS_CONFIG_MAX_MESSAGE_SIZE, DEFAULT_MAX_SIZE)?.takeIf { it > OVERHEAD } ?: DEFAULT_MAX_SIZE
 
         val text = body?.toByteArray(Charsets.UTF_8)
-        val room = maxSize - OVERHEAD - (text?.size ?: 0)
+        val subject = params["subject"]?.toString()?.takeIf { it.isNotBlank() }
+        val maxSubject = config?.getInt(SmsManager.MMS_CONFIG_SUBJECT_MAX_LENGTH, MAX_SUBJECT)?.takeIf { it > 0 } ?: MAX_SUBJECT
+        if (subject != null && subject.length > maxSubject) return ToolResult.error("The subject can have at most $maxSubject characters; put the rest in body")
+        val room = maxSize - OVERHEAD - (text?.size ?: 0) - (subject?.toByteArray(Charsets.UTF_8)?.size ?: 0)
         if (room <= 0) return ToolResult.error("The text is too long for one MMS")
         val parts = buildList {
             if (path != null) add(attachment(path, room).getOrElse { return ToolResult.error(it.message ?: "Can't attach $path") })
@@ -86,7 +89,7 @@ class SendMmsTool(private val context: Context) : McpTool {
         }
         val pdu = MmsPdu.sendRequest(
             to = to,
-            subject = params["subject"]?.toString()?.takeIf { it.isNotBlank() },
+            subject = subject,
             parts = parts,
             transactionId = "T" + UUID.randomUUID().toString().take(12),
             dateSeconds = System.currentTimeMillis() / 1000,
@@ -197,6 +200,7 @@ class SendMmsTool(private val context: Context) : McpTool {
 
         /** Room for headers, recipients and the slide layout. */
         const val OVERHEAD = 6 * 1024
+        private const val MAX_SUBJECT = 40
         const val MAX_RECIPIENTS = 20
         const val MAX_PICTURE_SIDE = 1600
         val requestCodes = AtomicInteger(0x5AD0_0000)

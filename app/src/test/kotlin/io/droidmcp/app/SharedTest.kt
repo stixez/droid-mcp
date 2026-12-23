@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -68,7 +69,7 @@ class SharedTest {
             saved = confirm(listOf("Ana.vcf"))
             ShareResult(emptyList(), listOf(ShareProblem.NotConfirmed))
         })
-        advanceUntilIdle()
+        runCurrent()
         assertThat(vm.state.value.unsure).containsExactly("Ana.vcf")
         assertThat(saved).isNull()
         vm.onIntent(SharedIntent.AnswerUnsure(save = false))
@@ -76,6 +77,17 @@ class SharedTest {
         assertThat(saved).isFalse()
         assertThat(vm.state.value.unsure).isNull()
         assertThat(vm.state.value.problems).containsExactly(R.string.shared_problem_not_confirmed)
+    }
+
+    @Test fun `no answer means no, so screen control isn't blocked forever`() = runTest(dispatcher) {
+        var saved: Boolean? = null
+        val vm = SharedViewModel(FakeStore(), FakeServer(), receive = { confirm, _ ->
+            saved = confirm(listOf("Ana.vcf"))
+            ShareResult(emptyList(), listOf(ShareProblem.NotConfirmed))
+        })
+        advanceUntilIdle()
+        assertThat(saved).isFalse()
+        assertThat(vm.state.value.unsure).isNull()
     }
 
     @Test fun `opened from Home it only shows, deletes and clears after asking`() = runTest(dispatcher) {

@@ -57,7 +57,7 @@ A client that knows its own token can also make the request itself.
 
 - **Token.** The URL alone opens nothing: send the same `Authorization` header as for `/mcp`. Another client's token gets 404.
 - **Lifetime.** 10 minutes. A download address works until then; an upload address takes one file. Addresses go away when the server stops or the client's token is revoked or replaced.
-- **Resuming.** Downloads take a `Range` with one range, so `curl -C -` continues a broken one.
+- **Resuming.** Downloads take a `Range` with one range, so `curl -C -` continues a broken one (leave out the check at the start of `command`, which refuses to replace a file). A file that changed since the link was made needs a new link.
 - **Stalls.** A transfer that doesn't move for 60 s is ended.
 - **How many.** A client can hold 1,000 addresses; past that the oldest stop working.
 - **Uploads** need a `Content-Length` (else 411). The file appears under its name only once all of it has arrived; an interrupted upload leaves nothing behind.

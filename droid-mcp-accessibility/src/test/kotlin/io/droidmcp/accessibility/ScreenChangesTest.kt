@@ -9,6 +9,7 @@ import io.droidmcp.core.ToolResult
 import io.droidmcp.core.support.ScreenChangeSupport
 import io.mockk.mockk
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 
@@ -85,9 +86,9 @@ class ScreenChangesTest {
         assertThat(map.texts()).hasSize(ScreenDiff.MAX_ELEMENTS)
     }
 
-    private suspend fun settle(before: ScreenSnapshot?, vararg reads: ScreenSnapshot?): Pair<ScreenSnapshot?, Boolean> {
+    private suspend fun TestScope.settle(before: ScreenSnapshot?, vararg reads: ScreenSnapshot?): Pair<ScreenSnapshot?, Boolean> {
         var i = 0
-        return ScreenChanges.settle(before) { reads[minOf(i++, reads.size - 1)] }
+        return ScreenChanges.settle(before, { currentTime }) { reads[minOf(i++, reads.size - 1)] }
     }
 
     @Test
@@ -126,10 +127,18 @@ class ScreenChangesTest {
     @Test
     fun `a screen that keeps moving is returned after the limit`() = runTest {
         var n = 0
-        val (after, settled) = ScreenChanges.settle(screen()) { screen(element("${n++}")) }
+        val (after, settled) = ScreenChanges.settle(screen(), { currentTime }) { screen(element("${n++}")) }
         assertThat(after).isNotNull()
         assertThat(settled).isFalse()
         assertThat(currentTime).isAtMost(3_100)
+    }
+
+    @Test
+    fun `slow reads count towards the limit`() = runTest {
+        var n = 0
+        var readMs = 0L
+        ScreenChanges.settle(screen(), { currentTime + readMs }) { readMs += 400; screen(element("${n++}")) }
+        assertThat(currentTime + readMs).isAtMost(3_600)
     }
 
     @Test

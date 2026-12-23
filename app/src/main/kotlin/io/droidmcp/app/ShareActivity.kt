@@ -1,7 +1,10 @@
 package io.droidmcp.app
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.MotionEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,9 +38,9 @@ class ShareActivity : ComponentActivity() {
         val shared = intent.takeIf { fresh && it.action in ACTIONS }
         val receiver = ShareReceiver(applicationContext)
         val receive: (suspend (suspend (List<String>) -> Boolean, (ShareProgress) -> Unit) -> ShareResult)? =
-            shared?.let { share -> { confirm, onProgress -> receiver.receive(share, confirm, onProgress) } }
-        // The screen may ask whether to save something: no tapping "Save" through another app's window.
-        window.decorView.filterTouchesWhenObscured = true
+            shared?.let { share -> { confirm, onProgress -> receiver.receive(share, { names -> appGraph.confirmations.whileAsking { confirm(names) } }, onProgress) } }
+        // The screen may ask whether to save something, so nothing may cover the question.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setHideOverlayWindows(true)
         setContent {
             ActivityTheme(appGraph.settings.settings) {
                 Surface(color = MaterialTheme.colorScheme.surface) {
@@ -49,6 +52,14 @@ class ShareActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Before Android 12 overlays can't be hidden: no answering a question that one covers, even in part. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val covered = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
+        if (!covered || !appGraph.confirmations.hasPending()) return super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) Toast.makeText(this, R.string.shared_unsure_covered, Toast.LENGTH_LONG).show()
+        return true
     }
 
     override fun onStart() {
@@ -63,6 +74,8 @@ class ShareActivity : ComponentActivity() {
     }
 
     private companion object {
+        /** `MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED`, set from Android 10 on. */
+        const val FLAG_WINDOW_IS_PARTIALLY_OBSCURED = 0x2
         val ACTIONS = setOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)
     }
 }

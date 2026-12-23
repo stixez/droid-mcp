@@ -8,6 +8,7 @@ import io.droidmcp.share.ShareProgress
 import io.droidmcp.share.ShareResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * @param receive Copies what another app just shared; null when the screen was opened to look. Runs
@@ -35,7 +36,8 @@ class SharedViewModel(
 
     private suspend fun askUser(names: List<String>): Boolean {
         setState { copy(unsure = names) }
-        return answer.await().also { setState { copy(unsure = null) } }
+        // Not forever: screen control is refused while it waits.
+        return (withTimeoutOrNull(ANSWER_TIMEOUT_MS) { answer.await() } ?: false).also { setState { copy(unsure = null) } }
     }
 
     override fun onIntent(intent: SharedIntent) {
@@ -50,5 +52,9 @@ class SharedViewModel(
             SharedIntent.StartServer -> server.start()
             is SharedIntent.AnswerUnsure -> answer.complete(intent.save)
         }
+    }
+
+    private companion object {
+        const val ANSWER_TIMEOUT_MS = 2 * 60_000L
     }
 }

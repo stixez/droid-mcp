@@ -19,6 +19,7 @@
     <string name="shared_unsure_title">要为你的电脑保存这些内容吗？</string>
     <string name="shared_unsure_text">仅当你刚刚亲自分享了它时才保存。droid-mcp 无法判断发送它的应用自己是否有权读取。</string>
     <string name="shared_unsure_no">不保存</string>
+    <string name="shared_unsure_covered">其他应用的窗口遮住了此问题。请先关闭它再回答。</string>
     <string name="shared_empty_title">还没有分享任何内容</string>
     <string name="shared_empty_text">在任意应用中点按“分享”，然后选择 droid-mcp。电脑上的 AI 就能获取那张照片、文件或链接。</string>
     <string name="shared_delete">删除 %1$s</string>

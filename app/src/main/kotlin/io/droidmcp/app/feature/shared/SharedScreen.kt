@@ -38,7 +38,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,7 +51,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.droidmcp.app.R
 import io.droidmcp.app.ui.components.Banner
 import io.droidmcp.app.ui.components.BannerTone
@@ -55,6 +62,7 @@ import io.droidmcp.app.ui.components.ScreenScaffold
 import io.droidmcp.app.ui.relativeTime
 import io.droidmcp.share.SharedInbox
 import io.droidmcp.share.SharedItem
+import kotlinx.coroutines.delay
 
 /** What was shared from other apps: right after a share, and later from Home. */
 @Composable
@@ -156,6 +164,17 @@ fun SharedContent(state: SharedState, onIntent: (SharedIntent) -> Unit, contentP
 /** Asks about files the sending app may not be allowed to read itself: it could be after a contact or photo. */
 @Composable
 private fun UnsureCard(names: List<String>, onAnswer: (Boolean) -> Unit) {
+    // Another app can bring this screen up under a finger that was about to tap: ignore taps for a
+    // moment each time it comes to the front.
+    var armed by remember { mutableStateOf(false) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            armed = false
+            delay(ARM_DELAY_MS)
+            armed = true
+        }
+    }
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 8.dp)) {
             Text(stringResource(R.string.shared_unsure_title), style = MaterialTheme.typography.titleMedium)
@@ -168,8 +187,8 @@ private fun UnsureCard(names: List<String>, onAnswer: (Boolean) -> Unit) {
             )
             Text(stringResource(R.string.shared_unsure_text), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp, end = 8.dp))
             Row(Modifier.align(Alignment.End).padding(top = 8.dp)) {
-                TextButton(onClick = { onAnswer(false) }) { Text(stringResource(R.string.shared_unsure_no)) }
-                TextButton(onClick = { onAnswer(true) }) { Text(stringResource(R.string.common_save)) }
+                TextButton(onClick = { onAnswer(false) }, enabled = armed) { Text(stringResource(R.string.shared_unsure_no)) }
+                TextButton(onClick = { onAnswer(true) }, enabled = armed) { Text(stringResource(R.string.common_save)) }
             }
         }
     }
@@ -251,6 +270,7 @@ private fun EmptyShared() {
 }
 
 private const val MAX_UNSURE_NAMES = 4
+private const val ARM_DELAY_MS = 1_000L
 
 private fun iconFor(item: SharedItem): ImageVector = when {
     item.kind == SharedItem.Kind.Text -> Icons.AutoMirrored.Outlined.Notes

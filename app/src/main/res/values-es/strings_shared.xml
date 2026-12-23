@@ -19,6 +19,7 @@
     <string name="shared_unsure_title">¿Guardar esto para tus ordenadores?</string>
     <string name="shared_unsure_text">Guárdalo solo si acabas de compartirlo tú. droid-mcp no puede saber si la app que lo envió puede leerlo por sí misma.</string>
     <string name="shared_unsure_no">No guardar</string>
+    <string name="shared_unsure_covered">La ventana de otra app cubre esta pregunta. Ciérrala para responder.</string>
     <string name="shared_empty_title">Aún no has compartido nada</string>
     <string name="shared_empty_text">En cualquier aplicación, toca Compartir y elige droid-mcp. La IA de tu ordenador podrá obtener esa foto, archivo o enlace.</string>
     <string name="shared_delete">Borrar %1$s</string>

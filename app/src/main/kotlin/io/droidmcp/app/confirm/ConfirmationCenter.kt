@@ -108,8 +108,21 @@ class ConfirmationCenter(
         }
     }
 
-    /** An approval is on screen or in the notification shade, waiting for the user. */
-    fun hasPending(): Boolean = _pending.value.isNotEmpty()
+    /** An approval, or another question ([whileAsking]), is waiting for the user. */
+    fun hasPending(): Boolean = _pending.value.isNotEmpty() || questions.get() > 0
+
+    /** Questions the app's screens ask that a model must not answer either. */
+    private val questions = AtomicInteger(0)
+
+    /** Runs [ask], which waits for the user's answer on a screen, with [UI_DRIVERS] refused meanwhile. */
+    suspend fun <T> whileAsking(ask: suspend () -> T): T {
+        questions.incrementAndGet()
+        try {
+            return ask()
+        } finally {
+            questions.decrementAndGet()
+        }
+    }
 
     override suspend fun confirm(request: ToolCallRequest): Boolean {
         // A model must never answer its own approval: while one waits, tools that can tap, type,

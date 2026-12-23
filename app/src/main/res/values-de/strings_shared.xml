@@ -19,6 +19,7 @@
     <string name="shared_unsure_title">Das für deine Computer speichern?</string>
     <string name="shared_unsure_text">Speichere es nur, wenn du es gerade selbst geteilt hast. droid-mcp kann nicht erkennen, ob die sendende App es selbst lesen darf.</string>
     <string name="shared_unsure_no">Nicht speichern</string>
+    <string name="shared_unsure_covered">Das Fenster einer anderen App verdeckt diese Frage. Schließe es, um zu antworten.</string>
     <string name="shared_empty_title">Noch nichts geteilt</string>
     <string name="shared_empty_text">Tippe in einer beliebigen App auf „Teilen“ und wähle droid-mcp. Die KI auf deinem Computer kann das Foto, die Datei oder den Link dann abrufen.</string>
     <string name="shared_delete">%1$s löschen</string>

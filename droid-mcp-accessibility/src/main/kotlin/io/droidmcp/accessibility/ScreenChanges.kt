@@ -105,26 +105,32 @@ internal object ScreenChanges : ScreenChangeSupport.Observer {
         ScreenChangeSupport.around(params, this, act)
 
     override suspend fun observe(act: suspend () -> ToolResult): ToolResult {
-        val before = snapshot()
+        val before = read()
         val result = act()
         val data = result.data
         if (!result.isSuccess || data == null) return result
-        val (after, settled) = settle(before, ::snapshot)
+        val (after, settled) = settle(before, read = ::read)
         return result.copy(data = data + ("screen" to ScreenDiff(before, after, settled).toMap()))
     }
+
+    /** A window can change under a read. The action has happened then, so that must not turn into a failed call that gets repeated. */
+    private fun read(): ScreenSnapshot? = runCatching { snapshot() }.getOrNull()
 
     /** Reads until [STEADY_READS] in a row agree, giving the app [REACT_MS] to do more than move the focus. */
     internal suspend fun settle(
         before: ScreenSnapshot?,
+        clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
         read: () -> ScreenSnapshot?,
     ): Pair<ScreenSnapshot?, Boolean> {
+        // Measured, not added up: reading a big screen takes a while itself.
+        val start = clockMs()
         var waited = 0L
         var last: ScreenSnapshot? = null
         var steady = 0
         while (waited < SETTLE_TIMEOUT_MS) {
             delay(POLL_MS)
-            waited += POLL_MS
             val now = read()
+            waited = clockMs() - start
             // No active window: one is on its way.
             steady = if (now != null && now == last) steady + 1 else 1
             if (now != null && steady >= STEADY_READS && (waited >= REACT_MS || !now.sameButForFocus(before))) return now to true

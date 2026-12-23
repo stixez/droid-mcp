@@ -24,7 +24,7 @@ object PictureSupport {
         val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
         if (scale == 1f && degrees == 0) return opaque(bitmap)
         val matrix = Matrix().apply {
-            postScale(scale, scale)
+            postScale(sideScale(bitmap.width, scale), sideScale(bitmap.height, scale))
             postRotate(degrees.toFloat())
         }
         return opaque(Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true))
@@ -40,6 +40,9 @@ object PictureSupport {
             }
         }
     }
+
+    /** Pure: [scale], or what leaves one pixel of [side]: a long, thin picture would otherwise scale to nothing. */
+    internal fun sideScale(side: Int, scale: Float): Float = maxOf(scale, 1f / side)
 
     /** Pure: the largest power of two that still leaves the longer side at [maxSide] or more. */
     fun sampleSize(width: Int, height: Int, maxSide: Int): Int {

@@ -54,6 +54,8 @@ class CreateDownloadLinkTool : McpTool {
         val file = File(path)
         problemReading(file)?.let { return ToolResult.error(it) }
         val size = file.length()
+        // A resumed download would otherwise join parts of two versions.
+        val modified = file.lastModified()
         val link = offerTransfer(
             FileDownload(
                 fileName = file.name,
@@ -63,7 +65,7 @@ class CreateDownloadLinkTool : McpTool {
                 auditArguments = mapOf("path" to path),
             ) {
                 problemReading(file)?.let(::error)
-                check(file.length() == size) { "The file changed; ask for a new link" }
+                check(file.length() == size && file.lastModified() == modified) { "The file changed; ask for a new link" }
                 file.inputStream()
             },
         ) ?: return ToolResult.error(NO_CLIENT)

@@ -19,6 +19,7 @@
     <string name="shared_unsure_title">Save this for your computers?</string>
     <string name="shared_unsure_text">Save it only if you just shared it. droid-mcp can\'t tell whether the app that sent it may read it itself.</string>
     <string name="shared_unsure_no">Don\'t save</string>
+    <string name="shared_unsure_covered">Another app\'s window covers this question. Close it to answer.</string>
     <string name="shared_empty_title">Nothing shared yet</string>
     <string name="shared_empty_text">In any app, tap Share and pick droid-mcp. The AI on your computer can then fetch that photo, file or link.</string>
     <string name="shared_delete">Delete %1$s</string>
