@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.droidmcp.app.data.update.UpdateAlarm
 import io.droidmcp.app.feature.shared.SharedRoute
 import io.droidmcp.app.feature.shared.SharedViewModel
 import io.droidmcp.app.ui.theme.ActivityTheme
@@ -45,6 +46,17 @@ class ShareActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Deletes what is past its time, also if the app itself is never opened.
+        UpdateAlarm.schedule(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        appGraph.onShareScreenShown()
     }
 
     private companion object {

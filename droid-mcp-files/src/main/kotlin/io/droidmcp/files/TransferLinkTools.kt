@@ -15,9 +15,9 @@ import io.droidmcp.core.UploadTarget
 import io.droidmcp.core.canCallTool
 import io.droidmcp.core.offerTransfer
 import io.droidmcp.core.support.CurlCommands
+import io.droidmcp.core.support.FileTypes
 import java.io.File
 import java.io.OutputStream
-import java.net.URLConnection
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -58,7 +58,7 @@ class CreateDownloadLinkTool : McpTool {
             FileDownload(
                 fileName = file.name,
                 size = size,
-                mimeType = URLConnection.guessContentTypeFromName(file.name) ?: "application/octet-stream",
+                mimeType = FileTypes.guess(file.name) ?: "application/octet-stream",
                 requiredTools = setOf("read_file"),
                 auditArguments = mapOf("path" to path),
             ) {

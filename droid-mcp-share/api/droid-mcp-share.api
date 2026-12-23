@@ -94,6 +94,7 @@ public final class io/droidmcp/share/SharedInbox {
 	public final fun clear ()I
 	public final fun content (Lio/droidmcp/share/SharedItem;)Ljava/io/File;
 	public final fun delete (Ljava/util/Collection;)I
+	public final fun deleteExpired ()V
 	public final fun find (Ljava/lang/String;)Lio/droidmcp/share/SharedItem;
 	public final fun list ()Ljava/util/List;
 }

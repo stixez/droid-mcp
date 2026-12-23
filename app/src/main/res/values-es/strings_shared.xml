@@ -9,6 +9,7 @@
     <string name="shared_saving_of">Guardando %1$d de %2$d: %3$s</string>
     <string name="shared_saving_keep_open">Déjalo abierto hasta que termine.</string>
     <string name="shared_server_off">El servidor está apagado. Los ordenadores podrán obtener esto cuando funcione.</string>
+    <string name="shared_server_paused">Guardado, pero el servidor está en pausa, así que los ordenadores aún no pueden obtenerlo. %1$s.</string>
     <string name="shared_start_server">Iniciar</string>
     <string name="shared_nothing">No había nada que guardar.</string>
     <string name="shared_problem_space">No se guardó todo: no hay suficiente espacio libre en el teléfono.</string>

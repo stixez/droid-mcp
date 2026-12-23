@@ -175,7 +175,7 @@ lifecycleScope.launch {
 }
 ```
 
-Leave `files/droid-mcp-shared` out of your app's backups. The other direction, sharing from a tool, is `share_content` in [Intent and Share](#intent-and-share).
+Call `SharedInbox(context).deleteExpired()` about once a day, so old items go even when nobody uses the tools, and leave `files/droid-mcp-shared` out of your app's backups. The other direction, sharing from a tool, is `share_content` in [Intent and Share](#intent-and-share).
 
 ## Clipboard
 

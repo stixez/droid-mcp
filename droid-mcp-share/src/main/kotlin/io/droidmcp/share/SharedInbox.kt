@@ -38,7 +38,8 @@ internal class ShareException(val problem: ShareProblem, cause: Throwable? = nul
 /**
  * What the user shared to the app from other apps, waiting for a client to fetch it. Android lets the
  * receiving app read a shared file only briefly, so [ShareReceiver] copies it here, into the app's
- * private storage, where it stays until it's deleted or [KEEP_DAYS] old. All instances of one app see
+ * private storage, where it stays until it's deleted or [KEEP_DAYS] old. Old items go whenever the
+ * inbox is used; call [deleteExpired] about once a day so they go without that too. All instances of one app see
  * the same items. Calls touch the disk, so keep them off the main thread.
  *
  * Exclude `files/droid-mcp-shared` from your app's backup.
@@ -60,6 +61,9 @@ class SharedInbox internal constructor(
             .sortedWith(compareByDescending<Pair<SharedItem, Long>> { it.first.sharedAt }.thenBy { it.second })
             .map { it.first }
     }
+
+    /** Deletes what is past its time. */
+    fun deleteExpired() = synchronized(LOCK) { deleteOld() }
 
     /** The item with this [id], or null. */
     fun find(id: String): SharedItem? = list().firstOrNull { it.id == id }

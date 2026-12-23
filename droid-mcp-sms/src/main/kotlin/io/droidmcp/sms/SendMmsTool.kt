@@ -12,10 +12,10 @@ import android.os.Environment
 import android.telephony.SmsManager
 import io.droidmcp.core.*
 import io.droidmcp.core.support.PictureSupport
+import io.droidmcp.core.support.FileTypes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
-import java.net.URLConnection
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -100,7 +100,7 @@ class SendMmsTool(private val context: Context) : McpTool {
         val root = Environment.getExternalStorageDirectory().canonicalFile
         require(file.startsWith(root)) { "Access denied: path is outside allowed storage directories" }
         require(file.isFile && file.canRead()) { "File not found or not readable: $path" }
-        val type = SmsUtils.attachmentType(file.name, URLConnection.guessContentTypeFromName(file.name))
+        val type = SmsUtils.attachmentType(file.name, FileTypes.guess(file.name))
             ?: error("Only pictures, videos, sound and contact cards (.vcf) can be sent by MMS")
         val fits = file.length() <= maxBytes
         if (type.startsWith("image/") && !(type == "image/gif" && fits)) {

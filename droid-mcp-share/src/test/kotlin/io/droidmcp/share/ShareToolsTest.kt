@@ -92,6 +92,7 @@ class ShareToolsTest {
             every { type } returns "image/*"
             every { clipData } returns null
             every { getCharSequenceArrayListExtra(any()) } returns null
+            every { getCharSequenceExtra(any()) } returns null
             every { getStringExtra(any()) } returns null
         }
         every { IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) } returns ArrayList(refused + gallery)
@@ -100,10 +101,38 @@ class ShareToolsTest {
         val result = ShareReceiver(context, inbox).receive(intent) { progress += it }
 
         assertThat(result.failed).isEqualTo(List(4) { ShareProblem.Unreadable })
-        assertThat(result.saved.single().name).isEqualTo("shared.png")
-        assertThat(progress.last()).isEqualTo(ShareProgress(4, 5, "shared.png", 2, null))
+        val name = result.saved.single().name
+        assertThat(name).matches("shared-\\d{8}-\\d{6}-5\\.png")
+        assertThat(progress.last()).isEqualTo(ShareProgress(4, 5, name, 2, null))
         verify(exactly = 1) { resolver.openInputStream(any()) }
         verify { resolver.openInputStream(gallery) }
+    }
+
+    @Test
+    fun `lists with the wrong things in them are ignored, and one text for several files is kept`() {
+        mockkStatic(IntentCompat::class)
+        val intent = mockk<Intent>(relaxed = true) {
+            every { action } returns Intent.ACTION_SEND_MULTIPLE
+            every { clipData } returns null
+            every { getCharSequenceExtra(Intent.EXTRA_TEXT) } returns "receipts for March"
+            every { getStringExtra(any()) } returns null
+        }
+        val photo = mockk<Uri>()
+        @Suppress("UNCHECKED_CAST")
+        every { IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java) } returns
+            (arrayListOf<Any>("/sdcard/a.jpg", photo) as ArrayList<Uri>)
+        @Suppress("UNCHECKED_CAST")
+        every { intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT) } returns (arrayListOf<Any>(1, 2) as ArrayList<CharSequence>)
+        val content = SharedContent.of(intent)
+        assertThat(content.uris).containsExactly(photo)
+        assertThat(content.texts).containsExactly("receipts for March")
+    }
+
+    @Test
+    fun `files with the same name are saved under different ones`() {
+        fun item(id: String, name: String?) = SharedItem(id, SharedItem.Kind.File, name, "a/b", 1, 1, null)
+        val all = listOf(item("1", "Photo (1).jpg"), item("2", "photo [1].jpg"), item("3", "other.jpg"), item("4", null))
+        assertThat(all.map { GetSharedItemTool.downloadName(it, all) }).containsExactly("Photo (1)-1.jpg", "photo [1]-2.jpg", "other.jpg", "4").inOrder()
     }
 
     private fun uri(scheme: String, authority: String?): Uri = mockk {
@@ -123,12 +152,12 @@ class ShareToolsTest {
 
     @Test
     fun `file names are made safe and keep their extension`() {
-        assertThat(ShareReceiver.fileName("../../etc/pass:wd", null)).isEqualTo("pass_wd")
-        assertThat(ShareReceiver.fileName("..", "txt")).isEqualTo("shared.txt")
-        assertThat(ShareReceiver.fileName(null, "jpg")).isEqualTo("shared.jpg")
-        assertThat(ShareReceiver.fileName("photo", "jpg")).isEqualTo("photo.jpg")
-        assertThat(ShareReceiver.fileName("Račun 12.pdf", "pdf")).isEqualTo("Račun 12.pdf")
-        val long = ShareReceiver.fileName("x".repeat(300) + ".pdf", "pdf")
+        assertThat(ShareReceiver.fileName("../../etc/pass:wd", null, "unnamed")).isEqualTo("pass_wd")
+        assertThat(ShareReceiver.fileName("..", "txt", "unnamed")).isEqualTo("unnamed.txt")
+        assertThat(ShareReceiver.fileName(null, "jpg", "unnamed")).isEqualTo("unnamed.jpg")
+        assertThat(ShareReceiver.fileName("photo", "jpg", "unnamed")).isEqualTo("photo.jpg")
+        assertThat(ShareReceiver.fileName("Račun 12.pdf", "pdf", "unnamed")).isEqualTo("Račun 12.pdf")
+        val long = ShareReceiver.fileName("x".repeat(300) + ".pdf", "pdf", "unnamed")
         assertThat(long).hasLength(ShareReceiver.MAX_NAME_LENGTH)
         assertThat(long).endsWith("x.pdf")
     }

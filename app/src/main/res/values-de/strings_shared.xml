@@ -9,6 +9,7 @@
     <string name="shared_saving_of">%1$d von %2$d wird gespeichert: %3$s</string>
     <string name="shared_saving_keep_open">Lass das offen, bis es fertig ist.</string>
     <string name="shared_server_off">Der Server ist aus. Computer können das abrufen, sobald er läuft.</string>
+    <string name="shared_server_paused">Gespeichert, aber der Server ist pausiert, daher können Computer das noch nicht abrufen. %1$s.</string>
     <string name="shared_start_server">Starten</string>
     <string name="shared_nothing">Hier war nichts dabei, was sich speichern lässt.</string>
     <string name="shared_problem_space">Nicht alles wurde gespeichert: Auf dem Handy ist nicht genug Platz frei.</string>

@@ -40,6 +40,7 @@ class SharedTest {
         override val items = MutableStateFlow(ids.map(::item))
         override suspend fun delete(ids: Set<String>) = items.update { list -> list.filterNot { it.id in ids } }
         override suspend fun clear() = items.update { emptyList() }
+        override suspend fun deleteExpired() = Unit
     }
 
     @Test fun `a share shows its progress, then what came of it`() = runTest(dispatcher) {
@@ -82,6 +83,9 @@ class SharedTest {
         assertThat(SharedState(result = ShareResult(emptyList(), emptyList())).problems).containsExactly(R.string.shared_nothing)
         assertThat(SharedState(status = ServerStatus.Stopped).serverOff).isTrue()
         assertThat(SharedState(status = ServerStatus.Starting).serverOff).isFalse()
+        val paused = SharedState(status = ServerStatus.Paused("Paused: \"Cafe\" isn't trusted."))
+        assertThat(paused.serverOff).isFalse()
+        assertThat(paused.pausedReason).isEqualTo("\"Cafe\" isn't trusted")
         assertThat(SharedState(progress = ShareProgress(0, 1, "a", 5, null)).fraction).isNull()
     }
 

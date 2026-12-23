@@ -9,6 +9,7 @@
     <string name="shared_saving_of">Saving %1$d of %2$d: %3$s</string>
     <string name="shared_saving_keep_open">Keep this open until it\'s done.</string>
     <string name="shared_server_off">The server is off. Computers can fetch these once it runs.</string>
+    <string name="shared_server_paused">Saved, but the server is paused, so computers can\'t fetch these yet. %1$s.</string>
     <string name="shared_start_server">Start</string>
     <string name="shared_nothing">There was nothing in this share to save.</string>
     <string name="shared_problem_space">Not everything was saved: there isn\'t enough free space on the phone.</string>

@@ -9,6 +9,7 @@
     <string name="shared_saving_of">正在保存第 %1$d 个，共 %2$d 个：%3$s</string>
     <string name="shared_saving_keep_open">完成前请不要关闭此页面。</string>
     <string name="shared_server_off">服务器已关闭。启动后电脑即可获取这些内容。</string>
+    <string name="shared_server_paused">已保存，但服务器已暂停，电脑暂时无法获取。%1$s。</string>
     <string name="shared_start_server">启动</string>
     <string name="shared_nothing">这次分享中没有可保存的内容。</string>
     <string name="shared_problem_space">部分内容未保存：手机可用空间不足。</string>

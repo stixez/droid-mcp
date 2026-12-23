@@ -23,6 +23,9 @@ data class SharedState(
     /** Computers can't fetch anything now, and the user can change that here. */
     val serverOff: Boolean get() = status is ServerStatus.Stopped || status is ServerStatus.Failed
 
+    /** Why the server is up but not reachable right now, or null. */
+    val pausedReason: String? get() = (status as? ServerStatus.Paused)?.detail?.trimEnd('.', '。')
+
     /** One line for each kind of trouble in the last share. */
     @get:StringRes
     val problems: List<Int>

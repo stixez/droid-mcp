@@ -74,6 +74,8 @@ class SharedInboxTest {
         inbox.addText("new", null, now)
         assertThat(inbox.list()).hasSize(2)
         now += 1
+        inbox.deleteExpired()
+        assertThat(folder.list()).hasLength(1)
         assertThat(inbox.list().map { it.preview }).containsExactly("new")
         assertThat(folder.list()).hasLength(1)
     }

@@ -65,7 +65,7 @@ class GetSharedItemTool internal constructor(private val inbox: () -> SharedInbo
             data["text_truncated"] = truncated
         }
         // A long text is offered whole as a file too.
-        if (item.kind == SharedItem.Kind.File || text?.second == true) data += address(item, file)
+        if (item.kind == SharedItem.Kind.File || text?.second == true) data += address(item, file, box)
         val picture = if (item.mimeType.startsWith("image/")) PictureSupport.decode(MAX_SIDE) { file.inputStream() } else null
         picture ?: return ToolResult.success(data)
         data["width"] = picture.width
@@ -75,8 +75,8 @@ class GetSharedItemTool internal constructor(private val inbox: () -> SharedInbo
         return ToolResult.success(data).withImage("image_base64", "image/jpeg")
     }
 
-    private suspend fun address(item: SharedItem, file: File): Map<String, Any?> {
-        val fileName = if (item.kind == SharedItem.Kind.File) item.name ?: item.id else "${item.id}.txt"
+    private suspend fun address(item: SharedItem, file: File, box: SharedInbox): Map<String, Any?> {
+        val fileName = if (item.kind == SharedItem.Kind.File) downloadName(item, box.list()) else "${item.id}.txt"
         val link = offerTransfer(
             FileDownload(
                 fileName = fileName,
@@ -100,6 +100,19 @@ class GetSharedItemTool internal constructor(private val inbox: () -> SharedInbo
         const val MAX_TEXT = 50_000
 
         private val TEXT_TYPES = setOf("application/json", "application/xml", "application/javascript", "application/x-sh", "application/x-yaml")
+
+        /**
+         * Pure: the name [item] is saved under on the computer: its own, with the id added when another
+         * of [all] has the same, so fetching both doesn't leave only the second.
+         */
+        fun downloadName(item: SharedItem, all: List<SharedItem>): String {
+            val name = item.name ?: return item.id
+            // As the curl command writes it, on a disk that ignores case.
+            fun key(s: String) = s.lowercase().map { if (it.isLetterOrDigit() || it in "._- ") it else '_' }
+            if (all.none { it.id != item.id && it.name != null && key(it.name) == key(name) }) return name
+            val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+            return name.take(dot) + "-" + item.id + name.drop(dot)
+        }
 
         fun isText(mimeType: String): Boolean = mimeType.substringBefore(';').trim().lowercase().let { it.startsWith("text/") || it in TEXT_TYPES }
 

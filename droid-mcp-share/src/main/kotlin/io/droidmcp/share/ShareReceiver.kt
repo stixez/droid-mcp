@@ -3,14 +3,21 @@ package io.droidmcp.share
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Process
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import androidx.core.content.IntentCompat
+import io.droidmcp.core.support.FileTypes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.net.URLConnection
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * What came of one share.
@@ -30,7 +37,8 @@ data class ShareProgress(val index: Int, val count: Int, val name: String?, val 
  *
  * Any app can start such an activity, so only `content://` addresses are read, and none of the
  * app's own: a `file://` path or an address of its own provider would make the app copy its private
- * files into a place clients can read.
+ * files into a place clients can read. Photos and other media must also come with access granted by
+ * the sender, or an app without photo access could have this one, which may have it, copy a photo.
  */
 class ShareReceiver(private val context: Context, private val inbox: SharedInbox = SharedInbox(context)) {
 
@@ -45,36 +53,50 @@ class ShareReceiver(private val context: Context, private val inbox: SharedInbox
                 saved += save()
             } catch (e: ShareException) {
                 failed += e.problem
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Whatever another app put in the intent must not bring this one down.
+                failed += ShareProblem.Unreadable
             }
         }
         content.texts.forEach { text -> keep { inbox.addText(text, content.title, sharedAt) } }
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(sharedAt))
         content.uris.forEachIndexed { index, uri ->
             ensureActive()
-            keep { save(uri, intent.type, sharedAt) { name, bytes, size ->
-                ensureActive()
-                onProgress(ShareProgress(index, content.uris.size, name, bytes, size))
-            } }
+            keep {
+                if (!mayRead(uri)) throw ShareException(ShareProblem.Unreadable)
+                save(uri, intent.type, sharedAt, unnamed = "shared-$stamp-${index + 1}") { name, bytes, size ->
+                    ensureActive()
+                    onProgress(ShareProgress(index, content.uris.size, name, bytes, size))
+                }
+            }
         }
         repeat(content.dropped) { failed += ShareProblem.InboxFull }
         ShareResult(saved, failed)
     }
 
-    private fun save(uri: Uri, intentType: String?, sharedAt: Long, onBytes: (String?, Long, Long?) -> Unit): SharedItem {
-        if (!isForeign(uri)) throw ShareException(ShareProblem.Unreadable)
+    private fun save(uri: Uri, intentType: String?, sharedAt: Long, unnamed: String, onBytes: (String?, Long, Long?) -> Unit): SharedItem {
         val resolver = context.contentResolver
         val (rawName, size) = details(resolver, uri)
         val type = runCatching { resolver.getType(uri) }.getOrNull() ?: intentType?.takeIf { '*' !in it }
-            ?: rawName?.let(URLConnection::guessContentTypeFromName) ?: "application/octet-stream"
-        val name = fileName(rawName, MimeTypeMap.getSingleton().getExtensionFromMimeType(type))
+            ?: rawName?.let(FileTypes::guess) ?: "application/octet-stream"
+        val name = fileName(rawName, MimeTypeMap.getSingleton().getExtensionFromMimeType(type), unnamed)
         onBytes(name, 0, size)
         return inbox.addFile(name, type, sharedAt, size, { onBytes(name, it, size) }) { resolver.openInputStream(uri) }
     }
 
-    private fun isForeign(uri: Uri): Boolean {
+    private fun mayRead(uri: Uri): Boolean {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT) return false
         // Another profile's address carries its user number: 10@authority.
         val authority = uri.authority?.substringAfterLast('@') ?: return false
-        return context.packageManager.resolveContentProvider(authority, 0)?.packageName != context.packageName
+        val provider = context.packageManager.resolveContentProvider(authority, 0) ?: return true
+        if (provider.packageName == context.packageName) return false
+        // The media provider (Android 10+) gets a grant for each shared address, which Android makes only
+        // if the sender may read it. For other providers it makes none when this app has access anyway,
+        // so a missing one says nothing there.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !provider.forceUriPermissions) return true
+        return context.checkUriPermission(uri, Process.myPid(), Process.myUid(), Intent.FLAG_GRANT_READ_URI_PERMISSION) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun details(resolver: ContentResolver, uri: Uri): Pair<String?, Long?> = runCatching {
@@ -89,10 +111,10 @@ class ShareReceiver(private val context: Context, private val inbox: SharedInbox
     internal companion object {
         const val MAX_NAME_LENGTH = 120
 
-        /** Pure: a name safe to save under, with [extension] added when it has none. Never empty. */
-        fun fileName(raw: String?, extension: String?): String {
+        /** Pure: a name safe to save under, with [extension] added when it has none; [unnamed] if nothing is left of it. */
+        fun fileName(raw: String?, extension: String?, unnamed: String): String {
             val clean = raw.orEmpty().substringAfterLast('/').map { if (it.isISOControl() || it in "\\:*?\"<>|") '_' else it }.joinToString("").trim().trimStart('.')
-            val base = clean.ifEmpty { "shared" }
+            val base = clean.ifEmpty { unnamed }
             val named = if ('.' in base || extension == null) base else "$base.$extension"
             if (named.length <= MAX_NAME_LENGTH) return named
             val tail = named.substringAfterLast('.', "").take(10)
@@ -108,14 +130,15 @@ internal data class SharedContent(val texts: List<String>, val uris: List<Uri>, 
 
         fun of(intent: Intent): SharedContent {
             val several = intent.action == Intent.ACTION_SEND_MULTIPLE
-            // Another app fills these in, with whatever types it likes.
+            // Another app fills these in, with whatever types it likes: older Android doesn't check what a list holds.
             val streams = runCatching {
-                if (several) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterNotNull()
+                if (several) IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty().filterIsInstance<Uri>()
                 else listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             }.getOrDefault(emptyList())
+            // Several files can come with a list of texts or, from ShareCompat, with one.
             val texts = runCatching {
-                if (several) intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT).orEmpty().filterNotNull()
-                else listOfNotNull(intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
+                val list = if (several) intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT).orEmpty().filterIsInstance<CharSequence>() else emptyList()
+                list.ifEmpty { listOfNotNull(intent.getCharSequenceExtra(Intent.EXTRA_TEXT)) }
             }.getOrDefault(emptyList())
             // Only when nothing else is there: browsers put a picture of the page in the clip, for the share sheet to show.
             val clip = if (streams.isEmpty() && texts.isEmpty()) {

@@ -16,6 +16,9 @@ interface SharedStore {
     suspend fun delete(ids: Set<String>)
 
     suspend fun clear()
+
+    /** Deletes what is past its time. */
+    suspend fun deleteExpired()
 }
 
 class InboxStore(private val inbox: SharedInbox) : SharedStore {
@@ -28,4 +31,6 @@ class InboxStore(private val inbox: SharedInbox) : SharedStore {
     override suspend fun clear() {
         withContext(Dispatchers.IO) { inbox.clear() }
     }
+
+    override suspend fun deleteExpired() = withContext(Dispatchers.IO) { inbox.deleteExpired() }
 }

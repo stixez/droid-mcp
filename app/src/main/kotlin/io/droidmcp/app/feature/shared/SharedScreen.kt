@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
@@ -110,7 +111,9 @@ fun SharedContent(state: SharedState, onIntent: (SharedIntent) -> Unit, contentP
         items(state.problems, key = { "problem-$it" }) { problem ->
             Banner(stringResource(problem), Icons.Outlined.ErrorOutline, tone = BannerTone.Attention)
         }
-        if (!state.saving && !state.result?.saved.isNullOrEmpty()) {
+        val paused = state.pausedReason
+        // "Ask your AI" only when it can get at them.
+        if (!state.saving && !state.result?.saved.isNullOrEmpty() && !state.serverOff && paused == null) {
             item(key = "saved") { Banner(stringResource(R.string.shared_saved), Icons.Outlined.CheckCircle) }
         }
         if (state.serverOff && (items.isNotEmpty() || state.saving)) {
@@ -121,6 +124,11 @@ fun SharedContent(state: SharedState, onIntent: (SharedIntent) -> Unit, contentP
                     actionLabel = stringResource(R.string.shared_start_server),
                     onAction = { onIntent(SharedIntent.StartServer) },
                 )
+            }
+        }
+        if (paused != null && (items.isNotEmpty() || state.saving)) {
+            item(key = "server-paused") {
+                Banner(stringResource(R.string.shared_server_paused, paused), Icons.Outlined.PauseCircle, tone = BannerTone.Attention)
             }
         }
         if (items.isEmpty() && !state.saving) {

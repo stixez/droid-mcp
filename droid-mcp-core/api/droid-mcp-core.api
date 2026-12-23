@@ -777,6 +777,11 @@ public final class io/droidmcp/core/support/CurlCommands {
 	public final fun upload (Ljava/lang/String;)Ljava/lang/String;
 }
 
+public final class io/droidmcp/core/support/FileTypes {
+	public static final field INSTANCE Lio/droidmcp/core/support/FileTypes;
+	public final fun guess (Ljava/lang/String;)Ljava/lang/String;
+}
+
 public final class io/droidmcp/core/support/PictureSupport {
 	public static final field INSTANCE Lio/droidmcp/core/support/PictureSupport;
 	public final fun decode (ILkotlin/jvm/functions/Function0;)Landroid/graphics/Bitmap;
