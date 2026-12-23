@@ -39,12 +39,19 @@ A request counts as an older client's only if its `_meta` names no protocol vers
 
 ## File links
 
-`create_download_link` and `create_upload_link` return a temporary URL, so a file of any type or size travels outside the JSON messages. `command` in the result is a `curl` line for it, for a POSIX shell (Git Bash on Windows). It never contains the token but reads it from an environment variable, so set that before starting the client; over HTTPS it also uses the certificate the app's setup command saved as `~/droid-mcp.pem`.
+`create_download_link`, `create_upload_link` and `get_shared_item` return a temporary URL, so a file of any type or size travels outside the JSON messages. `command` in the result is a `curl` line for it, for a POSIX shell (Git Bash on Windows). It never contains the token but reads it from an environment variable, so set that before starting the client. The droid-mcp app has the command ready to copy, on Home and for each computer under Computers. Over HTTPS the line also uses the certificate the app's setup command saved as `~/droid-mcp.pem`.
 
 ```bash
-export DROID_MCP_TOKEN=<the token this computer uses>
+export DROID_MCP_TOKEN='<the token this computer uses>'   # macOS, Linux, Git Bash
 claude
 ```
+
+```powershell
+$env:DROID_MCP_TOKEN = '<the token this computer uses>'   # Windows PowerShell
+claude
+```
+
+The variable lasts as long as that terminal. Every program started from it can read the token, so set it only where you start the client.
 
 A client that knows its own token can also make the request itself.
 

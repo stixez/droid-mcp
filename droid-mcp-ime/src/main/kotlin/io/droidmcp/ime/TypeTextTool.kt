@@ -7,6 +7,7 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 
 /**
  * Inserts text at the cursor via `InputConnection.commitText`. Requires the droid-mcp IME to
@@ -20,14 +21,18 @@ class TypeTextTool(private val context: Context) : McpTool {
     override val description = "Type text into the focused text field at the cursor. Needs the droid-mcp keyboard to be active (is_ime_active)."
     override val parameters = listOf(
         ToolParameter("text", "Text to insert at the cursor.", ParameterType.STRING, required = true),
+        ScreenChangeSupport.PARAMETER,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         integer("length")
+        ScreenChangeSupport.field(this)
     }
 
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChangeSupport.around(params) { act(params) }
+
+    private fun act(params: Map<String, Any>): ToolResult {
         val ic = InputMethodServiceHolder.service?.connection()
             ?: return ToolResult.error(imeNotActiveError())
         val text = params["text"]?.toString()

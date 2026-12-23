@@ -17,7 +17,7 @@ Android MCP SDK (170+ phone capabilities as tools, one module per area) plus `:a
 - Every tool declares `outputSchema` matching exactly what `execute()` returns on success: `nullable = true` for nullable values, `optional = true` for keys only sometimes present, no entry for a key passed to `withImage()`
 - Every module has a provider object (`CalendarTools`) with `all(context)`, `requiredPermissions()`, `hasPermissions(context)`. Modules with browsable data also have `resources(...)`: a `ResourceProvider` that checks its own permissions, returns empty instead of throwing, and sets `requiredTools` so gating the tool hides the resource
 - Limits: `(params["limit"] as? Number)?.toInt()?.coerceIn(1, 100) ?: 10`, declared with `minimum`/`maximum`. Fixed choices declare `enumValues`. Keep schema and `execute()` identical
-- Shared helpers live in `io.droidmcp.core.support` (`ActivityLaunch`, `SqlLike`, `StrictDates`, `CalendarSupport`, `UsageAccess`, `AppLabels`, `CompletionSupport`); use them instead of module copies
+- Shared helpers live in `io.droidmcp.core.support` (`ActivityLaunch`, `SqlLike`, `StrictDates`, `CalendarSupport`, `UsageAccess`, `AppLabels`, `CompletionSupport`, `ScreenChangeSupport`, `PictureSupport`, `CurlCommands`); use them instead of module copies
 - Tools run on `Dispatchers.IO` with a timeout (`ToolRegistry`). Long tools call `reportProgress(...)`; tools needing input call `elicit(...)` (null when unsupported)
 - A tool that exposes what another tool guards checks that tool with `canCallTool(...)` (`return_changes` needs `query_screen`, file links need `read_file`/`write_file`, `list_conversations` needs `read_messages`). Big files go through `offerTransfer(...)` (`/files/{id}`), not the JSON result
 - ContentResolver: `?.use { cursor -> }`, paging in the loop. File paths go through `PathValidator` (external storage only)
@@ -30,7 +30,7 @@ Android MCP SDK (170+ phone capabilities as tools, one module per area) plus `:a
 - Don't request permissions from library code; host apps own the permission UX
 - Don't use `SmsManager.getDefault()`; use `context.getSystemService()` on API 31+
 - Don't require media permissions for File API access on API 33+
-- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
+- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the `content://`-only rule of `ShareReceiver`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
 
 ## Adding a tool module
 
@@ -56,6 +56,7 @@ Android MCP SDK (170+ phone capabilities as tools, one module per area) plus `:a
 - **VPNs:** `acceptConnectionsOn` refuses requests that arrive over a VPN (a `tun` interface or any VPN address, IPv6 too) unless Settings > Tailscale and VPNs is on. `NetworkAddress` needs its own VPN callback: the plain request never matches one. The Tailscale address (stable) goes in the certificate; other VPN addresses don't
 - **Live resources:** `ServerController` sends `notifyResourceUpdated` for the notifications and SMS resources from `NotificationListenerBus.changes` and `SmsTools.observeInbox`
 - **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`). `ConfirmationCenter.ALWAYS_ASK` (`make_call`) asks on every call, whatever the settings
+- **Share menu:** `ShareActivity` (exported, any app can start it) hands the intent to `ShareReceiver` in `droid-mcp-share`, which copies into the private `SharedInbox`. It reads only `content://` addresses of other apps; keep it that way, or an app could make us copy our own files to where clients fetch them. The copy runs in the ViewModel: the access to the files ends with the activity
 - **Tool sets:** `ToolPreset` (Computers) saves the tools it covers at that moment as a chosen list; it names catalog group ids, never `calls`
 - **Per-computer tokens:** saved as `PairedComputer`s and restored on every build with `DroidMcp.restoreClient`
 - **Design:** Material 3, fixed palette (no dynamic color), JetBrains Mono for technical text (`AppTheme.code`), shared pieces in `ui/components`

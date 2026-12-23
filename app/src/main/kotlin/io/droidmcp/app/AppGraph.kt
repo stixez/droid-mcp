@@ -1,5 +1,8 @@
 package io.droidmcp.app
 
+import io.droidmcp.app.data.shared.InboxStore
+import io.droidmcp.app.data.shared.SharedStore
+import io.droidmcp.share.SharedInbox
 import android.app.Activity
 import android.app.Application
 import android.content.ComponentName
@@ -145,6 +148,9 @@ class AppGraph(app: Application) {
             app.contentResolver.openOutputStream(uri.toUri(), "wt")?.use { it.write(bytes) } ?: error("Couldn't open $uri")
         }
     }
+
+    /** What the user shared from other apps, for computers to fetch. */
+    val shared: SharedStore by lazy { InboxStore(SharedInbox(app)) }
 
     /** Answers for `<name>.local` while the server serves on Wi-Fi; see [localNameTarget]. */
     val localName = LocalNameResponder(app)

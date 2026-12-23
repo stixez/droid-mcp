@@ -1,5 +1,6 @@
 package io.droidmcp.app.ui
 
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.automirrored.outlined.PhoneForwarded
@@ -99,6 +100,7 @@ object AppIcons {
         "media" -> Icons.Outlined.PhotoLibrary
         "files" -> Icons.Outlined.Folder
         "downloads" -> Icons.Outlined.Download
+        "share" -> Icons.Outlined.Share
         "location" -> Icons.Outlined.LocationOn
         "health" -> Icons.AutoMirrored.Outlined.DirectionsWalk
         "health-connect" -> Icons.Outlined.MonitorHeart

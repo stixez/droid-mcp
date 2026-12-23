@@ -770,6 +770,34 @@ public final class io/droidmcp/core/support/CompletionSupport {
 	public static synthetic fun upcomingDates$default (Lio/droidmcp/core/support/CompletionSupport;Ljava/lang/String;Ljava/time/LocalDate;ILjava/lang/Object;)Ljava/util/List;
 }
 
+public final class io/droidmcp/core/support/CurlCommands {
+	public static final field INSTANCE Lio/droidmcp/core/support/CurlCommands;
+	public static final field TOKEN_VARIABLE Ljava/lang/String;
+	public final fun download (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public final fun upload (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class io/droidmcp/core/support/PictureSupport {
+	public static final field INSTANCE Lio/droidmcp/core/support/PictureSupport;
+	public final fun decode (ILkotlin/jvm/functions/Function0;)Landroid/graphics/Bitmap;
+	public final fun sampleSize (III)I
+}
+
+public final class io/droidmcp/core/support/ScreenChangeSupport {
+	public static final field INSTANCE Lio/droidmcp/core/support/ScreenChangeSupport;
+	public static final field MAX_ELEMENTS I
+	public final fun around (Ljava/util/Map;Lio/droidmcp/core/support/ScreenChangeSupport$Observer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun around$default (Lio/droidmcp/core/support/ScreenChangeSupport;Ljava/util/Map;Lio/droidmcp/core/support/ScreenChangeSupport$Observer;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun field (Lio/droidmcp/core/OutputSchema$ObjectBuilder;)V
+	public final fun getObserver ()Lio/droidmcp/core/support/ScreenChangeSupport$Observer;
+	public final fun getPARAMETER ()Lio/droidmcp/core/ToolParameter;
+	public final fun setObserver (Lio/droidmcp/core/support/ScreenChangeSupport$Observer;)V
+}
+
+public abstract interface class io/droidmcp/core/support/ScreenChangeSupport$Observer {
+	public abstract fun observe (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class io/droidmcp/core/support/SqlLike {
 	public static final field INSTANCE Lio/droidmcp/core/support/SqlLike;
 	public final fun escape (Ljava/lang/String;)Ljava/lang/String;

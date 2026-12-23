@@ -58,6 +58,7 @@
     <string name="group_media">Fotos und Videos</string>
     <string name="group_files">Dateien</string>
     <string name="group_downloads">Downloads</string>
+    <string name="group_share">Von dir geteilt</string>
     <string name="group_location">Standort</string>
     <string name="group_health">Bewegung</string>
 

@@ -151,4 +151,5 @@
     <string name="home_certificate_mismatch_vpn">La dirección de esta VPN no está en el certificado HTTPS del teléfono, así que Claude Code la rechazará. La de Tailscale sí lo está; con otra VPN, usa HTTP o un cliente que no compruebe nombres.</string>
     <string name="home_paused_outside_hours">%1$s.</string>
     <string name="home_paused_until_hours">El servidor está en pausa hasta que vuelva a empezar el horario establecido.</string>
+    <string name="home_token_variable">Opcional, para copiar archivos: este comando guarda el token en %1$s, para que la IA pueda traer archivos del teléfono por sí misma. Pégalo en la terminal y luego inicia la IA allí.</string>
 </resources>

@@ -148,4 +148,5 @@
     <string name="home_certificate_mismatch_vpn">Die Adresse dieses VPN steht nicht im HTTPS-Zertifikat des Handys, daher lehnt Claude Code sie ab. Die von Tailscale steht darin; nutze bei einem anderen VPN HTTP oder einen Client, der Namen nicht prüft.</string>
     <string name="home_paused_outside_hours">%1$s.</string>
     <string name="home_paused_until_hours">Der Server ist pausiert, bis die eingestellten Zeiten wieder beginnen.</string>
+    <string name="home_token_variable">Optional, zum Kopieren von Dateien: Dieser Befehl legt den Token in %1$s ab, damit die KI Dateien selbst vom Handy holen kann. Füge ihn im Terminal ein und starte die KI dann dort.</string>
 </resources>

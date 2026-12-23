@@ -36,6 +36,7 @@ class HomeViewModel(
     private val currentVersion: String = "0",
     private val releasesUrl: String = "",
     localName: Flow<LocalNameState> = flowOf(LocalNameState.Off),
+    sharedCount: Flow<Int> = flowOf(0),
 ) : MviViewModel<HomeState, HomeIntent, HomeEffect>(HomeState()) {
 
     init {
@@ -56,6 +57,9 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             localName.collect { setState { copy(localName = it) } }
+        }
+        viewModelScope.launch {
+            sharedCount.collect { setState { copy(sharedCount = it) } }
         }
         viewModelScope.launch {
             server.pausedWhileClosed.collect { setState { copy(pausedWhileClosed = it) } }
@@ -130,6 +134,7 @@ class HomeViewModel(
             }
             is HomeIntent.CopyExample -> emit(HomeEffect.Copy(intent.prompt, Strings.get(R.string.home_copied_prompt), sensitive = false))
             HomeIntent.OpenComputers -> emit(HomeEffect.NavigateComputers)
+            HomeIntent.OpenShared -> emit(HomeEffect.NavigateShared)
             HomeIntent.AllowBackgroundLocation -> {
                 server.dismissPausedWhileClosed()
                 emit(HomeEffect.LaunchGrant(Capabilities.BACKGROUND_LOCATION))
@@ -154,6 +159,9 @@ class HomeViewModel(
             )
             is HomeIntent.CopySetupCommand -> currentState.setupCommand(intent.shell)?.let {
                 emit(HomeEffect.Copy(it, Strings.get(R.string.home_copied_command), sensitive = true))
+            }
+            is HomeIntent.CopyTokenVariable -> currentState.connection?.let {
+                emit(HomeEffect.Copy(it.tokenVariableCommand(intent.shell), Strings.get(R.string.home_copied_command), sensitive = true))
             }
             HomeIntent.DismissCertificateChanged -> {
                 setState { copy(certificateChanged = false) }

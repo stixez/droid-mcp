@@ -52,6 +52,13 @@ serve() {
     --es token "$TOKEN" --ez tls "$1" --ez unattended true >/dev/null
 }
 
+# Shares a link to the app, as the Share button of a browser does; smoke.mjs fetches and deletes it.
+export E2E_SHARED=https://example.com/droid-mcp-e2e
+share() {
+  "$ADB" shell am start -n "$PKG/io.droidmcp.app.ShareActivity" -a android.intent.action.SEND \
+    -t text/plain --es android.intent.extra.TEXT "$E2E_SHARED" --es android.intent.extra.SUBJECT e2e >/dev/null
+}
+
 # Waits until the server answers on $1 without a token (401), i.e. it's up with that scheme.
 await_server() {
   for _ in $(seq 1 60); do
@@ -70,6 +77,7 @@ if "$ADB" emu avd name >/dev/null 2>&1; then export E2E_ADB="$ADB"; fi
 echo "== HTTP"
 serve false
 await_server "http://localhost:$HTTP_PORT/mcp"
+share
 node "$HERE/smoke.mjs" "http://localhost:$HTTP_PORT/mcp" "$TOKEN"
 
 echo "== HTTPS"
@@ -78,6 +86,7 @@ await_server "https://localhost:$HTTPS_PORT/mcp"
 # Trust the phone's own certificate, as the one-line setup does; this also checks it names localhost.
 openssl s_client -connect "localhost:$HTTPS_PORT" -servername localhost </dev/null 2>/dev/null \
   | openssl x509 >"$WORK/phone.pem"
+share
 NODE_EXTRA_CA_CERTS="$WORK/phone.pem" node "$HERE/smoke.mjs" "https://localhost:$HTTPS_PORT/mcp" "$TOKEN"
 
 echo "== end-to-end checks passed"

@@ -10,6 +10,7 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -39,14 +40,14 @@ class GestureTool(private val context: Context) : McpTool {
     override val parameters = listOf(
         ToolParameter("points", "Array of [x, y] integer screen coordinates the stroke walks through, in order. Minimum 2 points (start, end). Each entry must be a 2-element array of non-negative numbers; malformed entries reject the entire call.", ParameterType.ARRAY, required = true),
         ToolParameter("duration_ms", "Duration of the stroke in milliseconds (10-3000, default 300).", ParameterType.INTEGER, required = false, minimum = 10.0, maximum = 3000.0),
-        RETURN_CHANGES_PARAM,
+        ScreenChangeSupport.PARAMETER,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         integer("points")
         integer("duration_ms")
-        screenChangesField()
+        ScreenChangeSupport.field(this)
     }
 
     @Suppress("UNCHECKED_CAST")

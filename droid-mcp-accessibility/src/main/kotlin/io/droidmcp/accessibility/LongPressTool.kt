@@ -8,6 +8,7 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 
 /**
  * `long_press` — dispatch a long-press gesture (a held stroke via [tapPath]) at
@@ -29,7 +30,7 @@ class LongPressTool(private val context: Context) : McpTool {
         ToolParameter("x", "Screen X coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
         ToolParameter("y", "Screen Y coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
         ToolParameter("duration_ms", "Hold duration in milliseconds (100-5000, default 800).", ParameterType.INTEGER, required = false, minimum = 100.0, maximum = 5000.0),
-        RETURN_CHANGES_PARAM,
+        ScreenChangeSupport.PARAMETER,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
@@ -37,7 +38,7 @@ class LongPressTool(private val context: Context) : McpTool {
         number("x")
         number("y")
         integer("duration_ms")
-        screenChangesField()
+        ScreenChangeSupport.field(this)
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }

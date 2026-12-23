@@ -32,7 +32,7 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 
 | Area | Modules |
 |------|---------|
-| Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Clipboard](#clipboard), [Notifications](#notifications) |
+| Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Share](#share), [Clipboard](#clipboard), [Notifications](#notifications) |
 | Device state | [Device](#device), [Screen](#screen), [Keyguard](#keyguard), [Telephony](#telephony), [Network](#network), [WiFi](#wifi), [Bluetooth](#bluetooth), [Audio](#audio), [USB](#usb), [NFC](#nfc), [Biometric](#biometric) |
 | Sensors and location | [Location](#location), [Sensors](#sensors), [Health](#health), [Health Connect](#health-connect) (opt-in) |
 | Device actions | [Apps](#apps), [Alarms](#alarms), [Settings](#settings), [Do Not Disturb](#do-not-disturb), [Flashlight](#flashlight), [Vibration](#vibration), [Wallpaper](#wallpaper), [Ringtone](#ringtone), [Text-to-Speech](#text-to-speech), [Print](#print), [Intent and Share](#intent-and-share) |
@@ -153,6 +153,29 @@ Paths are sandboxed to external storage; anything outside it is rejected.
 | `search_downloads` | Downloads whose filename contains the query (case-insensitive) | `query` (required)<br>`limit` (1-100, default 10) |
 
 On Android 11+, other apps' non-media files are hidden.
+
+## Share
+
+**Needs:** nothing. The user hands over each item with the Share button of another app, so files Android hides from this one (a PDF in Drive, a picture in a chat) work too.
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `list_shared_items` | What the user shared, newest first: `id`, `kind` (`text` or `file`), name, type, size, and the start of a text | `limit` (1-100, default 20) |
+| `get_shared_item` | One item: the text or link, a picture as an image (at most 1280 px a side), and for files a temporary URL with a ready `curl` command | `id` (required) |
+| `delete_shared_items` | Delete items; the user's originals stay | `ids` (required, array) |
+
+Items are copies in the app's private storage. They go after 7 days, at most 500 are kept, and 200 MB of the phone's storage is left free. Text over 50,000 characters is cut, with a URL for the whole. How the URLs work: [File links](PAIRING.md#file-links). In-process there is no URL, and files come with their `path`.
+
+In your own app, add an exported activity for `ACTION_SEND` and `ACTION_SEND_MULTIPLE`, and keep it open while it saves:
+
+```kotlin
+lifecycleScope.launch {
+    val result = ShareReceiver(applicationContext).receive(intent)
+    // result.saved and result.failed say what to show the user
+}
+```
+
+Leave `files/droid-mcp-shared` out of your app's backups. The other direction, sharing from a tool, is `share_content` in [Intent and Share](#intent-and-share).
 
 ## Clipboard
 
@@ -591,14 +614,16 @@ Hosts can also collect `NotificationListenerBus.events`, a `SharedFlow<Notificat
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `is_ime_active` | Whether the droid-mcp keyboard is active with an editor bound. Use it to gate the other tools. | - |
-| `type_text` | Commit text at the cursor | `text` (required) |
-| `commit_keystroke` | Send a named key | `key` (required, `enter`/`backspace`/`del`/`tab`/`escape`/`up`/`down`/`left`/`right`/`home`/`end`/`page_up`/`page_down`) |
-| `delete_text` | Delete characters around the cursor. At least one count must be above 0. | `before` (0-2000, default 0)<br>`after` (0-2000, default 0) |
+| `type_text` | Commit text at the cursor | `text` (required)<br>`return_changes` (default false) |
+| `commit_keystroke` | Send a named key | `key` (required, `enter`/`backspace`/`del`/`tab`/`escape`/`up`/`down`/`left`/`right`/`home`/`end`/`page_up`/`page_down`)<br>`return_changes` (default false) |
+| `delete_text` | Delete characters around the cursor. At least one count must be above 0. | `before` (0-2000, default 0)<br>`after` (0-2000, default 0)<br>`return_changes` (default false) |
 | `set_selection` | Move the cursor (equal `start` and `end`) or select a range | `start` (required, ≥ 0)<br>`end` (required, ≥ `start`) |
 | `get_text_around_cursor` | Text before and after the cursor. Password fields are refused with `password_field`. | `before` (1-2000, default 200)<br>`after` (1-2000, default 200) |
 | `switch_to_previous_ime` | Switch back to the previous keyboard | - |
 
 The editing tools (`type_text`, `commit_keystroke`, `delete_text`, `set_selection`, `get_text_around_cursor`) return an error when no text field is focused, with a separate message when the droid-mcp keyboard isn't the active one. Focus a field first, for example with `find_and_tap`.
+
+`return_changes` works as in [Accessibility](#accessibility): the result says what the typing changed on screen, such as search suggestions. It needs the accessibility service to be on and `query_screen` to be allowed for the client; without either, nothing is typed and the error says so.
 
 ## Overlay
 

@@ -3,6 +3,7 @@ package io.droidmcp.sms
 import android.content.Context
 import android.graphics.Bitmap
 import io.droidmcp.core.*
+import io.droidmcp.core.support.PictureSupport
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 
@@ -37,7 +38,7 @@ class GetMessageAttachmentTool(private val context: Context) : McpTool {
         val base = mapOf<String, Any?>("content_type" to type, "name" to name)
         return when {
             type.startsWith("image/") -> {
-                val bitmap = Pictures.decode(MAX_SIDE) { store.openPart(id) } ?: return ToolResult.error("Couldn't read this picture ($type)")
+                val bitmap = PictureSupport.decode(MAX_SIDE) { store.openPart(id) } ?: return ToolResult.error("Couldn't read this picture ($type)")
                 val jpeg = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
                 ToolResult.success(base + mapOf(
                     "width" to bitmap.width,

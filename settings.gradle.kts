@@ -37,6 +37,7 @@ include(
     ":droid-mcp-bluetooth",
     ":droid-mcp-wifi",
     ":droid-mcp-downloads",
+    ":droid-mcp-share",
     ":droid-mcp-screen",
     ":droid-mcp-tts",
     ":droid-mcp-web",

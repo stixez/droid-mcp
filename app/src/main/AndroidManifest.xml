@@ -50,6 +50,20 @@
             </intent-filter>
         </activity>
 
+        <!-- In the Share menu of other apps: keeps what is shared for the computers to fetch. -->
+        <activity
+            android:name=".ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.DroidMcp">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <!-- Why the app reads health data; Android 14+ opens it from the Health Connect permission screen. -->
         <activity
             android:name=".HealthPermissionActivity"

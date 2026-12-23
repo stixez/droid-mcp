@@ -8,6 +8,7 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 
 /**
  * `tap` — dispatch a single-tap gesture (a ~50ms stroke via [tapPath]) at the
@@ -28,14 +29,14 @@ class TapTool(private val context: Context) : McpTool {
     override val parameters = listOf(
         ToolParameter("x", "Screen X coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
         ToolParameter("y", "Screen Y coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
-        RETURN_CHANGES_PARAM,
+        ScreenChangeSupport.PARAMETER,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         number("x")
         number("y")
-        screenChangesField()
+        ScreenChangeSupport.field(this)
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }

@@ -54,6 +54,7 @@
     <string name="group_media">照片和视频</string>
     <string name="group_files">文件</string>
     <string name="group_downloads">下载内容</string>
+    <string name="group_share">你分享的内容</string>
     <string name="group_location">位置信息</string>
     <string name="group_health">运动</string>
 

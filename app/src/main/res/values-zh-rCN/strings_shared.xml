@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the user shared from other apps: its screen and the card on Home. -->
+<resources>
+    <string name="shared_title">已分享给你的电脑</string>
+    <string name="shared_about">连接到此手机的电脑可以获取这些内容。它们会在 %1$d 天后删除，原件保持不变。</string>
+    <string name="shared_saved">已保存。现在可以问你的 AI，例如：“看看我刚刚分享的内容”。</string>
+    <string name="shared_saving">正在保存…</string>
+    <string name="shared_saving_one">正在保存 %1$s</string>
+    <string name="shared_saving_of">正在保存第 %1$d 个，共 %2$d 个：%3$s</string>
+    <string name="shared_saving_keep_open">完成前请不要关闭此页面。</string>
+    <string name="shared_server_off">服务器已关闭。启动后电脑即可获取这些内容。</string>
+    <string name="shared_start_server">启动</string>
+    <string name="shared_nothing">这次分享中没有可保存的内容。</string>
+    <string name="shared_problem_space">部分内容未保存：手机可用空间不足。</string>
+    <string name="shared_problem_unreadable">部分内容未保存：对方应用没有提供文件。</string>
+    <string name="shared_problem_full">部分内容未保存：等待中的项目太多。请删除一些后重新分享。</string>
+    <string name="shared_empty_title">还没有分享任何内容</string>
+    <string name="shared_empty_text">在任意应用中点按“分享”，然后选择 droid-mcp。电脑上的 AI 就能获取那张照片、文件或链接。</string>
+    <string name="shared_delete">删除 %1$s</string>
+    <string name="shared_delete_all">全部删除</string>
+    <string name="shared_delete_all_title">删除这里的所有内容？</string>
+    <string name="shared_delete_all_text">电脑将无法再获取这些内容。原件保持不变。</string>
+    <string name="shared_size_and_time">%1$s · %2$s</string>
+    <plurals name="home_shared_count">
+        <item quantity="other">%1$d 个项目等待获取</item>
+    </plurals>
+</resources>

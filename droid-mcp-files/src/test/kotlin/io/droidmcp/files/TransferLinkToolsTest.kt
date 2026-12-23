@@ -110,10 +110,4 @@ class TransferLinkToolsTest {
         assertThat(file.readText()).isEqualTo("new")
         assertThat(download.list()).asList().containsExactly("a.bin")
     }
-
-    @Test
-    fun `a file name can't smuggle a command into the curl line`() {
-        assertThat(shellSafe("a'; rm -rf ~; '\$(x)`y`.pdf")).doesNotContainMatch("['\$`;()]")
-        assertThat(shellSafe("Račun 2026-12.pdf")).isEqualTo("Račun 2026-12.pdf")
-    }
 }

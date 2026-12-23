@@ -1,5 +1,7 @@
 package io.droidmcp.accessibility
 
+import io.droidmcp.core.support.ScreenChangeSupport
+
 /**
  * Process-wide handle to the host app's [DroidMcpAccessibilityService] instance.
  * Set automatically when the service connects to the system, cleared on
@@ -27,6 +29,7 @@ object AccessibilityServiceHolder {
      */
     internal fun set(svc: DroidMcpAccessibilityService) {
         instance = svc
+        ScreenChangeSupport.observer = ScreenChanges
     }
 
     /**
@@ -36,6 +39,9 @@ object AccessibilityServiceHolder {
      * @param svc The service being torn down, or null to clear unconditionally.
      */
     internal fun clear(svc: DroidMcpAccessibilityService?) {
-        if (svc == null || instance === svc) instance = null
+        if (svc == null || instance === svc) {
+            instance = null
+            ScreenChangeSupport.observer = null
+        }
     }
 }

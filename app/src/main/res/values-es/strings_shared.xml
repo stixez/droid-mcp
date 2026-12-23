@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the user shared from other apps: its screen and the card on Home. -->
+<resources>
+    <string name="shared_title">Compartido con tus ordenadores</string>
+    <string name="shared_about">Los ordenadores conectados a este teléfono pueden obtener esto. Se borra a los %1$d días; los originales se quedan donde están.</string>
+    <string name="shared_saved">Guardado. Ahora pregúntale a tu IA, por ejemplo: «mira lo que acabo de compartir».</string>
+    <string name="shared_saving">Guardando…</string>
+    <string name="shared_saving_one">Guardando %1$s</string>
+    <string name="shared_saving_of">Guardando %1$d de %2$d: %3$s</string>
+    <string name="shared_saving_keep_open">Déjalo abierto hasta que termine.</string>
+    <string name="shared_server_off">El servidor está apagado. Los ordenadores podrán obtener esto cuando funcione.</string>
+    <string name="shared_start_server">Iniciar</string>
+    <string name="shared_nothing">No había nada que guardar.</string>
+    <string name="shared_problem_space">No se guardó todo: no hay suficiente espacio libre en el teléfono.</string>
+    <string name="shared_problem_unreadable">No se guardó todo: la otra aplicación no entregó el archivo.</string>
+    <string name="shared_problem_full">No se guardó todo: hay demasiados elementos esperando. Borra algunos y vuelve a compartir.</string>
+    <string name="shared_empty_title">Aún no has compartido nada</string>
+    <string name="shared_empty_text">En cualquier aplicación, toca Compartir y elige droid-mcp. La IA de tu ordenador podrá obtener esa foto, archivo o enlace.</string>
+    <string name="shared_delete">Borrar %1$s</string>
+    <string name="shared_delete_all">Borrar todo</string>
+    <string name="shared_delete_all_title">¿Borrar todo esto?</string>
+    <string name="shared_delete_all_text">Los ordenadores ya no podrán obtenerlo. Los originales se quedan donde están.</string>
+    <string name="shared_size_and_time">%1$s · %2$s</string>
+    <plurals name="home_shared_count">
+        <item quantity="one">%1$d elemento en espera</item>
+        <item quantity="many">%1$d elementos en espera</item>
+        <item quantity="other">%1$d elementos en espera</item>
+    </plurals>
+</resources>

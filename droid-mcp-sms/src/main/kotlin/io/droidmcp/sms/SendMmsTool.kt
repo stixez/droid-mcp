@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Environment
 import android.telephony.SmsManager
 import io.droidmcp.core.*
+import io.droidmcp.core.support.PictureSupport
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -103,7 +104,7 @@ class SendMmsTool(private val context: Context) : McpTool {
             ?: error("Only pictures, videos, sound and contact cards (.vcf) can be sent by MMS")
         val fits = file.length() <= maxBytes
         if (type.startsWith("image/") && !(type == "image/gif" && fits)) {
-            val bitmap = Pictures.decode(MAX_PICTURE_SIDE) { file.inputStream() } ?: error("Couldn't read the picture: $path")
+            val bitmap = PictureSupport.decode(MAX_PICTURE_SIDE) { file.inputStream() } ?: error("Couldn't read the picture: $path")
             val jpeg = Pictures.jpegWithin(bitmap, maxBytes) ?: error("The picture doesn't fit in an MMS")
             return@runCatching MmsPdu.Part("image/jpeg", MmsPdu.safeName(file.nameWithoutExtension) + ".jpg", jpeg)
         }

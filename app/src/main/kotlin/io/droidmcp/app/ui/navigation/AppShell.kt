@@ -1,5 +1,7 @@
 package io.droidmcp.app.ui.navigation
 
+import io.droidmcp.app.feature.shared.SharedViewModel
+import io.droidmcp.app.feature.shared.SharedRoute
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -93,6 +95,10 @@ data class SetupKey(val firstRun: Boolean) : NavKey
 @Serializable
 data object ComputersKey : NavKey
 
+/** What was shared from other apps, opened from Home. */
+@Serializable
+data object SharedKey : NavKey
+
 /** The activity log filtered to one paired computer, opened from Computers. */
 @Serializable
 data class ComputerActivityKey(val name: String) : NavKey
@@ -183,12 +189,14 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                                     releasesUrl = UpdateChecker.RELEASES_URL,
                                     essentials = EssentialCapabilityIds,
                                     localName = graph.localName.state,
+                                    sharedCount = graph.shared.items.map { it.size },
                                 )
                             },
                             onOpenSettings = { backStack.add(SettingsKey) },
                             onOpenPermissions = { backStack.add(SetupKey(firstRun = false)) },
                             onOpenActivity = { backStack.selectTab(ActivityKey) },
                             onOpenComputers = { backStack.add(ComputersKey) },
+                            onOpenShared = { backStack.add(SharedKey) },
                         )
                     }
                     entry<ToolsKey> {
@@ -255,6 +263,12 @@ fun AppShell(graph: AppGraph, startOnSetup: Boolean) {
                         ActivityRoute(
                             viewModel = viewModel { ActivityViewModel(AuditLog(graph.audit), lockedClient = key.name) },
                             title = key.name,
+                            onBack = { backStack.removeLastOrNull() },
+                        )
+                    }
+                    entry<SharedKey> {
+                        SharedRoute(
+                            viewModel = viewModel { SharedViewModel(graph.shared, graph.server) },
                             onBack = { backStack.removeLastOrNull() },
                         )
                     }

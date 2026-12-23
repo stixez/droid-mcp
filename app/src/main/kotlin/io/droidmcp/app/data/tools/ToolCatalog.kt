@@ -47,6 +47,7 @@ import io.droidmcp.screen.ScreenTools
 import io.droidmcp.screenshot.ScreenshotTools
 import io.droidmcp.sensors.SensorTools
 import io.droidmcp.settings.SettingsTools
+import io.droidmcp.share.ShareTools
 import io.droidmcp.shell.ShellPolicy
 import io.droidmcp.shizuku.ShizukuTools
 import io.droidmcp.sms.SmsTools
@@ -132,6 +133,8 @@ class ToolCatalog(private val context: Context, private val currentActivity: () 
         ToolGroup("downloads", R.string.group_downloads, ToolSection.PersonalData, Capabilities.FILES, moduleCheck = DownloadsTools::hasPermissions) {
             DownloadsTools.all(it.context)
         },
+        // The user hands over each item, so there's no permission to ask for.
+        ToolGroup("share", R.string.group_share, ToolSection.PersonalData) { ShareTools.all(it.context) },
         ToolGroup("location", R.string.group_location, ToolSection.PersonalData, Capabilities.LOCATION) { LocationTools.all(it.context) },
         ToolGroup("health", R.string.group_health, ToolSection.PersonalData, Capabilities.ACTIVITY) { HealthTools.all(it.context) },
         // Health Connect is part of the system from Android 14 on; before that there's nothing to offer.

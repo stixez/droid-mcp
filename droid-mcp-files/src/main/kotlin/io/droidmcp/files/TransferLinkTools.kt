@@ -14,6 +14,7 @@ import io.droidmcp.core.ToolResult
 import io.droidmcp.core.UploadTarget
 import io.droidmcp.core.canCallTool
 import io.droidmcp.core.offerTransfer
+import io.droidmcp.core.support.CurlCommands
 import java.io.File
 import java.io.OutputStream
 import java.net.URLConnection
@@ -72,7 +73,7 @@ class CreateDownloadLinkTool : McpTool {
             "file_name" to file.name,
             "size_bytes" to size,
             "expires_in_seconds" to link.expiresInSeconds,
-            "command" to "${curl(link.url)} -o './${shellSafe(file.name)}' '${link.url}'",
+            "command" to CurlCommands.download(link.url, file.name),
         ))
     }
 
@@ -143,7 +144,7 @@ class CreateUploadLinkTool(private val context: Context? = null) : McpTool {
             "path" to file.absolutePath,
             "max_bytes" to maxBytes,
             "expires_in_seconds" to link.expiresInSeconds,
-            "command" to "${curl(link.url)} -T 'LOCAL_FILE' '${link.url}'",
+            "command" to CurlCommands.upload(link.url),
         ))
     }
 
@@ -233,16 +234,3 @@ private const val NO_CLIENT = "File links work only for clients connected over H
 
 /** Left free on the phone, which misbehaves with its storage full. */
 private const val KEEP_FREE_BYTES = 200L * 1024 * 1024
-
-/**
- * The start of a curl command for [url]. Without `DROID_MCP_TOKEN` the shell stops with the message
- * here instead of sending an empty token; over HTTPS curl trusts the certificate saved by the
- * app's setup command.
- */
-private fun curl(url: String): String = buildString {
-    append("curl -f -H \"Authorization: Bearer \${DROID_MCP_TOKEN:?set it to the token this MCP connection uses}\"")
-    if (url.startsWith("https:")) append(" --cacert \"\$HOME/droid-mcp.pem\"")
-}
-
-/** [name] with everything a shell could act on replaced: file names on the phone can come from anyone. */
-internal fun shellSafe(name: String): String = name.map { if (it.isLetterOrDigit() || it in "._- ") it else '_' }.joinToString("")

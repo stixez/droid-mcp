@@ -4,43 +4,9 @@ package io.droidmcp.accessibility
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo
-import io.droidmcp.core.OutputSchema
-import io.droidmcp.core.ParameterType
-import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
-import io.droidmcp.core.canCallTool
+import io.droidmcp.core.support.ScreenChangeSupport
 import kotlinx.coroutines.delay
-
-/**
- * `return_changes` for the tools that act on the screen: they wait for the screen to settle and
- * return what the action changed, so a model needn't call `query_screen` after every tap.
- */
-internal val RETURN_CHANGES_PARAM = ToolParameter(
-    "return_changes",
-    "Also wait for the screen to settle and return what changed on it, in `screen`. Saves calling query_screen next. Default false.",
-    ParameterType.BOOLEAN,
-)
-
-/** Output-schema field for [RETURN_CHANGES_PARAM]; matches [ScreenDiff.toMap]. */
-internal fun OutputSchema.ObjectBuilder.screenChangesField() {
-    obj("screen", "What changed on screen; only with return_changes", optional = true) {
-        boolean("changed")
-        boolean("settled", "False if the screen was still changing after 3 s")
-        string("package_name", "The app in front now", nullable = true)
-        boolean("new_window", "Another window is in front: `elements` is the whole screen, not only what changed")
-        array("elements", "New, changed or moved elements, top to bottom") {
-            string("text", "Text, or null for password fields", nullable = true)
-            string("description", nullable = true, optional = true)
-            string("view_id", nullable = true, optional = true)
-            string("class", "Class name without its package", nullable = true)
-            arrayOf("center", OutputSchema.integer(), "[x, y] to tap")
-            arrayOf("can", OutputSchema.string(), "click, long_click, scroll, edit", optional = true)
-            arrayOf("state", OutputSchema.string(), "checked, selected, focused, disabled, password", optional = true)
-        }
-        boolean("truncated", "More than ${ScreenDiff.MAX_ELEMENTS} elements changed")
-        arrayOf("gone", OutputSchema.string(), "Texts no longer on screen")
-    }
-}
 
 /** One element worth telling a model about. Equality is what makes it "the same" before and after. */
 internal data class ScreenElement(
@@ -114,12 +80,13 @@ internal class ScreenDiff(private val before: ScreenSnapshot?, private val after
     }
 
     companion object {
-        const val MAX_ELEMENTS = 200
+        const val MAX_ELEMENTS = ScreenChangeSupport.MAX_ELEMENTS
         private const val MAX_GONE = 50
     }
 }
 
-internal object ScreenChanges {
+/** Reads the screen around an action, for [ScreenChangeSupport]: directly for this module's tools, and for others while the service runs. */
+internal object ScreenChanges : ScreenChangeSupport.Observer {
 
     /** How often the screen is read while it settles. */
     private const val POLL_MS = 120L
@@ -133,16 +100,11 @@ internal object ScreenChanges {
     /** A screen that never stops moving (a video, a progress bar) is returned as it is after this. */
     private const val SETTLE_TIMEOUT_MS = 3_000L
 
-    /**
-     * Runs [act]; when [params] ask for it and it succeeds, adds `screen` to its result. Screen
-     * contents are what `query_screen` guards, so a client that may not call it is refused before
-     * anything is tapped.
-     */
-    suspend fun around(params: Map<String, Any>, act: suspend () -> ToolResult): ToolResult {
-        if (params[RETURN_CHANGES_PARAM.name] as? Boolean != true) return act()
-        if (!canCallTool("query_screen")) {
-            return ToolResult.error("tool_not_allowed", "return_changes needs query_screen, which is off for this client. Nothing was done; call again without return_changes.")
-        }
+    /** The service may be off: then [act] itself says so. */
+    suspend fun around(params: Map<String, Any>, act: suspend () -> ToolResult): ToolResult =
+        ScreenChangeSupport.around(params, this, act)
+
+    override suspend fun observe(act: suspend () -> ToolResult): ToolResult {
         val before = snapshot()
         val result = act()
         val data = result.data

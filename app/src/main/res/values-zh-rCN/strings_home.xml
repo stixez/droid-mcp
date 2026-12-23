@@ -141,4 +141,5 @@
     <string name="home_certificate_mismatch_vpn">此 VPN 的地址不在手机的 HTTPS 证书中，因此 Claude Code 会拒绝连接。Tailscale 的地址在证书中；使用其他 VPN 时，请改用 HTTP 或不检查名称的客户端。</string>
     <string name="home_paused_outside_hours">%1$s。</string>
     <string name="home_paused_until_hours">服务器已暂停，直到设定的时段重新开始。</string>
+    <string name="home_token_variable">可选，用于复制文件：此命令会把令牌保存在 %1$s 中，让 AI 能自行从手机获取文件。请将它粘贴到终端，然后在那里启动 AI。</string>
 </resources>

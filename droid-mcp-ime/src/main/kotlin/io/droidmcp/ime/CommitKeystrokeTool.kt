@@ -8,6 +8,7 @@ import io.droidmcp.core.ParameterType
 import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 
 /**
  * Sends one named key event (down+up) to the currently bound `InputConnection` via
@@ -22,14 +23,18 @@ class CommitKeystrokeTool(private val context: Context) : McpTool {
     override val description = "Press a key in the focused text field: enter, backspace, del, tab, escape, arrow keys, home, end, page_up or page_down. Use type_text for ordinary text."
     override val parameters = listOf(
         ToolParameter("key", "One of: enter, backspace, del, tab, escape, up, down, left, right, home, end, page_up, page_down.", ParameterType.STRING, required = true, enumValues = listOf("enter", "backspace", "del", "tab", "escape", "up", "down", "left", "right", "home", "end", "page_up", "page_down")),
+        ScreenChangeSupport.PARAMETER,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         string("key")
+        ScreenChangeSupport.field(this)
     }
 
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChangeSupport.around(params) { act(params) }
+
+    private fun act(params: Map<String, Any>): ToolResult {
         val ic = InputMethodServiceHolder.service?.connection()
             ?: return ToolResult.error(imeNotActiveError())
         val name = (params["key"] as? String)?.lowercase()

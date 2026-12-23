@@ -2,6 +2,7 @@ package io.droidmcp.sms
 
 import com.google.common.truth.Truth.assertThat
 import io.droidmcp.core.OutputSchema
+import io.droidmcp.core.support.PictureSupport
 import org.junit.jupiter.api.Test
 
 class MmsTest {
@@ -156,8 +157,8 @@ class MmsTest {
 
     @Test
     fun `pictures are sampled down without going under the target`() {
-        assertThat(Pictures.sampleSize(4000, 3000, 1600)).isEqualTo(2)
-        assertThat(Pictures.sampleSize(1000, 800, 1600)).isEqualTo(1)
-        assertThat(Pictures.sampleSize(12_000, 9_000, 1280)).isEqualTo(8)
+        assertThat(PictureSupport.sampleSize(4000, 3000, 1600)).isEqualTo(2)
+        assertThat(PictureSupport.sampleSize(1000, 800, 1600)).isEqualTo(1)
+        assertThat(PictureSupport.sampleSize(12_000, 9_000, 1280)).isEqualTo(8)
     }
 }

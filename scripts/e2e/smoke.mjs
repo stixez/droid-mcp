@@ -159,6 +159,18 @@ check(qr.content.some((c) => c.type === 'image'), 'generate_qr_code returns an i
   check(gone.status === 410, `a deleted file is gone (${gone.status})`)
 }
 
+// What was shared from another app: listed, fetched and deleted.
+if (process.env.E2E_SHARED) {
+  let shared
+  for (let i = 0; i < 20 && !shared; i++) {
+    if (i > 0) await new Promise((resolve) => setTimeout(resolve, 500))
+    shared = (await use('list_shared_items')).items.find((s) => s.preview === process.env.E2E_SHARED)
+  }
+  check(shared?.kind === 'text' && shared.name === 'e2e', 'list_shared_items shows a link shared from another app')
+  check((await use('get_shared_item', { id: shared.id })).text === process.env.E2E_SHARED, 'get_shared_item returns it')
+  check((await use('delete_shared_items', { ids: [shared.id] })).deleted === 1, 'delete_shared_items deletes it')
+}
+
 const missing = await send('tools/call', { name: 'no_such_tool', arguments: {} }, { allowError: true })
 check(missing.error || missing.result?.isError, 'an unknown tool is an error, not a crash')
 

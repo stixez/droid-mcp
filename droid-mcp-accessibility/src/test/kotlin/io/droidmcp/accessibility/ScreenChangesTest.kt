@@ -6,6 +6,7 @@ import io.droidmcp.core.OutputSchema
 import io.droidmcp.core.ToolParameter
 import io.droidmcp.core.ToolRegistry
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.support.ScreenChangeSupport
 import io.mockk.mockk
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
@@ -21,7 +22,7 @@ class ScreenChangesTest {
     private fun diff(before: ScreenSnapshot?, after: ScreenSnapshot?, settled: Boolean = true): Map<String, Any?> {
         val map = ScreenDiff(before, after, settled).toMap()
         // Every diff must match what the tools declare.
-        val schema = OutputSchema.obj { screenChangesField() }
+        val schema = OutputSchema.obj { ScreenChangeSupport.field(this) }
         assertThat(OutputSchema.violations(schema, mapOf("screen" to map))).isEmpty()
         return map
     }
@@ -150,6 +151,18 @@ class ScreenChangesTest {
         assertThat(acted).isFalse()
         assertThat(registry.executeTool("acting", emptyMap()).isSuccess).isTrue()
         assertThat(acted).isTrue()
+    }
+
+    @Test
+    fun `other modules can use it only while the service runs`() {
+        assertThat(ScreenChangeSupport.observer).isNull()
+        val service = mockk<DroidMcpAccessibilityService>()
+        AccessibilityServiceHolder.set(service)
+        assertThat(ScreenChangeSupport.observer).isEqualTo(ScreenChanges)
+        AccessibilityServiceHolder.clear(mockk())
+        assertThat(ScreenChangeSupport.observer).isEqualTo(ScreenChanges)
+        AccessibilityServiceHolder.clear(service)
+        assertThat(ScreenChangeSupport.observer).isNull()
     }
 
     @Test
