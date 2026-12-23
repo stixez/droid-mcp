@@ -83,6 +83,21 @@ class TransferLinkToolsTest {
     }
 
     @Test
+    fun `leftovers of a killed app go with the next upload, and nothing else does`() {
+        fun file(name: String, ageHours: Int) = File(download, name).apply {
+            writeText("x")
+            setLastModified(System.currentTimeMillis() - ageHours * 3_600_000L)
+        }
+        val id = "0f8fad5b-d9cb-469f-a165-70867728950e"
+        file(".droid-mcp-$id-a.bin", 2)
+        file(".droid-mcp-$id-running.bin", 0)
+        file(".droid-mcp-notes", 2)
+        file("old.bin", 2)
+        FileUploadTarget(File(download, "new.bin"), overwrite = false).apply { send("new") }.commit()
+        assertThat(download.list()).asList().containsExactly(".droid-mcp-$id-running.bin", ".droid-mcp-notes", "old.bin", "new.bin")
+    }
+
+    @Test
     fun `overwrite replaces, and without it a file that appeared meanwhile stays`() {
         val file = File(download, "a.bin").apply { writeText("old") }
         assertThat(FileUploadTarget(file, overwrite = true).apply { send("new") }.commit()["created"]).isEqualTo(false)

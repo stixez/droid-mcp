@@ -55,7 +55,7 @@ Web pages, messages, notifications, the clipboard and screen text can contain in
 - **Calls ask every time.** In the droid-mcp app, `make_call` needs an OK on the phone for each call, even with "Ask before risky actions" off, and can't be remembered. The tool itself refuses emergency numbers, written with or without a `+`, short numbers the phone can't look up, and codes with `*` or `#`, which can change carrier settings such as call forwarding.
 - **Confirm on the client:** `ToolCallConfirmer.viaClientElicitation(fallback)` asks the desktop user through MCP elicitation, for clients that support it. It catches a misled model, not a compromised client; for that, confirm on the phone.
 
-- **Texts and pictures leave by MMS too.** `send_mms` can send a file from shared storage to any number, so it's approved like `send_message`. Pictures are re-encoded first, which drops location and other metadata; GIFs, videos, sound and contact cards go as they are.
+- **Texts and pictures leave by MMS too.** `send_mms` can send a file from shared storage to any number, so it's approved like `send_message`, and a client without `send_message`, or without `read_file` for the file, can't use it. Pictures are re-encoded first, which drops location and other metadata; GIFs, videos, sound and contact cards go as they are.
 
 ## What the host app owns
 

@@ -90,11 +90,28 @@ class ScreenChangesTest {
     }
 
     @Test
-    fun `settles once two reads agree after a change`() = runTest {
-        val (after, settled) = settle(screen(element("A")), screen(element("A")), screen(element("B")), screen(element("C")), screen(element("C")))
+    fun `settles once the reads agree after a change`() = runTest {
+        val (after, settled) = settle(screen(element("A")), screen(element("B")), screen(element("B")), screen(element("C")))
         assertThat(after).isEqualTo(screen(element("C")))
         assertThat(settled).isTrue()
-        assertThat(currentTime).isLessThan(600)
+        assertThat(currentTime).isAtMost(600)
+    }
+
+    @Test
+    fun `a focus that moved isn't yet the result of a tap`() = runTest {
+        val focused = screen(element("Search", state = listOf("focused")))
+        val (after, _) = settle(screen(element("Search")), focused, focused, focused, focused, screen(element("Results"), window = 2))
+        assertThat(after!!.windowId).isEqualTo(2)
+    }
+
+    @Test
+    fun `typing a password is a change, and stays hidden`() {
+        fun field(text: String) = element(null, can = listOf("edit"), state = listOf("password")).copy(hidden = text.hashCode())
+        val map = diff(screen(field("")), screen(field("hunter2")))
+        assertThat(map["changed"]).isEqualTo(true)
+        assertThat(map["elements"]).isEqualTo(listOf(mapOf(
+            "text" to null, "class" to "Button", "center" to listOf(50, 100), "can" to listOf("edit"), "state" to listOf("password"),
+        )))
     }
 
     @Test

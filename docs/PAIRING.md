@@ -39,10 +39,20 @@ A request counts as an older client's only if its `_meta` names no protocol vers
 
 ## File links
 
-`create_download_link` and `create_upload_link` return a temporary URL, so a file of any type or size travels outside the JSON messages. `command` in the result is a `curl` line for it, which reads the token from `DROID_MCP_TOKEN` and, over HTTPS, the certificate from `~/droid-mcp.pem`.
+`create_download_link` and `create_upload_link` return a temporary URL, so a file of any type or size travels outside the JSON messages. `command` in the result is a `curl` line for it, for a POSIX shell (Git Bash on Windows). It never contains the token but reads it from an environment variable, so set that before starting the client; over HTTPS it also uses the certificate the app's setup command saved as `~/droid-mcp.pem`.
+
+```bash
+export DROID_MCP_TOKEN=<the token this computer uses>
+claude
+```
+
+A client that knows its own token can also make the request itself.
 
 - **Token.** The URL alone opens nothing: send the same `Authorization` header as for `/mcp`. Another client's token gets 404.
 - **Lifetime.** 10 minutes. A download address works until then; an upload address takes one file. Addresses go away when the server stops or the client's token is revoked or replaced.
+- **Resuming.** Downloads take a `Range` with one range, so `curl -C -` continues a broken one.
+- **Stalls.** A transfer that doesn't move for 60 s is ended.
+- **How many.** A client can hold 1,000 addresses; past that the oldest stop working.
 - **Uploads** need a `Content-Length` (else 411). The file appears under its name only once all of it has arrived; an interrupted upload leaves nothing behind.
 - **Limits and approvals.** The tool is checked again when the address is used, so taking it from a client stops its links too. An approval covers handing out the address, for that one path.
 

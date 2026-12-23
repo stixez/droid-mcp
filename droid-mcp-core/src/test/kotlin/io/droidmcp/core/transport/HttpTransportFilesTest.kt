@@ -24,15 +24,24 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.cancel
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Test
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
 
 /** The `/files/{id}` addresses made by [offerTransfer]: who can use them, and what a transfer leaves behind. */
 class HttpTransportFilesTest {
@@ -204,6 +213,67 @@ class HttpTransportFilesTest {
         assertThat(audits.last().errorMessage).contains("already exists")
         target = Target()
         assertThat(upload(path, content).status).isEqualTo(HttpStatusCode.Created)
+    }
+
+    @Test
+    fun `a broken download can be resumed`() = filesTest {
+        val path = link("download")
+        suspend fun part(range: String, ifRange: String? = null) = client.get(path) {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            header(HttpHeaders.Range, range)
+            ifRange?.let { header(HttpHeaders.IfRange, it) }
+        }
+        val rest = part("bytes=100000-")
+        assertThat(rest.status).isEqualTo(HttpStatusCode.PartialContent)
+        assertThat(rest.headers[HttpHeaders.ContentRange]).isEqualTo("bytes 100000-299999/300000")
+        assertThat(rest.headers[HttpHeaders.ContentLength]).isEqualTo("200000")
+        assertThat(rest.bodyAsBytes()).isEqualTo(content.copyOfRange(100_000, 300_000))
+        assertThat(part("bytes=5-9").bodyAsBytes()).isEqualTo(content.copyOfRange(5, 10))
+        val past = part("bytes=300000-")
+        assertThat(past.status).isEqualTo(HttpStatusCode.RequestedRangeNotSatisfiable)
+        assertThat(past.headers[HttpHeaders.ContentRange]).isEqualTo("bytes */300000")
+        // Several ranges, nonsense, or a condition that can't be checked: the whole file.
+        for (whole in listOf(part("bytes=0-1,5-6"), part("lines=1-2"), part("bytes=5-", "\"tag\""))) {
+            assertThat(whole.status).isEqualTo(HttpStatusCode.OK)
+            assertThat(whole.bodyAsBytes()).isEqualTo(content)
+        }
+    }
+
+    @Test
+    fun `an upload that goes silent is given up`() = filesTest {
+        transport.uploadStallMs = 200
+        val path = link("upload")
+        val silent = ByteChannel(autoFlush = true).apply { writeFully(ByteArray(10)) }
+        val response = client.put(path) {
+            header(HttpHeaders.Authorization, "Bearer $token")
+            setBody(object : OutgoingContent.ReadChannelContent() {
+                override val contentLength = 1_000L
+                override fun readFrom() = silent
+            })
+        }
+        assertThat(response.status).isEqualTo(HttpStatusCode.Conflict)
+        assertThat(response.bodyAsText()).contains("10 of 1000")
+        assertThat(target.aborted).isEqualTo(1)
+        assertThat(transport.activeTransfers).isEqualTo(0)
+        // The link is free for another try.
+        transport.uploadStallMs = 60_000
+        assertThat(upload(path, content).status).isEqualTo(HttpStatusCode.Created)
+        silent.cancel(null)
+    }
+
+    @Test
+    fun `what was opened for a client that left is closed`() = runBlocking<Unit> {
+        val opening = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val closed = mutableListOf<String>()
+        val job = launch(Dispatchers.Default) {
+            openOrClose({ opening.countDown(); release.await(); "file" }) { closed.add(it) }
+        }
+        withContext(Dispatchers.IO) { opening.await() }
+        job.cancel()
+        release.countDown()
+        job.join()
+        assertThat(closed).containsExactly("file")
     }
 
     @Test

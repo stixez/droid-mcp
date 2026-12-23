@@ -30,6 +30,8 @@ class ListConversationsTool(private val context: Context) : McpTool {
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
+        // The last messages are what read_messages guards.
+        if (!canCallTool("read_messages")) return ToolResult.error("tool_not_allowed", "list_conversations needs read_messages, which is off for this client")
         val address = params["address"]?.toString()?.takeIf { it.isNotBlank() }
         val limit = (params["limit"] as? Number)?.toInt()?.coerceIn(1, 50) ?: 10
         val store = MessageStore(context)

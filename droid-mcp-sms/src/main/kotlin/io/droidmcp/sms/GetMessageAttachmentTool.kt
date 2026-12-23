@@ -46,7 +46,7 @@ class GetMessageAttachmentTool(private val context: Context) : McpTool {
                 )).withImage("image_base64", "image/jpeg")
             }
             type.startsWith("text/") -> {
-                val text = store.openPart(id)?.use { MmsStore.readUpTo(it, MmsStore.MAX_TEXT_BYTES).toString(Charsets.UTF_8) }
+                val text = store.partText(id)
                     ?: return ToolResult.error("Couldn't read this attachment")
                 ToolResult.success(base + ("text" to text))
             }

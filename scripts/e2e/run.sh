@@ -9,6 +9,7 @@
 #
 # Needs adb, node 18+, curl and openssl. ADB and APK override the defaults; HTTP_PORT and
 # HTTPS_PORT are the computer's ends of the forwards to the phone's 8080 and 8443.
+# On a phone, use one whose test app (io.droidmcp.app.debug) you don't rely on: its token changes.
 # The server runs USB only, as with a cable, so the phone's Wi-Fi plays no part.
 set -euo pipefail
 
@@ -19,7 +20,16 @@ HTTPS_PORT=${HTTPS_PORT:-18443}
 PKG=io.droidmcp.app.debug
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"; "$ADB" forward --remove "tcp:$HTTP_PORT" >/dev/null 2>&1; "$ADB" forward --remove "tcp:$HTTPS_PORT" >/dev/null 2>&1 || true' EXIT
+# Leaves the phone as it should be, whatever failed: the app asks before risky actions again, and
+# may not change files.
+cleanup() {
+  "$ADB" shell am broadcast -n "$PKG/io.droidmcp.app.debug.E2eReceiver" --ez done true
+  MSYS_NO_PATHCONV=1 "$ADB" shell rm -f "/sdcard/Download/droid-mcp-e2e.png"
+  "$ADB" forward --remove "tcp:$HTTP_PORT"
+  "$ADB" forward --remove "tcp:$HTTPS_PORT"
+  rm -rf "$WORK"
+}
+trap 'cleanup >/dev/null 2>&1 || true' EXIT
 TOKEN=$(openssl rand -hex 24)
 # adb.exe needs a Windows path when this runs in Git Bash.
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }

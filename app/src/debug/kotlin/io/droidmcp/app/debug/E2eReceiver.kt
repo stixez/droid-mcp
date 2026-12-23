@@ -20,13 +20,15 @@ import kotlinx.coroutines.launch
  * ```
  *
  * `unattended` allows file changes and turns off "Ask before risky actions", since nobody is there
- * to answer. Without it both keep their settings.
+ * to answer. Without it both keep their settings. `--ez done true` (no token needed) stops the server
+ * and sets both back to their defaults: no file changes, and asking.
  *
  * Android only lets the app start its foreground service while it's in front, so open the app first.
  */
 class E2eReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra("done", false)) return finish(context)
         val token = intent.getStringExtra("token")?.takeIf { it.length >= MIN_TOKEN } ?: return
         val tls = intent.getBooleanExtra("tls", false)
         val unattended = intent.getBooleanExtra("unattended", false)
@@ -48,6 +50,19 @@ class E2eReceiver : BroadcastReceiver() {
                     )
                 }
                 graph.server.restart()
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    private fun finish(context: Context) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                val graph = context.appGraph
+                graph.settings.update { it.copy(allowFileWrites = false, confirmRiskyCalls = true) }
+                graph.server.stop()
             } finally {
                 pending.finish()
             }

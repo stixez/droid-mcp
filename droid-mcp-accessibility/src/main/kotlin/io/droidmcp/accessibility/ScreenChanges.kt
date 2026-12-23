@@ -52,6 +52,8 @@ internal data class ScreenElement(
     val centerY: Int,
     val can: List<String>,
     val state: List<String>,
+    /** Stands for a password field's text, so that typing in it counts as a change. Never returned. */
+    val hidden: Int = 0,
 ) {
     val label: String? get() = text?.takeIf { it.isNotBlank() } ?: description?.takeIf { it.isNotBlank() }
 
@@ -67,7 +69,17 @@ internal data class ScreenElement(
 }
 
 /** The active window at one moment. */
-internal data class ScreenSnapshot(val packageName: String?, val windowId: Int, val elements: List<ScreenElement>)
+internal data class ScreenSnapshot(val packageName: String?, val windowId: Int, val elements: List<ScreenElement>) {
+
+    /** Whether [other] differs at most in what has the focus or is selected: often only a tap's first effect. */
+    fun sameButForFocus(other: ScreenSnapshot?): Boolean = other != null && plain() == other.plain()
+
+    private fun plain() = copy(elements = elements.map { it.copy(state = it.state - FOCUS) })
+
+    private companion object {
+        val FOCUS = setOf("focused", "selected")
+    }
+}
 
 /** Pure: what differs between two snapshots. [before] is null when nothing could be read before the action. */
 internal class ScreenDiff(private val before: ScreenSnapshot?, private val after: ScreenSnapshot?, private val settled: Boolean) {
@@ -79,7 +91,6 @@ internal class ScreenDiff(private val before: ScreenSnapshot?, private val after
         val labels = now.mapNotNullTo(HashSet()) { it.label }
         val gone = before?.elements.orEmpty().mapNotNull { it.label }.distinct().filter { it !in labels }
         return mapOf(
-            // Compared whole, not by what's shown: a password field that filled up changes nothing we may show.
             "changed" to (before != after),
             "settled" to settled,
             "package_name" to after?.packageName,
@@ -116,6 +127,9 @@ internal object ScreenChanges {
     /** An app may take this long to react at all; until then an unchanged screen isn't "settled". */
     private const val REACT_MS = 800L
 
+    /** How many reads in a row must agree: a new screen often comes in steps. */
+    private const val STEADY_READS = 3
+
     /** A screen that never stops moving (a video, a progress bar) is returned as it is after this. */
     private const val SETTLE_TIMEOUT_MS = 3_000L
 
@@ -137,19 +151,21 @@ internal object ScreenChanges {
         return result.copy(data = data + ("screen" to ScreenDiff(before, after, settled).toMap()))
     }
 
-    /** Reads until two reads in a row agree, giving the app [REACT_MS] to react at all. */
+    /** Reads until [STEADY_READS] in a row agree, giving the app [REACT_MS] to do more than move the focus. */
     internal suspend fun settle(
         before: ScreenSnapshot?,
         read: () -> ScreenSnapshot?,
     ): Pair<ScreenSnapshot?, Boolean> {
         var waited = 0L
         var last: ScreenSnapshot? = null
+        var steady = 0
         while (waited < SETTLE_TIMEOUT_MS) {
             delay(POLL_MS)
             waited += POLL_MS
             val now = read()
             // No active window: one is on its way.
-            if (now != null && now == last && (now != before || waited >= REACT_MS)) return now to true
+            steady = if (now != null && now == last) steady + 1 else 1
+            if (now != null && steady >= STEADY_READS && (waited >= REACT_MS || !now.sameButForFocus(before))) return now to true
             last = now ?: last
         }
         return last to false
@@ -195,6 +211,7 @@ internal object ScreenChanges {
                 if (!node.isEnabled) add("disabled")
                 if (password) add("password")
             },
+            hidden = if (password) node.text?.toString().hashCode() else 0,
         )
     }
 }

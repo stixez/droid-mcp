@@ -1,6 +1,11 @@
 package io.droidmcp.core.transport
 
 import io.droidmcp.core.FileTransfer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import java.io.EOFException
+import java.io.InputStream
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,7 +66,36 @@ internal class TransferLinks(private val now: () -> Long = { System.nanoTime() /
 
     companion object {
         const val TTL_MS = 10 * 60 * 1000L
-        const val MAX_PER_CLIENT = 32
+        /** Only a stop for a runaway client: past it the oldest link goes, which its result said would work. */
+        const val MAX_PER_CLIENT = 1_000
         private const val ID_BYTES = 24
+    }
+}
+
+/**
+ * What [open] returns, on `Dispatchers.IO`. When the call is cancelled while [open] runs, its result
+ * has no owner any more, so it goes to [close].
+ */
+internal suspend fun <T : Any> openOrClose(open: () -> T, close: (T) -> Unit): T {
+    var opened: T? = null
+    try {
+        return withContext(Dispatchers.IO) { open().also { opened = it } }
+    } catch (e: Throwable) {
+        opened?.let { withContext(NonCancellable + Dispatchers.IO) { runCatching { close(it) } } }
+        throw e
+    }
+}
+
+/** Skips exactly [count] bytes; [InputStream.skip] may skip fewer. */
+internal fun InputStream.skipFully(count: Long) {
+    var left = count
+    while (left > 0) {
+        val skipped = skip(left)
+        if (skipped > 0) {
+            left -= skipped
+        } else {
+            if (read() < 0) throw EOFException()
+            left--
+        }
     }
 }

@@ -24,7 +24,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * from a carrier with MMS. Pictures are re-encoded to fit the carrier's size limit, which also drops
  * where they were taken; other files must fit as they are. The attachment must be on shared storage.
  *
- * Waits up to 90 s for the result. Like `send_message`, a timeout is not an error (`sent: false`,
+ * Waits up to 50 s for the result, reporting progress: many clients give up on a call after 60 s, and
+ * would then miss that it mustn't be repeated. Like `send_message`, a timeout is not an error (`sent: false`,
  * `status: "timeout"`): the message may still go out, and an error would invite a second one.
  */
 class SendMmsTool(private val context: Context) : McpTool {
@@ -34,7 +35,7 @@ class SendMmsTool(private val context: Context) : McpTool {
     override val parameters = listOf(
         ToolParameter("to", "Recipient phone numbers. More than one makes a group; to answer in an existing group, pass all its participants from list_conversations.", ParameterType.ARRAY, required = true, itemsType = ParameterType.STRING),
         ToolParameter("body", "Message text", ParameterType.STRING),
-        ToolParameter("attachment_path", "Absolute path of the picture, video, sound or .vcf file on the phone", ParameterType.STRING),
+        ToolParameter("attachment_path", "Absolute path of the picture, video, sound or .vcf file on the phone. Needs read_file to be allowed too.", ParameterType.STRING),
         ToolParameter("subject", "Subject line; most apps don't need one", ParameterType.STRING),
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
@@ -47,6 +48,8 @@ class SendMmsTool(private val context: Context) : McpTool {
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
+        // Whoever may not text, or read files, can't do it this way either.
+        if (!canCallTool("send_message")) return ToolResult.error("tool_not_allowed", "send_mms needs send_message, which is off for this client")
         val to = when (val raw = params["to"]) {
             is List<*> -> raw.map { it?.toString().orEmpty().trim() }
             is String -> listOf(raw.trim())
@@ -56,6 +59,7 @@ class SendMmsTool(private val context: Context) : McpTool {
         to.firstOrNull { !SmsUtils.isValidPhoneNumber(it) }?.let { return ToolResult.error("Invalid phone number format: $it") }
         val body = params["body"]?.toString()?.takeIf { it.isNotEmpty() }
         val path = params["attachment_path"]?.toString()?.takeIf { it.isNotBlank() }
+        if (path != null && !canCallTool("read_file")) return ToolResult.error("tool_not_allowed", "attachment_path needs read_file, which is off for this client")
         if (body == null && path == null) return ToolResult.error("body or attachment_path is required")
 
         val smsManager = try {
@@ -129,7 +133,7 @@ class SendMmsTool(private val context: Context) : McpTool {
                 file.delete()
                 return ToolResult.error("Failed to send MMS: ${e.message}")
             }
-            val result = withTimeoutOrNull(SEND_TIMEOUT_MS) { reported.await() }
+            val result = awaitReporting(reported)
             // On a timeout the service may still need the file; the next send clears it away.
             if (result != null) file.delete()
             val (code, status) = result ?: return ToolResult.success(mapOf(
@@ -145,6 +149,17 @@ class SendMmsTool(private val context: Context) : McpTool {
         } finally {
             runCatching { context.unregisterReceiver(receiver) }
         }
+    }
+
+    /** The carrier's answer, or null after [SEND_TIMEOUT_MS]; tells the client every few seconds that it's still waiting. */
+    private suspend fun <T : Any> awaitReporting(answer: CompletableDeferred<T>): T? {
+        var waited = 0L
+        while (waited < SEND_TIMEOUT_MS) {
+            withTimeoutOrNull(PROGRESS_MS) { answer.await() }?.let { return it }
+            waited += PROGRESS_MS
+            reportProgress(waited / 1000.0, SEND_TIMEOUT_MS / 1000.0, "Waiting for the carrier")
+        }
+        return null
     }
 
     /** Registers [receiver] non-exported: the broadcast comes from our own PendingIntent. */
@@ -170,7 +185,8 @@ class SendMmsTool(private val context: Context) : McpTool {
 
     private companion object {
         const val ACTION_MMS_SENT = "io.droidmcp.sms.MMS_SENT"
-        const val SEND_TIMEOUT_MS = 90_000L
+        const val SEND_TIMEOUT_MS = 50_000L
+        const val PROGRESS_MS = 5_000L
 
         /** `X-Mms-Response-Status: Ok`. */
         const val MMS_STATUS_OK = 128

@@ -42,7 +42,7 @@ internal class MmsStore(private val resolver: ContentResolver) {
         limit: Int,
         accept: (StoredMessage) -> Boolean = { true },
     ): List<StoredMessage> {
-        val where = (selection + "m_type IN ($SEND_REQ, $RETRIEVE_CONF)").joinToString(" AND ")
+        val where = (selection + IS_MESSAGE).joinToString(" AND ")
         val found = mutableListOf<StoredMessage>()
         resolver.query(
             Telephony.Mms.CONTENT_URI,
@@ -92,7 +92,7 @@ internal class MmsStore(private val resolver: ContentResolver) {
                 val type = c.getString(1)?.lowercase() ?: continue
                 when (type) {
                     SMIL -> Unit // Only says how to lay the other parts out.
-                    "text/plain" -> (c.getString(4) ?: if (c.getString(5) != null) partText(id) else null)?.let(texts::add)
+                    "text/plain" -> (c.getString(4) ?: if (c.getString(5) != null) partFile(id) else null)?.let(texts::add)
                     else -> attachments += StoredMessage.Attachment(id, type, c.getString(2) ?: c.getString(3))
                 }
             }
@@ -100,9 +100,15 @@ internal class MmsStore(private val resolver: ContentResolver) {
         return message.copy(body = texts.joinToString("\n").takeIf { texts.isNotEmpty() }, attachments = attachments)
     }
 
-    private fun partText(partId: Long): String? = runCatching {
+    private fun partFile(partId: Long): String? = runCatching {
         openPart(partId)?.use { readUpTo(it, MAX_TEXT_BYTES).toString(Charsets.UTF_8) }
     }.getOrNull()
+
+    /** A text part, up to [MAX_TEXT_BYTES]: Android keeps plain text and HTML in the table and other types in a file. */
+    fun partText(partId: Long): String? {
+        val inTable = resolver.query(partUri(partId), arrayOf("text"), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+        return inTable?.take(MAX_TEXT_BYTES) ?: partFile(partId)
+    }
 
     fun openPart(partId: Long): InputStream? = resolver.openInputStream(partUri(partId))
 
@@ -154,6 +160,7 @@ internal class MmsStore(private val resolver: ContentResolver) {
         /** `m_type` of a sent and a received message; the others are delivery reports and notices. */
         private const val SEND_REQ = 128
         private const val RETRIEVE_CONF = 132
+        const val IS_MESSAGE = "m_type IN ($SEND_REQ, $RETRIEVE_CONF)"
 
         private const val ADDR_FROM = 137
         private const val ADDR_TO = 151

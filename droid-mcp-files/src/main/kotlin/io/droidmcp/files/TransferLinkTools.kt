@@ -33,7 +33,7 @@ import java.util.UUID
 class CreateDownloadLinkTool : McpTool {
 
     override val name = "create_download_link"
-    override val description = "Get a temporary URL for copying a file of any type or size from the phone to the computer (PDFs, photos, videos, APKs). Fetch it with GET and the same Authorization header this MCP connection uses; `command` shows how with curl. For reading text, use read_file."
+    override val description = "Get a temporary URL for copying a file of any type or size from the phone to the computer (PDFs, photos, videos, APKs). Fetch it with GET and the same Authorization header this MCP connection uses; `command` does that with curl if the environment variable DROID_MCP_TOKEN holds the token. For reading text, use read_file."
     override val parameters = listOf(
         ToolParameter("path", "Absolute path of the file on the phone", ParameterType.STRING, required = true),
     )
@@ -44,7 +44,7 @@ class CreateDownloadLinkTool : McpTool {
         string("file_name")
         integer("size_bytes")
         integer("expires_in_seconds")
-        string("command", "curl command; expects the token in DROID_MCP_TOKEN")
+        string("command", "curl command for a POSIX shell; expects the token in the DROID_MCP_TOKEN environment variable")
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
@@ -96,7 +96,7 @@ class CreateDownloadLinkTool : McpTool {
 class CreateUploadLinkTool(private val context: Context? = null) : McpTool {
 
     override val name = "create_upload_link"
-    override val description = "Get a temporary URL for copying a file of any type or size from the computer to the phone. Send the file as the body of a PUT with the same Authorization header this MCP connection uses; `command` shows how with curl. Works for one file. For writing text, use write_file."
+    override val description = "Get a temporary URL for copying a file of any type or size from the computer to the phone. Send the file as the body of a PUT with the same Authorization header this MCP connection uses; `command` does that with curl if the environment variable DROID_MCP_TOKEN holds the token. Works for one file. For writing text, use write_file."
     override val parameters = listOf(
         ToolParameter("path", "Absolute path to save the file under on the phone, including its name, e.g. /sdcard/Download/report.pdf", ParameterType.STRING, required = true),
         ToolParameter("overwrite", "Replace the file if it exists. Default false.", ParameterType.BOOLEAN),
@@ -109,7 +109,7 @@ class CreateUploadLinkTool(private val context: Context? = null) : McpTool {
         string("path")
         integer("max_bytes")
         integer("expires_in_seconds")
-        string("command", "curl command; expects the token in DROID_MCP_TOKEN. Replace LOCAL_FILE.")
+        string("command", "curl command for a POSIX shell; expects the token in the DROID_MCP_TOKEN environment variable. Replace LOCAL_FILE.")
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
@@ -179,6 +179,7 @@ internal class FileUploadTarget(
         check(parent.isDirectory || parent.mkdirs() || parent.isDirectory) { "Could not create directory: ${parent.path}" }
         // Through a link: replace what it points at (validated to be in the sandbox), not the link.
         target = file.canonicalFile
+        deleteLeftovers(target.parentFile)
         // The name keeps its extension: folders such as Pictures/ refuse files of other types.
         temp = File(target.parentFile, ".droid-mcp-${UUID.randomUUID()}-${target.name.takeLast(MAX_TEMP_NAME_TAIL)}")
         out = try {
@@ -186,6 +187,12 @@ internal class FileUploadTarget(
         } catch (e: Exception) {
             throw IllegalStateException("Can't write to ${parent.path} — ${e.message}. On Android 11+ most folders outside Download/ and Documents/ are read-only.")
         }
+    }
+
+    /** Temporary files of uploads that Android ended together with the app. A live one is written to all the time. */
+    private fun deleteLeftovers(folder: File?) {
+        val old = System.currentTimeMillis() - LEFTOVER_AGE_MS
+        folder?.listFiles { f -> LEFTOVER.containsMatchIn(f.name) && f.isFile && f.lastModified() in 1..old }?.forEach { it.delete() }
     }
 
     override fun write(buffer: ByteArray, length: Int) = out.write(buffer, 0, length)
@@ -217,14 +224,23 @@ internal class FileUploadTarget(
     }
 }
 
+private const val LEFTOVER_AGE_MS = 60 * 60 * 1000L
+
+/** The temporary names made here and in `write_file`. */
+private val LEFTOVER = Regex("^\\.droid-mcp-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}-")
+
 private const val NO_CLIENT = "File links work only for clients connected over HTTP"
 
 /** Left free on the phone, which misbehaves with its storage full. */
 private const val KEEP_FREE_BYTES = 200L * 1024 * 1024
 
-/** The start of a curl command for [url]; over HTTPS it trusts the certificate saved by the app's setup command. */
+/**
+ * The start of a curl command for [url]. Without `DROID_MCP_TOKEN` the shell stops with the message
+ * here instead of sending an empty token; over HTTPS curl trusts the certificate saved by the
+ * app's setup command.
+ */
 private fun curl(url: String): String = buildString {
-    append("curl -f -H \"Authorization: Bearer \$DROID_MCP_TOKEN\"")
+    append("curl -f -H \"Authorization: Bearer \${DROID_MCP_TOKEN:?set it to the token this MCP connection uses}\"")
     if (url.startsWith("https:")) append(" --cacert \"\$HOME/droid-mcp.pem\"")
 }
 

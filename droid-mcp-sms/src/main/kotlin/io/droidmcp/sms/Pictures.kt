@@ -12,7 +12,7 @@ import java.io.InputStream
 /** Decoding and shrinking pictures for MMS. */
 internal object Pictures {
 
-    /** The picture [open] reads, upright and at most [maxSide] pixels a side; null if it isn't one. */
+    /** The picture [open] reads, upright, without transparency and at most [maxSide] pixels a side; null if it isn't one. */
     fun decode(maxSide: Int, open: () -> InputStream?): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -23,12 +23,12 @@ internal object Pictures {
             open()?.use { rotationOf(ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) }
         }.getOrNull() ?: 0
         val scale = minOf(1f, maxSide.toFloat() / maxOf(bitmap.width, bitmap.height))
-        if (scale == 1f && degrees == 0) return bitmap
+        if (scale == 1f && degrees == 0) return opaque(bitmap)
         val matrix = Matrix().apply {
             postScale(scale, scale)
             postRotate(degrees.toFloat())
         }
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        return opaque(Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true))
     }
 
     /**
@@ -36,7 +36,7 @@ internal object Pictures {
      * tiny one doesn't fit. Encoding afresh also leaves out where the photo was taken.
      */
     fun jpegWithin(bitmap: Bitmap, maxBytes: Int): ByteArray? {
-        var current = if (bitmap.hasAlpha()) onWhite(bitmap) else bitmap
+        var current = bitmap
         while (true) {
             for (quality in intArrayOf(85, 70, 55)) {
                 val bytes = ByteArrayOutputStream().also { current.compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
@@ -49,14 +49,16 @@ internal object Pictures {
         }
     }
 
-    /** JPEG has no transparency and would turn it black. */
-    private fun onWhite(bitmap: Bitmap): Bitmap =
-        Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).also {
+    /** [bitmap] on white: both users save it as JPEG, which has no transparency and turns it black. */
+    private fun opaque(bitmap: Bitmap): Bitmap {
+        if (!bitmap.hasAlpha()) return bitmap
+        return Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).also {
             Canvas(it).apply {
                 drawColor(Color.WHITE)
                 drawBitmap(bitmap, 0f, 0f, null)
             }
         }
+    }
 
     /** Pure: the largest power of two that still leaves the longer side at [maxSide] or more. */
     fun sampleSize(width: Int, height: Int, maxSide: Int): Int {

@@ -109,7 +109,7 @@ internal class MessageStore(context: Context) {
             }
         }
         count(Telephony.Sms.CONTENT_URI, "read = 0 AND type = ${Telephony.Sms.MESSAGE_TYPE_INBOX}")
-        count(Telephony.Mms.CONTENT_URI, "read = 0 AND msg_box = ${Telephony.Mms.MESSAGE_BOX_INBOX}")
+        count(Telephony.Mms.CONTENT_URI, "read = 0 AND msg_box = ${Telephony.Mms.MESSAGE_BOX_INBOX} AND ${MmsStore.IS_MESSAGE}")
         return counts
     }
 

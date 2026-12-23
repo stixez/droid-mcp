@@ -85,9 +85,11 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 | `search_messages` | SMS and MMS messages whose text contains a keyword | `query` (required)<br>`limit` (1-100, default 10) |
 | `send_message` | Send an SMS and wait up to 15 s for the radio to confirm each part | `to` (required, phone number)<br>`body` (required) |
 | `get_message_attachment` | A picture from an MMS as an image content block, or the text of a contact card or note. Videos and sound aren't supported. | `attachment_id` (required, from a message's `attachments`) |
-| `send_mms` | Send a picture, video, sound or contact card, or one message to a group, and wait up to 90 s for the carrier. Pictures are scaled down to the carrier's limit and sent as JPEG without their metadata, location included; a GIF that fits goes as it is. | `to` (required, array of phone numbers; more than one makes a group)<br>`body`<br>`attachment_path`<br>`subject`<br>(`body` or `attachment_path` is required) |
+| `send_mms` | Send a picture, video, sound or contact card, or one message to a group, and wait up to 50 s for the carrier. Pictures are scaled down to the carrier's limit and sent as JPEG without their metadata, location included; a GIF that fits goes as it is. | `to` (required, array of phone numbers; more than one makes a group)<br>`body`<br>`attachment_path`<br>`subject`<br>(`body` or `attachment_path` is required) |
 
-`send_message` rejects malformed phone numbers. A radio-reported failure is an error. If no confirmation arrives within 15 s, the call still succeeds, with `sent: false` and `status: "timeout"`: the message may still arrive, so don't resend it automatically. A confirmed send returns `sent: true` and `status: "sent"`. `send_mms` does the same with its 90 s.
+`send_message` rejects malformed phone numbers. A radio-reported failure is an error. If no confirmation arrives within 15 s, the call still succeeds, with `sent: false` and `status: "timeout"`: the message may still arrive, so don't resend it automatically. A confirmed send returns `sent: true` and `status: "sent"`. `send_mms` does the same with its 50 s.
+
+`list_conversations` and `get_message_attachment` need `read_messages` to be allowed for the same client, `send_mms` needs `send_message`, and its `attachment_path` needs `read_file` (`droid-mcp-files`).
 
 `send_mms` needs mobile data and a carrier that supports MMS. RCS chats aren't in Android's message store, so none of these tools see them. The module adds a content provider (`<applicationId>.droidmcp.mms`, not exported) that hands an outgoing MMS to Android.
 

@@ -44,6 +44,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.readByteArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -271,6 +272,9 @@ class HttpTransport(
     /** Files being sent or received right now. */
     val activeTransfers: Int get() = runningTransfers.get()
 
+    /** An upload that sends nothing for this long is given up: a computer that just vanished never closes it. */
+    internal var uploadStallMs = STALL_SECONDS * 1_000L
+
     /** Open subscriptions, oldest first. Guarded by itself. */
     private val listeners = LinkedHashSet<Listener>()
 
@@ -318,6 +322,8 @@ class HttpTransport(
                 // HTTP/1.1 only. With HTTP/2 on, Netty negotiates ALPN over HTTPS and drops clients
                 // that offer none (Node's https module, openssl s_client) right after the handshake.
                 enableHttp2 = false
+                // Ktor's 10 s would end a long download at the first Wi-Fi hiccup.
+                responseWriteTimeoutSeconds = STALL_SECONDS
                 if (tlsConfig == null) {
                     connector {
                         host = this@HttpTransport.host
@@ -516,8 +522,18 @@ class HttpTransport(
 
     private suspend fun sendFile(call: ApplicationCall, link: TransferLinks.Link, download: FileDownload) =
         transfer(link, "files/download") {
+            // One range is enough to resume a broken download. If-Range has nothing to compare with here.
+            val asked = call.request.header(HttpHeaders.Range)?.takeIf { call.request.header(HttpHeaders.IfRange) == null }
+                ?.let(::parseRangesSpecifier)?.takeIf { it.unit == RangeUnits.Bytes.unitToken && it.ranges.size == 1 }
+            val range = asked?.mergeToSingle(download.size)
+            if (asked != null && range == null) {
+                call.response.header(HttpHeaders.ContentRange, "bytes */${download.size}")
+                val message = "The file has only ${download.size} bytes"
+                respondError(call, HttpStatusCode.RequestedRangeNotSatisfiable, message)
+                return@transfer message
+            }
             val input = try {
-                withContext(Dispatchers.IO) { download.open() }
+                openOrClose(download.open) { it.close() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -532,10 +548,15 @@ class HttpTransport(
                 )
                 call.response.header(HttpHeaders.CacheControl, "no-store")
                 call.response.header("X-Content-Type-Options", "nosniff")
+                call.response.header(HttpHeaders.AcceptRanges, RangeUnits.Bytes.unitToken)
+                if (range != null) call.response.header(HttpHeaders.ContentRange, "bytes ${range.first}-${range.last}/${download.size}")
+                val length = if (range == null) download.size else range.last - range.first + 1
+                val status = if (range == null) HttpStatusCode.OK else HttpStatusCode.PartialContent
                 val type = runCatching { ContentType.parse(download.mimeType) }.getOrDefault(ContentType.Application.OctetStream)
-                call.respondBytesWriter(type, HttpStatusCode.OK, download.size) {
+                call.respondBytesWriter(type, status, length) {
+                    if (range != null) withContext(Dispatchers.IO) { input.skipFully(range.first) }
                     val buffer = ByteArray(TRANSFER_BUFFER)
-                    var left = download.size
+                    var left = length
                     while (left > 0) {
                         if (!mayUse(link)) error("access was withdrawn")
                         val read = withContext(Dispatchers.IO) { input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt()) }
@@ -567,7 +588,7 @@ class HttpTransport(
         try {
             transfer(link, "files/upload") {
                 val target = try {
-                    withContext(Dispatchers.IO) { upload.open(size) }
+                    openOrClose({ upload.open(size) }) { it.abort() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -601,7 +622,8 @@ class HttpTransport(
             val buffer = ByteArray(TRANSFER_BUFFER)
             var received = 0L
             while (true) {
-                val read = body.readAvailable(buffer)
+                val read = withTimeoutOrNull(uploadStallMs) { body.readAvailable(buffer) }
+                    ?: error("nothing arrived for ${uploadStallMs / 1_000} s, after $received of $size bytes")
                 if (read < 0) break
                 received += read
                 if (received > size) error("more data arrived than announced")
@@ -991,6 +1013,7 @@ class HttpTransport(
         private const val BASE64_PREFIX = "=?base64?"
         private const val BASE64_SUFFIX = "?="
         private const val TRANSFER_BUFFER = 64 * 1024
+        private const val STALL_SECONDS = 60
         /** A host name or address with an optional port, as `Host` carries it. */
         private val PLAIN_HOST = Regex("(?:[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+])(?::\\d{1,5})?")
         /** Messages a slow subscription reader can fall behind by before the oldest are dropped. */
