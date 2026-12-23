@@ -21,7 +21,7 @@
     <string name="tools_read_only_title">Nur-lesen-Modus</string>
     <string name="tools_read_only_subtitle">Clients können schauen, aber nichts senden, ändern oder löschen.</string>
     <string name="tools_file_writes_title">Dateiänderungen erlauben</string>
-    <string name="tools_file_writes_subtitle">Fügt Tools hinzu, die Dateien im gemeinsamen Speicher schreiben, verschieben und löschen.</string>
+    <string name="tools_file_writes_subtitle">Fügt Tools hinzu, die Dateien im gemeinsamen Speicher schreiben, empfangen, verschieben und löschen.</string>
 
     <!-- Group cards -->
     <plurals name="tools_group_needs_permission">

@@ -23,6 +23,7 @@ By default the server listens on every interface, so anyone on the same Wi-Fi ca
 | Reuse a leaked token | `rotateToken()`, or revoke one client's token (`revokeClient`). |
 | One client reaches more than it should | `restrictClientTools` limits each paired client to the tools you choose; others are hidden and refused. `confirmClientToolCalls` can make one client ask first for every call. |
 | Reach the server over a network it shouldn't serve | `acceptConnectionsOn` refuses requests by the local address they arrived on (403), before the token is checked. |
+| Use someone else's file link | `/files/{id}` needs the token like `/mcp` does, and answers only the client the link was made for. Ids are random, last 10 minutes, and an upload id works once. The tool that made the link, and `read_file` or `write_file`, are checked again on use. Each transfer is in the audit log. |
 | Reach files outside shared storage | Paths are resolved, symlinks included, and refused outside external storage. Write tools are opt-in. See [Files](TOOLS.md#files). |
 | Change things on an observe-only setup | `readOnly = true` lists and runs only read-only tools. |
 | Call a tool you didn't mean to expose | `setDisabledTools` hides it from listing and calling; its resources and prompts disappear too. |
@@ -53,6 +54,8 @@ Web pages, messages, notifications, the clipboard and screen text can contain in
 - **Screen control is never pre-approved for good.** In the droid-mcp app, approvals can be remembered for an hour or always, but tools that tap, type or press notification buttons get at most an hour, with a warning in the dialog. Driving the screen reaches every app, so an agent allowed it could open a messaging app and press Send, getting around the approval on `send_message`. Entries saved by older versions are removed.
 - **Calls ask every time.** In the droid-mcp app, `make_call` needs an OK on the phone for each call, even with "Ask before risky actions" off, and can't be remembered. The tool itself refuses emergency numbers, written with or without a `+`, short numbers the phone can't look up, and codes with `*` or `#`, which can change carrier settings such as call forwarding.
 - **Confirm on the client:** `ToolCallConfirmer.viaClientElicitation(fallback)` asks the desktop user through MCP elicitation, for clients that support it. It catches a misled model, not a compromised client; for that, confirm on the phone.
+
+- **Texts and pictures leave by MMS too.** `send_mms` can send a file from shared storage to any number, so it's approved like `send_message`. Pictures are re-encoded first, which drops location and other metadata; GIFs, videos, sound and contact cards go as they are.
 
 ## What the host app owns
 

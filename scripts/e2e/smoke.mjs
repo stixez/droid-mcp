@@ -7,6 +7,7 @@
 // client. Exits non-zero on the first failure. Needs Node 18+ (fetch).
 
 import { spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 
 const [url, token] = process.argv.slice(2)
 if (!url || !token) {
@@ -116,6 +117,48 @@ check(call && !call.isError, 'tools/call get_device_info succeeds')
 const info = call.structuredContent ?? JSON.parse(call.content?.[0]?.text ?? '{}')
 check(typeof info.sdk_version === 'number' && info.sdk_version >= 28, `device: ${info.manufacturer} ${info.model}, API ${info.sdk_version}`)
 
+/** Calls a tool that must succeed; returns its structured result and the content blocks. */
+async function use(name, args = {}) {
+  const { result } = await send('tools/call', { name, arguments: args })
+  if (!result || result.isError) fail(`${name}: ${result?.content?.[0]?.text}`)
+  return { ...result.structuredContent, content: result.content }
+}
+
+// Tools that load classes by name are the first to break in a minified build.
+if (process.env.E2E_PICTURE) {
+  const picture = { image_path: `/sdcard/Download/${process.env.E2E_PICTURE}` }
+  const seen = await use('recognize_text', picture)
+  check(/droid\s*mcp/i.test(seen.text ?? ''), `recognize_text reads the picture: ${JSON.stringify(seen.text)}`)
+  await use('label_image', picture)
+  await use('detect_faces', picture)
+  check(true, 'label_image and detect_faces run')
+}
+const qr = await use('generate_qr_code', { text: 'droid-mcp e2e' })
+check(qr.content.some((c) => c.type === 'image'), 'generate_qr_code returns an image')
+
+// Files both ways, through the temporary addresses.
+{
+  const file = { method: 'GET', headers: { authorization: `Bearer ${token}` } }
+  const path = `/sdcard/Download/droid-mcp-e2e-${Date.now()}.bin`
+  const bytes = randomBytes(5 * 1024 * 1024 + 17)
+  const up = await use('create_upload_link', { path })
+  check(new URL(up.url).origin === new URL(url).origin, 'the upload address is the one this client uses')
+  const anonymousPut = await fetch(up.url, { method: 'PUT', body: bytes.subarray(0, 100) })
+  check(anonymousPut.status === 401, `the address is refused without the token (${anonymousPut.status})`)
+  const put = await fetch(up.url, { ...file, method: 'PUT', body: bytes })
+  const saved = await put.json()
+  check(put.status === 201 && saved.size_bytes === bytes.length, `uploads ${saved.size_bytes} bytes (${put.status})`)
+  const again = await fetch(up.url, { ...file, method: 'PUT', body: bytes.subarray(0, 100) })
+  check(again.status === 404, `an upload address works once (${again.status})`)
+  const down = await use('create_download_link', { path })
+  check(down.size_bytes === bytes.length, 'create_download_link knows the size')
+  const got = Buffer.from(await (await fetch(down.url, file)).arrayBuffer())
+  check(got.equals(bytes), 'downloads the same bytes')
+  await use('delete_file', { path })
+  const gone = await fetch(down.url, file)
+  check(gone.status === 410, `a deleted file is gone (${gone.status})`)
+}
+
 const missing = await send('tools/call', { name: 'no_such_tool', arguments: {} }, { allowError: true })
 check(missing.error || missing.result?.isError, 'an unknown tool is an error, not a crash')
 
@@ -193,6 +236,11 @@ if (process.env.E2E_ADB && inbox) {
     latest = (await send('resources/read', { uri: inbox.uri })).result?.contents?.[0]?.text ?? ''
   }
   check(latest.includes(marker), 'the inbox resource shows the new message')
+  const { conversations } = await use('list_conversations')
+  const thread = conversations.find((c) => c.participants.some((p) => p.includes('5550100')))
+  check(thread?.last_message?.body === marker && thread.is_group === false, 'list_conversations shows it as the last message')
+  const { messages } = await use('read_messages', { thread_id: thread.thread_id, limit: 1 })
+  check(messages[0]?.body === marker && messages[0].type === 'sms', 'read_messages reads the conversation')
 }
 
 const get = await fetch(url, { method: 'GET', headers: { authorization: `Bearer ${token}` } })

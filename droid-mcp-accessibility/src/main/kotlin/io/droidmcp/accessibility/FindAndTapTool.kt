@@ -38,6 +38,7 @@ class FindAndTapTool(private val context: Context) : McpTool {
         ToolParameter("match", "The value to match against (matched per `match_kind`).", ParameterType.STRING, required = true),
         ToolParameter("match_kind", "What to match against: 'text' (text + contentDescription substring, default), 'desc' (contentDescription substring), 'id' (exact view-id resource name), 'class' (exact node class name like android.widget.Button).", ParameterType.STRING, required = false, enumValues = listOf("text", "desc", "id", "class")),
         ToolParameter("case_insensitive", "Case-insensitive matching for substring kinds. Default true.", ParameterType.BOOLEAN, required = false),
+        RETURN_CHANGES_PARAM,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
@@ -45,9 +46,12 @@ class FindAndTapTool(private val context: Context) : McpTool {
         string("view_id", nullable = true)
         string("class", nullable = true)
         string("match_kind")
+        screenChangesField()
     }
 
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }
+
+    private suspend fun act(params: Map<String, Any>): ToolResult {
         if (!AccessibilityServiceHolder.isConnected()) {
             return ToolResult.error("accessibility_not_enabled", null)
         }

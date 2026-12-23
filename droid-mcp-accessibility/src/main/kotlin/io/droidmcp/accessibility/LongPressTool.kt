@@ -29,6 +29,7 @@ class LongPressTool(private val context: Context) : McpTool {
         ToolParameter("x", "Screen X coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
         ToolParameter("y", "Screen Y coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
         ToolParameter("duration_ms", "Hold duration in milliseconds (100-5000, default 800).", ParameterType.INTEGER, required = false, minimum = 100.0, maximum = 5000.0),
+        RETURN_CHANGES_PARAM,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
@@ -36,9 +37,12 @@ class LongPressTool(private val context: Context) : McpTool {
         number("x")
         number("y")
         integer("duration_ms")
+        screenChangesField()
     }
 
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }
+
+    private suspend fun act(params: Map<String, Any>): ToolResult {
         val svc = AccessibilityServiceHolder.service
             ?: return ToolResult.error("accessibility_not_enabled", null)
         val x = (params["x"] as? Number)?.toFloat()

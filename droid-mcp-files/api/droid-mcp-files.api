@@ -18,6 +18,28 @@ public final class io/droidmcp/files/CreateDirectoryTool : io/droidmcp/core/McpT
 	public fun getParameters ()Ljava/util/List;
 }
 
+public final class io/droidmcp/files/CreateDownloadLinkTool : io/droidmcp/core/McpTool {
+	public fun <init> ()V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
+public final class io/droidmcp/files/CreateUploadLinkTool : io/droidmcp/core/McpTool {
+	public fun <init> ()V
+	public fun <init> (Landroid/content/Context;)V
+	public synthetic fun <init> (Landroid/content/Context;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
 public final class io/droidmcp/files/DeleteFileTool : io/droidmcp/core/McpTool {
 	public fun <init> ()V
 	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

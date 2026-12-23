@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# End-to-end check on a running emulator or phone: installs the debug app, serves over HTTP and
-# then HTTPS, and talks MCP to it from this computer through adb forward (smoke.mjs).
+# End-to-end check on a running emulator or phone: installs the app, serves over HTTP and then
+# HTTPS, and talks MCP to it from this computer through adb forward (smoke.mjs).
 #
-#   ./gradlew :app:assembleDebug && scripts/e2e/run.sh
+#   ./gradlew :app:assembleMinified && scripts/e2e/run.sh
+#
+# The minified build is the release build with a test receiver, so this also catches what R8 breaks.
+# For the debug build: APK=app/build/outputs/apk/debug/app-debug.apk scripts/e2e/run.sh
 #
 # Needs adb, node 18+, curl and openssl. ADB and APK override the defaults; HTTP_PORT and
 # HTTPS_PORT are the computer's ends of the forwards to the phone's 8080 and 8443.
@@ -10,7 +13,7 @@
 set -euo pipefail
 
 ADB=${ADB:-adb}
-APK=${APK:-app/build/outputs/apk/debug/app-debug.apk}
+APK=${APK:-app/build/outputs/apk/minified/app-minified.apk}
 HTTP_PORT=${HTTP_PORT:-18080}
 HTTPS_PORT=${HTTPS_PORT:-18443}
 PKG=io.droidmcp.app.debug
@@ -18,18 +21,25 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"; "$ADB" forward --remove "tcp:$HTTP_PORT" >/dev/null 2>&1; "$ADB" forward --remove "tcp:$HTTPS_PORT" >/dev/null 2>&1 || true' EXIT
 TOKEN=$(openssl rand -hex 24)
+# adb.exe needs a Windows path when this runs in Git Bash.
+native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
 "$ADB" wait-for-device
 "$ADB" install -r -g "$APK"
+# A picture with text in it, for the ML Kit tools. Inside the shared folder every Android can read.
+# Only the name goes in the variable: Git Bash would rewrite a path.
+export E2E_PICTURE=droid-mcp-e2e.png
+MSYS_NO_PATHCONV=1 "$ADB" push "$(native "$HERE/text.png")" "/sdcard/Download/$E2E_PICTURE" >/dev/null
 # Android starts the server's foreground service only while the app is in front.
 "$ADB" shell am start -W -n "$PKG/io.droidmcp.app.MainActivity" >/dev/null
 "$ADB" forward "tcp:$HTTP_PORT" tcp:8080 >/dev/null
 "$ADB" forward "tcp:$HTTPS_PORT" tcp:8443 >/dev/null
 
-# Sets the token and scheme and restarts the server (debug builds only; see E2eReceiver).
+# Sets the token and scheme, allows file changes without asking, and restarts the server (test
+# builds only; see E2eReceiver).
 serve() {
   "$ADB" shell am broadcast -n "$PKG/io.droidmcp.app.debug.E2eReceiver" \
-    --es token "$TOKEN" --ez tls "$1" >/dev/null
+    --es token "$TOKEN" --ez tls "$1" --ez unattended true >/dev/null
 }
 
 # Waits until the server answers on $1 without a token (401), i.e. it's up with that scheme.

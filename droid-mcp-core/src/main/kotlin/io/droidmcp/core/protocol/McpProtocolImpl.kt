@@ -9,6 +9,7 @@ import io.droidmcp.core.ElicitationSink
 import io.droidmcp.core.McpPrompt
 import io.droidmcp.core.McpResource
 import io.droidmcp.core.McpTool
+import io.droidmcp.core.FileTransfer
 import io.droidmcp.core.ProgressSink
 import io.droidmcp.core.ProgressUpdate
 import io.droidmcp.core.PromptRegistry
@@ -19,6 +20,8 @@ import io.droidmcp.core.ToolAnnotations
 import io.droidmcp.core.ToolCallAudit
 import io.droidmcp.core.ToolRegistry
 import io.droidmcp.core.ToolResult
+import io.droidmcp.core.TransferLink
+import io.droidmcp.core.TransferOffers
 import io.droidmcp.core.missingArguments
 import io.droidmcp.core.runProvider
 import kotlinx.coroutines.CancellationException
@@ -129,7 +132,22 @@ class McpProtocolImpl(
 
     /** Tools [clientLabel] can see: enabled, read-only in read-only mode, and allowed by [clientPolicy]. */
     private fun visibleTools(clientLabel: String?): List<McpTool> =
-        registry.listEnabledTools().filter { (!readOnly || it.annotations.readOnlyHint) && allowedFor(clientLabel, it) }
+        registry.listEnabledTools().filter { servesTo(clientLabel, it) }
+
+    /** Read-only in read-only mode, and allowed by [clientPolicy]. */
+    private fun servesTo(clientLabel: String?, tool: McpTool): Boolean =
+        (!readOnly || tool.annotations.readOnlyHint) && allowedFor(clientLabel, tool)
+
+    /** Whether [clientLabel] can use every one of [toolNames] now. */
+    internal fun canUse(clientLabel: String?, toolNames: Set<String>): Boolean =
+        toolNames.all { name -> registry.isEnabled(name) && registry.getTool(name)?.let { servesTo(clientLabel, it) } == true }
+
+    /** Audits a finished transfer on an address made by [offerTransfer][io.droidmcp.core.offerTransfer]. */
+    internal fun auditTransfer(name: String, clientLabel: String?, arguments: Map<String, Any>, error: String?, durationMs: Long) =
+        recordAudit(
+            name, clientLabel, ToolSchemas.toJsonElement(arguments).toString(),
+            if (error == null) ToolResult.success(emptyMap()) else ToolResult.error(error), durationMs,
+        )
 
     private fun allowedFor(clientLabel: String?, tool: McpTool): Boolean {
         val policy = clientPolicy ?: return true
@@ -201,7 +219,8 @@ class McpProtocolImpl(
      * [clientStillValid] says whether the token that authenticated this request still works; a
      * tool's question is only parked for the client while it does. [legacy] serves the request to a
      * client from before 2026-07-28: `initialize` and `ping` work, no envelope is needed, and tools
-     * can't ask the user anything ([elicit][io.droidmcp.core.elicit] returns null).
+     * can't ask the user anything ([elicit][io.droidmcp.core.elicit] returns null). [offerTransfer]
+     * makes the addresses tools hand out with [offerTransfer][io.droidmcp.core.offerTransfer].
      */
     internal suspend fun handleParsed(
         element: JsonElement,
@@ -209,6 +228,7 @@ class McpProtocolImpl(
         outbound: McpOutbound?,
         clientStillValid: () -> Boolean = { true },
         legacy: Boolean = false,
+        offerTransfer: ((toolName: String, transfer: FileTransfer) -> TransferLink)? = null,
     ): String {
         if (element is JsonArray) {
             return jsonRpcError(null, -32600, "Batch requests are not supported")
@@ -267,7 +287,7 @@ class McpProtocolImpl(
             when (method) {
                 "server/discover" -> handleDiscover(id)
                 "tools/list" -> handleToolsList(id, clientLabel)
-                "tools/call" -> handleToolsCall(id, params, clientLabel, envelope, outbound, clientStillValid)
+                "tools/call" -> handleToolsCall(id, params, clientLabel, envelope, outbound, clientStillValid, offerTransfer)
                 "resources/list" -> handleResourcesList(id, params, clientLabel)
                 "resources/templates/list" -> handleResourceTemplatesList(id, clientLabel)
                 "resources/read" -> handleResourcesRead(id, params, clientLabel)
@@ -704,7 +724,7 @@ class McpProtocolImpl(
             put("arguments", ToolSchemas.toJsonElement(params))
         }.toString()
         val result = try {
-            registry.executeTool(name, params, clientLabel)
+            registry.executeTool(name, params, clientLabel) { servesTo(clientLabel, it) }
         } catch (e: CancellationException) {
             // The tool may already have read data, so a cut-short completion is still audited.
             recordAudit(COMPLETION_COMPLETE, clientLabel, argumentsJson, ToolResult.error("cancelled", "completion cancelled"), (System.nanoTime() - startedAt) / 1_000_000)
@@ -786,6 +806,7 @@ class McpProtocolImpl(
         envelope: McpEnvelope.Request,
         outbound: McpOutbound?,
         clientStillValid: () -> Boolean,
+        offerTransfer: ((toolName: String, transfer: FileTransfer) -> TransferLink)?,
     ): String {
         val toolName = (params["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content
             ?: throw InvalidParamsException("missing or non-string tool name")
@@ -821,8 +842,9 @@ class McpProtocolImpl(
         val call = ToolCall(clientLabel, toolName, argumentsObject ?: JsonObject(emptyMap()), argumentsJson, clientStillValid)
         var context: CoroutineContext = ProgressSink { update -> call.progress?.invoke(update) }
         if (envelope.formElicitation) context += ElicitationSink { message, schema -> call.ask(message, schema) }
+        if (offerTransfer != null) context += TransferOffers { offerTransfer(toolName, it) }
         call.job = callScope.async(context, start = CoroutineStart.LAZY) {
-            registry.executeTool(toolName, arguments, clientLabel) { clientStillValid() && allowedFor(clientLabel, it) }
+            registry.executeTool(toolName, arguments, clientLabel) { clientStillValid() && servesTo(clientLabel, it) }
         }
         return serveToolCall(call, id, params, outbound)
     }

@@ -183,7 +183,7 @@ class ToolRegistry(
         return try {
             // withTimeout inside withContext(IO) so the deadline runs on a real-time clock even
             // when the caller sits on a virtual-time test dispatcher.
-            withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO + ToolAccess { other -> other !in disabled && tools[other]?.let(stillAllowed) == true }) {
                 withTimeoutOrNull(toolTimeoutMs) { tool.execute(params) }
             } ?: ToolResult.error("tool_timeout", "Tool '$name' timed out after ${toolTimeoutMs}ms")
         } catch (e: CancellationException) {

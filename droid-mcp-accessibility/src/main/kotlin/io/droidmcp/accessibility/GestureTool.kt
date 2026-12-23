@@ -39,16 +39,20 @@ class GestureTool(private val context: Context) : McpTool {
     override val parameters = listOf(
         ToolParameter("points", "Array of [x, y] integer screen coordinates the stroke walks through, in order. Minimum 2 points (start, end). Each entry must be a 2-element array of non-negative numbers; malformed entries reject the entire call.", ParameterType.ARRAY, required = true),
         ToolParameter("duration_ms", "Duration of the stroke in milliseconds (10-3000, default 300).", ParameterType.INTEGER, required = false, minimum = 10.0, maximum = 3000.0),
+        RETURN_CHANGES_PARAM,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         integer("points")
         integer("duration_ms")
+        screenChangesField()
     }
 
     @Suppress("UNCHECKED_CAST")
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }
+
+    private suspend fun act(params: Map<String, Any>): ToolResult {
         val svc = AccessibilityServiceHolder.service ?: return ToolResult.error(notConnectedError())
 
         val raw = params["points"] as? List<*>

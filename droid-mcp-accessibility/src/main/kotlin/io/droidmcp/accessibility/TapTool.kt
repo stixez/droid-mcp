@@ -28,15 +28,19 @@ class TapTool(private val context: Context) : McpTool {
     override val parameters = listOf(
         ToolParameter("x", "Screen X coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
         ToolParameter("y", "Screen Y coordinate in pixels.", ParameterType.NUMBER, required = true, minimum = 0.0),
+        RETURN_CHANGES_PARAM,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         number("x")
         number("y")
+        screenChangesField()
     }
 
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }
+
+    private suspend fun act(params: Map<String, Any>): ToolResult {
         val svc = AccessibilityServiceHolder.service
             ?: return ToolResult.error("accessibility_not_enabled", null)
         val x = (params["x"] as? Number)?.toFloat()

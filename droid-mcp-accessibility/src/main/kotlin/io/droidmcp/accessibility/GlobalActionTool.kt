@@ -31,14 +31,18 @@ class GlobalActionTool(private val context: Context) : McpTool {
     override val description = "Press a system button or open a system surface: back, home, recents, notifications, quick_settings, power_dialog, lock_screen or screenshot."
     override val parameters = listOf(
         ToolParameter("action", "One of: back, home, recents, notifications, quick_settings, power_dialog, lock_screen, screenshot.", ParameterType.STRING, required = true, enumValues = listOf("back", "home", "recents", "notifications", "quick_settings", "power_dialog", "lock_screen", "screenshot")),
+        RETURN_CHANGES_PARAM,
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
         boolean("success")
         string("action")
+        screenChangesField()
     }
 
-    override suspend fun execute(params: Map<String, Any>): ToolResult {
+    override suspend fun execute(params: Map<String, Any>): ToolResult = ScreenChanges.around(params) { act(params) }
+
+    private suspend fun act(params: Map<String, Any>): ToolResult {
         val svc = AccessibilityServiceHolder.service ?: return ToolResult.error(notConnectedError())
         val name = (params["action"] as? String)?.lowercase()
             ?: return ToolResult.error("action is required")

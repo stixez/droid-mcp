@@ -19,7 +19,7 @@
     <string name="tools_read_only_title">只读模式</string>
     <string name="tools_read_only_subtitle">客户端可以查看，但不能发送、更改或删除任何内容。</string>
     <string name="tools_file_writes_title">允许更改文件</string>
-    <string name="tools_file_writes_subtitle">添加可在共享存储中写入、移动和删除文件的工具。</string>
+    <string name="tools_file_writes_subtitle">添加可在共享存储中写入、接收、移动和删除文件的工具。</string>
 
     <!-- Group cards -->
     <plurals name="tools_group_needs_permission">
