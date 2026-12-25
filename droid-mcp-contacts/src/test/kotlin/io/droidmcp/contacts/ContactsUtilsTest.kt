@@ -66,6 +66,23 @@ class ContactsUtilsTest {
         assertThat(ContactsUtils.samePhone("()", "--")).isFalse()
     }
 
+    @Test
+    fun `a search reads as a number only without letters`() {
+        assertThat(ContactsUtils.phoneQueryDigits("091/234-567")).isEqualTo("091234567")
+        assertThat(ContactsUtils.phoneQueryDigits(" +385 (91) 234-5678 ")).isEqualTo("385912345678")
+        assertThat(ContactsUtils.phoneQueryDigits("0100")).isEqualTo("0100")
+        assertThat(ContactsUtils.phoneQueryDigits("54")).isNull()
+        assertThat(ContactsUtils.phoneQueryDigits("Studio 54123")).isNull()
+        assertThat(ContactsUtils.phoneQueryDigits("ann@example.com")).isNull()
+    }
+
+    @Test
+    fun `search needs a query`() = runTest {
+        val tool = SearchContactsTool(mockk(relaxed = true))
+        assertThat(tool.execute(emptyMap()).errorMessage).isEqualTo("query is required")
+        assertThat(tool.execute(mapOf("query" to " ")).errorMessage).isEqualTo("query must not be blank")
+    }
+
     private suspend fun update(vararg params: Pair<String, Any>): ToolResult =
         UpdateContactTool(mockk(relaxed = true)).execute(mapOf(*params))
 

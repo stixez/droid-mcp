@@ -65,7 +65,7 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `search_contacts` | Contacts whose display name contains the query | `query` (required)<br>`limit` (1-100, default 10) |
+| `search_contacts` | Contacts whose name, phone number or email address contains the query, name matches first. Numbers match in any formatting, with or without the country code. | `query` (required)<br>`limit` (1-100, default 10) |
 | `read_contact` | Full details for one contact | `contact_id` (required, integer) |
 | `list_contacts` | Paginated contact list | `limit` (1-100, default 50)<br>`offset` (≥ 0, default 0) |
 | `create_contact` | Add a contact to the local device account. Returns `contact_id` (usable with `read_contact`) and `raw_contact_id`. | `name` (required)<br>`phone`<br>`phone_type` (`mobile`/`home`/`work`/`other`, default `mobile`)<br>`email`<br>`email_type` (`home`/`work`/`other`, default `home`) |

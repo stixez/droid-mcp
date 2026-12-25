@@ -25,6 +25,9 @@ internal object ContactsUtils {
     // characters). The digit count is checked separately so "((((" is rejected.
     private val phoneCharset = Regex("^\\+?[0-9\\s\\-().*#,;]+$")
 
+    // What a search accepts as a number: the slash of "091/234-567" too.
+    private val phoneQueryCharset = Regex("^\\+?[0-9\\s\\-().*#,;/]+$")
+
     // Deliberately loose: one @, no whitespace, a dot in the domain. The provider stores any string.
     private val emailShape = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
@@ -48,8 +51,21 @@ internal object ContactsUtils {
      * "+1 555-0100" matches "15550100" but not "5550100".
      */
     fun samePhone(a: String, b: String): Boolean {
-        val digitsA = a.filter { it.isDigit() }
-        val digitsB = b.filter { it.isDigit() }
+        val digitsA = digits(a)
+        val digitsB = digits(b)
         return digitsA.isNotEmpty() && digitsA == digitsB
+    }
+
+    /** Only the digits of [number]. */
+    fun digits(number: String): String = number.filter { it.isDigit() }
+
+    /**
+     * The digits to look for when a search [query] reads as (part of) a phone number: only digits and
+     * the punctuation numbers are written with, at least 3 digits. Null for anything else, so "Studio 54"
+     * and "4you" stay name searches.
+     */
+    fun phoneQueryDigits(query: String): String? {
+        if (!phoneQueryCharset.matches(query.trim())) return null
+        return digits(query).takeIf { it.length >= 3 }
     }
 }
