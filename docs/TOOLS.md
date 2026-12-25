@@ -54,11 +54,13 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 | `read_calendar` | Events in a date range, including occurrences of recurring events and multi-day events | `start_date` (required, YYYY-MM-DD)<br>`end_date` (YYYY-MM-DD, default `start_date`)<br>`limit` (1-100, default 10) |
 | `search_events` | Events whose title or description contains a keyword. A recurring event is returned once, not per occurrence. | `query` (required)<br>`limit` (1-100, default 10) |
 | `list_calendars` | Calendars on the device: id, name, account, color, whether events can be added, and which one `create_event` uses by default | `writable_only` (default false) |
-| `create_event` | Create an event | `title` (required)<br>`start` (required, YYYY-MM-DD HH:mm)<br>`end` (required, YYYY-MM-DD HH:mm)<br>`location`<br>`description`<br>`calendar_id` (integer from `list_calendars`, default: primary writable calendar) |
+| `create_event` | Create an event, once or repeating | `title` (required)<br>`start` (required, YYYY-MM-DD HH:mm, or YYYY-MM-DD for all-day)<br>`end` (required, same format; exclusive for all-day)<br>`location`<br>`description`<br>`calendar_id` (integer from `list_calendars`, default: primary writable calendar)<br>`all_day` (default false)<br>`repeat` (`daily`/`weekly`/`monthly`/`yearly`)<br>`repeat_interval` (1-99, default 1)<br>`repeat_days` (with `weekly`, e.g. `mon,wed`)<br>`repeat_until` (YYYY-MM-DD, inclusive) or `repeat_count` (1-999)<br>`reminder_minutes` (0-40320) |
 | `update_event` | Change an event. Only the fields passed are written. | `event_id` (required, ≥ 1)<br>`title`<br>`description`<br>`location`<br>`start` (YYYY-MM-DD HH:mm, or YYYY-MM-DD for all-day)<br>`end` (same format; exclusive for all-day)<br>`all_day` (changing it needs both `start` and `end`) |
-| `delete_event` | Delete an event. For a recurring event this deletes the whole series. | `event_id` (required, ≥ 1) |
+| `delete_event` | Delete an event. For a recurring event this deletes the whole series, or one occurrence with `occurrence_start`. | `event_id` (required, ≥ 1)<br>`occurrence_start` (the `start` from `read_calendar`) |
 
 `update_event` and `delete_event` return an error when the event doesn't exist (so a second delete reports not-found) or its calendar is read-only. When `update_event` gets only one of `start`/`end`, it checks the new value against the event's stored other end. For a recurring event it can change the title, description and location (for every occurrence) but not the times.
+
+`create_event` refuses repeats that contradict each other, and `repeat_days` without the day of `start`. Without `repeat_until` or `repeat_count` an event repeats forever. `read_calendar` and `search_events` say which events are `recurring`.
 
 ## Contacts
 

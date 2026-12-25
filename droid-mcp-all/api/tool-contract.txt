@@ -148,10 +148,20 @@ create_event  [destructive]
   location: string
   description: string
   calendar_id: integer
+  all_day: boolean
+  repeat: string enum=daily|weekly|monthly|yearly
+  repeat_interval: integer min=1 max=99
+  repeat_days: string
+  repeat_until: string
+  repeat_count: integer min=1 max=999
+  reminder_minutes: integer min=0 max=40320
   => event_id: integer|null
   => title: string
   => start: string
   => end: string
+  => all_day: boolean
+  => recurrence_rule?: string
+  => reminder_set?: boolean
 
 create_reminder  [destructive]
   title: string required
@@ -189,10 +199,12 @@ delete_contact  [destructive, idempotent]
 
 delete_event  [destructive, idempotent]
   event_id: integer required min=1
+  occurrence_start: string
   => event_id: integer
   => deleted: boolean
   => title: string|null
   => was_recurring: boolean
+  => occurrence_start?: string
 
 delete_file  [destructive]
   path: string required
@@ -1220,6 +1232,7 @@ read_calendar  [readOnly, idempotent]
   => events[].location: string|null
   => events[].description: string|null
   => events[].all_day: boolean
+  => events[].recurring: boolean
   => count: integer
 
 read_call_log  [readOnly, idempotent]
@@ -1488,6 +1501,7 @@ search_events  [readOnly, idempotent]
   => events[].location: string|null
   => events[].description: string|null
   => events[].all_day: boolean
+  => events[].recurring: boolean
   => count: integer
   => query: string
 

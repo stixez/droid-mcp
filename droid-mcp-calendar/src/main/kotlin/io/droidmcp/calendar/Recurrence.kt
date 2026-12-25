@@ -1,0 +1,116 @@
+package io.droidmcp.calendar
+
+import io.droidmcp.core.support.StrictDates
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+/** How `create_event` repeats an event: its `repeat*` parameters, turned into an iCalendar `RRULE`. */
+internal object Recurrence {
+
+    /** Accepted `repeat` values, mapped to `FREQ`. */
+    val FREQUENCIES: Map<String, String> = linkedMapOf(
+        "daily" to "DAILY",
+        "weekly" to "WEEKLY",
+        "monthly" to "MONTHLY",
+        "yearly" to "YEARLY",
+    )
+
+    const val MAX_INTERVAL = 99
+    const val MAX_COUNT = 999
+
+    private class Day(val short: String, val full: String, val rrule: String, val calendarDay: Int)
+
+    private val DAYS = listOf(
+        Day("mon", "monday", "MO", Calendar.MONDAY),
+        Day("tue", "tuesday", "TU", Calendar.TUESDAY),
+        Day("wed", "wednesday", "WE", Calendar.WEDNESDAY),
+        Day("thu", "thursday", "TH", Calendar.THURSDAY),
+        Day("fri", "friday", "FR", Calendar.FRIDAY),
+        Day("sat", "saturday", "SA", Calendar.SATURDAY),
+        Day("sun", "sunday", "SU", Calendar.SUNDAY),
+    )
+
+    /**
+     * Pure: the `RRULE` for an event that starts at [startMillis], or null when nothing repeats. Fails,
+     * with a message for the caller, on values that contradict each other or would silently repeat
+     * differently than asked: days without `weekly`, an end before the start, or [days] that leave out
+     * the day the event starts on.
+     */
+    fun rule(
+        repeat: String?,
+        interval: Int?,
+        days: String?,
+        until: String?,
+        count: Int?,
+        startMillis: Long,
+        allDay: Boolean,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Result<String?> {
+        if (repeat == null) {
+            val extra = listOfNotNull(
+                interval?.let { "repeat_interval" },
+                days?.let { "repeat_days" },
+                until?.let { "repeat_until" },
+                count?.let { "repeat_count" },
+            )
+            return if (extra.isEmpty()) Result.success(null) else fail("${extra.first()} needs repeat")
+        }
+        val frequency = FREQUENCIES[repeat.trim().lowercase()]
+            ?: return fail("repeat must be one of: ${FREQUENCIES.keys.joinToString()}")
+        if (interval != null && interval !in 1..MAX_INTERVAL) return fail("repeat_interval must be 1-$MAX_INTERVAL")
+        if (count != null && count !in 1..MAX_COUNT) return fail("repeat_count must be 1-$MAX_COUNT")
+        if (until != null && count != null) return fail("Pass repeat_until or repeat_count, not both")
+
+        val zone = if (allDay) CalendarUtils.UTC else timeZone
+        val parts = mutableListOf("FREQ=$frequency")
+        until?.let { parts += "UNTIL=" + (untilValue(it, startMillis, allDay, zone).getOrElse { e -> return Result.failure(e) }) }
+        count?.let { parts += "COUNT=$it" }
+        interval?.takeIf { it > 1 }?.let { parts += "INTERVAL=$it" }
+        if (days != null) {
+            if (frequency != "WEEKLY") return fail("repeat_days needs repeat weekly")
+            val picked = parseDays(days).getOrElse { return Result.failure(it) }
+            val startDay = Calendar.getInstance(zone).apply { timeInMillis = startMillis }.get(Calendar.DAY_OF_WEEK)
+            if (picked.none { it.calendarDay == startDay }) {
+                val name = DAYS.first { it.calendarDay == startDay }.full.replaceFirstChar { it.uppercase() }
+                return fail("start is a $name, which is not in repeat_days. Start on the first day it should happen.")
+            }
+            parts += "BYDAY=" + picked.joinToString(",") { it.rrule }
+        }
+        return Result.success(parts.joinToString(";"))
+    }
+
+    /** The event's length as the provider wants it for a recurring event: whole days or seconds. */
+    fun duration(startMillis: Long, endMillis: Long, allDay: Boolean): String =
+        if (allDay) "P${(endMillis - startMillis) / DAY_MILLIS}D" else "P${(endMillis - startMillis) / 1000}S"
+
+    /** `UNTIL` for the last day [until]: a date for all-day events, else the end of that day in UTC, as RFC 5545 asks. */
+    private fun untilValue(until: String, startMillis: Long, allDay: Boolean, zone: TimeZone): Result<String> {
+        val day = StrictDates.parse("yyyy-MM-dd", until, zone)
+            ?: return fail("Invalid repeat_until '$until'. Use format: YYYY-MM-DD")
+        val lastSecond = Calendar.getInstance(zone).apply {
+            time = day
+            add(Calendar.DAY_OF_MONTH, 1) // not + 24 h: a day can have 23 or 25
+            add(Calendar.SECOND, -1)
+        }.time
+        if (lastSecond.time < startMillis) return fail("repeat_until must not be before start")
+        val format = SimpleDateFormat(if (allDay) "yyyyMMdd" else "yyyyMMdd'T'HHmmss'Z'", Locale.US).apply { timeZone = CalendarUtils.UTC }
+        return Result.success(format.format(Date(if (allDay) day.time else lastSecond.time)))
+    }
+
+    private fun parseDays(value: String): Result<List<Day>> {
+        val names = value.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (names.isEmpty()) return fail("repeat_days must name at least one day, e.g. mon,wed")
+        val days = names.map { name ->
+            DAYS.firstOrNull { it.short == name || it.full == name }
+                ?: return fail("Unknown day '$name' in repeat_days. Use mon, tue, wed, thu, fri, sat, sun")
+        }
+        return Result.success(DAYS.filter { it in days })
+    }
+
+    private fun <T> fail(message: String): Result<T> = Result.failure(IllegalArgumentException(message))
+
+    private const val DAY_MILLIS = 86_400_000L
+}
