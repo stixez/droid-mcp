@@ -23,18 +23,25 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
-/** What update_event writes for one-off and recurring events. The provider is a mock that takes everything. */
+/** What update_event and delete_event write for one-off and recurring events. The provider is a mock that takes everything. */
 class UpdateEventToolTest {
 
     private val written = mutableMapOf<String, Any?>()
+    private val deletedIds = mutableListOf<String?>()
     private val resolver = mockk<ContentResolver>(relaxed = true)
     private val context = mockk<Context>(relaxed = true).also { every { it.contentResolver } returns resolver }
     private val tool = UpdateEventTool(context)
+    private val delete = DeleteEventTool(context)
     private val zone = TimeZone.getDefault()
 
     private var event: List<Any?>? = null
     private var occurrence: Pair<String, String>? = null
     private var reminders = listOf<Long>()
+    private var changedOccurrences = listOf<List<Any?>>()
+
+    /** Android replaces an occurrence only of a series its server knows. */
+    private var synced = true
+    private var replaced = false
 
     @BeforeEach
     fun setUp() {
@@ -51,11 +58,18 @@ class UpdateEventToolTest {
         // Its address is built from a constant that unit tests don't have.
         mockkObject(CalendarUtils)
         every { CalendarUtils.findOccurrence(any(), 5L, any()) } answers {
-            occurrence?.takeIf { millis(it.first) == thirdArg() }?.let { Occurrence(millis(it.first), millis(it.second)) }
+            occurrence?.takeIf { millis(it.first) == thirdArg() && !(replaced && synced) }?.let { Occurrence(millis(it.first), millis(it.second)) }
         }
         every { resolver.query(any(), any(), any(), any<Array<String>>(), any()) } answers { cursor(secondArg()) }
         every { resolver.update(any(), any(), any(), any()) } returns 1
-        every { resolver.insert(any(), any()) } returns uri("77")
+        every { resolver.delete(any(), any(), any()) } answers {
+            deletedIds += firstArg<Uri>().lastPathSegment
+            1
+        }
+        every { resolver.insert(any(), any()) } answers {
+            replaced = Events.ORIGINAL_INSTANCE_TIME in written
+            uri("77")
+        }
     }
 
     @AfterEach
@@ -71,6 +85,7 @@ class UpdateEventToolTest {
     /** The rows a query with these columns finds. */
     private fun cursor(columns: Array<String>): Cursor {
         val rows: List<List<Any?>> = when {
+            Events.ORIGINAL_INSTANCE_TIME in columns -> changedOccurrences
             Events.TITLE in columns -> listOfNotNull(event)
             else -> reminders.map { listOf(it) }
         }
@@ -85,8 +100,8 @@ class UpdateEventToolTest {
         }
     }
 
-    private fun stored(start: String, end: String?, rule: String? = null, originalId: String? = null) {
-        event = listOf(5L, "Gym", millis(start), end?.let { millis(it) }, 0, rule, null, Calendars.CAL_ACCESS_OWNER, "Europe/Zagreb", originalId)
+    private fun stored(start: String, end: String?, rule: String? = null, originalId: String? = null, zone: String = "Europe/Zagreb", status: Int = Events.STATUS_CONFIRMED) {
+        event = listOf(5L, "Gym", millis(start), end?.let { millis(it) }, 0, rule, null, Calendars.CAL_ACCESS_OWNER, zone, originalId, status)
     }
 
     private suspend fun update(vararg params: Pair<String, Any>) = tool.execute(mapOf("event_id" to 5, *params))
@@ -122,6 +137,53 @@ class UpdateEventToolTest {
         stored("2026-05-05 18:00", "2026-05-05 19:00")
         assertThat(update(which, "title" to "x").errorMessage).startsWith("Event 5 is not recurring")
         verify(exactly = 0) { resolver.insert(any(), any()) }
+    }
+
+    @Test
+    fun `an occurrence of a series that isn't synced stays as it was`() = runTest {
+        stored("2026-01-06 18:00", null, rule = "FREQ=WEEKLY")
+        occurrence = "2026-05-05 18:00" to "2026-05-05 19:00"
+        synced = false
+        val moved = update("occurrence_start" to "2026-05-05 18:00", "start" to "2026-05-05 18:30")
+        assertThat(moved.errorMessage).contains("isn't synced")
+        val deleted = delete.execute(mapOf("event_id" to 5, "occurrence_start" to "2026-05-05 18:00"))
+        assertThat(deleted.errorMessage).contains("isn't synced")
+        // What was put in its place is taken out again.
+        assertThat(deletedIds).containsExactly("77", "77")
+    }
+
+    @Test
+    fun `a changed occurrence is cancelled, not removed, or the original would come back`() = runTest {
+        stored("2026-05-05 20:00", "2026-05-05 21:00", originalId = "3")
+        assertThat(delete.execute(mapOf("event_id" to 5)).data).containsAtLeast("deleted", true, "was_recurring", false)
+        assertThat(written).containsExactly(Events.STATUS, Events.STATUS_CANCELED)
+        verify(exactly = 0) { resolver.delete(any(), any(), any()) }
+        // Its row is still there, so asking again must not find it.
+        stored("2026-05-05 20:00", "2026-05-05 21:00", originalId = "3", status = Events.STATUS_CANCELED)
+        assertThat(delete.execute(mapOf("event_id" to 5)).errorMessage).isEqualTo("Event not found with ID: 5")
+    }
+
+    @Test
+    fun `ending a series says which changed occurrences stay`() = runTest {
+        stored("2026-05-05 18:00", null, rule = "FREQ=WEEKLY")
+        changedOccurrences = listOf(
+            listOf(70L, "Before", millis("2026-05-13 18:00"), 0, Events.STATUS_CONFIRMED, millis("2026-05-12 18:00")),
+            listOf(71L, "Cancelled", millis("2026-06-09 18:00"), 0, Events.STATUS_CANCELED, millis("2026-06-09 18:00")),
+            listOf(72L, "After", millis("2026-06-11 18:00"), 0, null, millis("2026-06-09 18:00")),
+        )
+        val result = update("repeat_until" to "2026-06-01")
+        assertThat(result.data!!["changed_occurrences"])
+            .isEqualTo(listOf(mapOf("event_id" to 72L, "title" to "After", "start" to "2026-06-11 18:00")))
+        assertThat(update("title" to "x").data).doesNotContainKey("changed_occurrences")
+    }
+
+    @Test
+    fun `days are the ones the user sees, also for an event from another time zone`() = runTest {
+        // Tuesday 20:00 in New York.
+        stored("2026-05-06 02:00", "2026-05-06 03:00", zone = "America/New_York")
+        assertThat(update("repeat" to "weekly", "repeat_days" to "wed,sun", "repeat_until" to "2026-05-31").errorMessage).isNull()
+        assertThat(written[Events.RRULE]).isEqualTo("FREQ=WEEKLY;UNTIL=20260531T215959Z;BYDAY=TU,SA")
+        assertThat(update("repeat" to "weekly", "repeat_days" to "tue").errorMessage).startsWith("start is a Wednesday")
     }
 
     @Test

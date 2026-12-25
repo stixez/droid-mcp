@@ -31,12 +31,15 @@ import java.util.TimeZone
  * `repeat_count` alone changes when it ends. The times of a whole series can't be changed: its start
  * is that of the first occurrence, often long past, so moving it would rewrite what already happened.
  *
+ * Occurrences changed on their own stay when the series changes; `changed_occurrences` lists those
+ * after the new end, or the upcoming ones when the change is more than another `repeat_until`.
+ *
  * `reminder_minutes` replaces the event's alerts with one, or removes them with -1.
  *
  * Output: `event_id`, `updated_fields` (the parameter names that were written), and the event's (or
  * the occurrence's) resulting `title`, `start`, `end` (`yyyy-MM-dd HH:mm`, UTC for all-day events;
- * `end` is null for a whole series) and `all_day`; `occurrence_event_id`, `recurrence_rule` and
- * `reminder_set` only when those were changed.
+ * `end` is null for a whole series) and `all_day`; `occurrence_event_id`, `recurrence_rule`,
+ * `changed_occurrences` and `reminder_set` only when those were changed.
  */
 class UpdateEventTool(private val context: Context) : McpTool {
 
@@ -71,6 +74,15 @@ class UpdateEventTool(private val context: Context) : McpTool {
         boolean("all_day")
         integer("occurrence_event_id", "Only when one occurrence was changed: it now has this id of its own", optional = true)
         string("recurrence_rule", "Only when how it repeats was changed, as an iCalendar RRULE", optional = true)
+        array(
+            "changed_occurrences",
+            "Only when a series was changed: occurrences that were changed on their own before and stay in the calendar, though the series may no longer include them. Delete those that shouldn't with delete_event.",
+            optional = true,
+        ) {
+            integer("event_id")
+            string("title", nullable = true)
+            string("start")
+        }
         boolean("reminder_set", "Only with reminder_minutes; false if the calendar refused that part", optional = true)
     }
 
@@ -186,13 +198,13 @@ class UpdateEventTool(private val context: Context) : McpTool {
         return finish(event, request, event.id, start, shownEnd, allDay, rule, occurrenceEventId = null)
     }
 
-    /** The `RRULE` the event gets. */
+    /** The `RRULE` the event, stored in [timeZone], gets. */
     private fun newRule(event: EventSnapshot, request: Request, start: Long, allDay: Boolean, timeZone: TimeZone): Result<String?> {
         fun refuse(message: String) = Result.failure<String?>(IllegalArgumentException(message))
         if (event.isException) return refuse("Event ${event.id} is one changed occurrence of a recurring event, so it can't repeat itself")
         if (event.recurring && event.rule == null) return refuse("Event ${event.id} repeats on a list of dates, which can't be changed")
         if (event.rule != null && request.repeat == null && request.interval == null && request.days == null) {
-            return Recurrence.withEnd(event.rule, request.until, request.count, start, allDay, timeZone)
+            return Recurrence.withEnd(event.rule, request.until, request.count, start, allDay)
         }
         return Recurrence.rule(
             repeat = request.repeat,
@@ -202,7 +214,7 @@ class UpdateEventTool(private val context: Context) : McpTool {
             count = request.count,
             startMillis = start,
             allDay = allDay,
-            timeZone = timeZone,
+            eventZone = timeZone,
             startDayHint = if (event.recurring) {
                 "To move a recurring event to other days, end it with repeat_until and create a new one."
             } else {
@@ -235,7 +247,6 @@ class UpdateEventTool(private val context: Context) : McpTool {
         val changed = timeUpdate as? TimeUpdate.Changed
 
         val values = ContentValues().apply {
-            put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, occurrence.begin)
             request.putTexts(this)
             if (changed != null) {
                 put(CalendarContract.Events.DTSTART, changed.startMillis)
@@ -243,12 +254,9 @@ class UpdateEventTool(private val context: Context) : McpTool {
                 put(CalendarContract.Events.DURATION, Recurrence.duration(changed.startMillis, changed.endMillis, event.allDay))
             }
         }
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, event.id)
-        val occurrenceEventId = try {
-            context.contentResolver.insert(uri, values)?.lastPathSegment?.toLongOrNull()?.takeIf { it > 0 }
-        } catch (e: Exception) {
-            return ToolResult.error("Failed to change the occurrence: ${e.message}")
-        } ?: return ToolResult.error("Failed to change the occurrence of event ${event.id} at $occurrenceStart")
+        val occurrenceEventId = CalendarUtils.replaceOccurrence(context, event.id, occurrence.begin, values).getOrElse {
+            return ToolResult.error("Failed to change the occurrence of event ${event.id} at $occurrenceStart: ${it.message}")
+        }
 
         return finish(
             event, request, occurrenceEventId,
@@ -258,6 +266,16 @@ class UpdateEventTool(private val context: Context) : McpTool {
             rule = null,
             occurrenceEventId = occurrenceEventId,
         )
+    }
+
+    /** Occurrences changed on their own that no longer belong for sure: past the new end, or from now on. */
+    private fun leftBehind(event: EventSnapshot, request: Request): List<Map<String, Any?>> {
+        val from = if (request.repeat == null && request.until != null) {
+            Recurrence.untilEnd(request.until, event.allDay) ?: return emptyList()
+        } else {
+            System.currentTimeMillis()
+        }
+        return CalendarUtils.changedOccurrences(context, event.id, from)
     }
 
     /** Sets the reminder on the event with id [target], now that everything else is written, and reports the outcome. */
@@ -287,6 +305,7 @@ class UpdateEventTool(private val context: Context) : McpTool {
             put("all_day", allDay)
             occurrenceEventId?.let { put("occurrence_event_id", it) }
             rule?.let { put("recurrence_rule", it) }
+            if (rule != null && event.recurring) put("changed_occurrences", leftBehind(event, request))
             reminderSet?.let { put("reminder_set", it) }
         })
     }

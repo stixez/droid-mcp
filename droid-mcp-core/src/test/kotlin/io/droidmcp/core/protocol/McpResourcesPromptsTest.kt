@@ -333,6 +333,9 @@ class McpResourcesPromptsTest {
         val text = BuiltInPrompts.WhatDidIMiss.render(mapOf("since" to "2026-05-03 18:00")).messages.single().text
         assertThat(text).contains("since 2026-05-03 18:00")
         assertThat(text).contains("since \"2026-05-03\"")
+        // The history doesn't reach that far back.
+        assertThat(text).contains("more than 24 hours ago are missing")
+        assertThat(BuiltInPrompts.WhatDidIMiss.render(emptyMap()).messages.single().text).doesNotContain("hours ago are missing")
     }
 
     @Test

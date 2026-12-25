@@ -15,7 +15,8 @@ import io.droidmcp.core.ToolResult
  * Deletes the `CalendarContract.Events` row identified by `event_id`. Requires `WRITE_CALENDAR`
  * (plus `READ_CALENDAR` for the lookup). For a recurring event the id names the whole series,
  * so **every occurrence is deleted**, unless `occurrence_start` names one: then only that one is
- * cancelled, through `Events.CONTENT_EXCEPTION_URI`, and the rest of the series stays.
+ * cancelled, through `Events.CONTENT_EXCEPTION_URI`, and the rest of the series stays. An occurrence
+ * that `update_event` changed has its own id, and deleting that cancels it the same way.
  *
  * Errors when the event doesn't exist or is already marked deleted (so a repeated call reports
  * not-found rather than succeeding twice), or when its calendar is read-only
@@ -57,7 +58,13 @@ class DeleteEventTool(private val context: Context) : McpTool {
 
         val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, eventId)
         val rows = try {
-            context.contentResolver.delete(uri, null, null)
+            if (event.isException) {
+                // Its row is what hides the occurrence it was made from, which would come back without it.
+                val cancelled = ContentValues().apply { put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED) }
+                context.contentResolver.update(uri, cancelled, null, null)
+            } else {
+                context.contentResolver.delete(uri, null, null)
+            }
         } catch (e: Exception) {
             return ToolResult.error("Failed to delete event $eventId: ${e.message}")
         }
@@ -80,19 +87,9 @@ class DeleteEventTool(private val context: Context) : McpTool {
         val begin = CalendarUtils.findOccurrence(context, event.id, wanted)?.begin
             ?: return ToolResult.error("Event ${event.id} has no occurrence that starts at $start. Use the start from read_calendar.")
 
-        val values = ContentValues().apply {
-            put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, begin)
-            put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED)
-        }
-        val uri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, event.id)
-        try {
-            context.contentResolver.insert(uri, values)
-        } catch (e: Exception) {
-            return ToolResult.error("Failed to delete the occurrence: ${e.message}")
-        }
-        // The provider reports some refusals only in its log, so look whether it is gone.
-        if (CalendarUtils.findOccurrence(context, event.id, begin) != null) {
-            return ToolResult.error("Failed to delete the occurrence of event ${event.id} at $start")
+        val values = ContentValues().apply { put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED) }
+        CalendarUtils.replaceOccurrence(context, event.id, begin, values).onFailure {
+            return ToolResult.error("Failed to delete the occurrence of event ${event.id} at $start: ${it.message}")
         }
         return ToolResult.success(mapOf(
             "event_id" to event.id,

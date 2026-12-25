@@ -1,8 +1,11 @@
 package io.droidmcp.files
 
+import android.annotation.TargetApi
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
+import android.graphics.pdf.RenderParams
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.OutputSchema
@@ -20,13 +23,16 @@ import java.util.Base64
  * the longer side is `max_dimension` pixels (64–4096, default 1600). Same [PathValidator] sandbox as
  * `read_file`, which must be available to the client too.
  *
+ * Before Android 15 the renderer leaves out what lies on top of the page: annotations and the contents
+ * of form fields. It runs in this process, as `PdfRenderer` does by default; see docs/SECURITY.md.
+ *
  * PDFs with a password can't be opened. Output: `path`, `page` (from 1), `page_count`, `width` and
  * `height` of the picture, and `image_base64` (sent as an image content block over MCP).
  */
 class ViewPdfTool : McpTool {
 
     override val name = "view_pdf"
-    override val description = "Look at one page of a PDF on shared storage, such as a bill, ticket or contract. Returns the page as a picture and how many pages there are; call it again with page for the others. For text files use read_file, and to copy the PDF to the computer create_download_link."
+    override val description = "Look at one page of a PDF on shared storage, such as a bill, ticket or contract. Returns the page as a picture and how many pages there are; call it again with page for the others. What was filled into a form or added on top, such as a signature or a comment, may be missing from the picture, so don't conclude that a form is empty or unsigned. For text files use read_file, and to copy the PDF to the computer create_download_link."
     override val parameters = listOf(
         ToolParameter("path", "Absolute path of the PDF, e.g. from search_downloads or search_files", ParameterType.STRING, required = true),
         ToolParameter("page", "Which page, counting from 1. Default 1.", ParameterType.INTEGER, minimum = 1.0),
@@ -89,9 +95,18 @@ class ViewPdfTool : McpTool {
         return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
             // Pages have no background of their own, and JPEG would turn that black.
             it.eraseColor(Color.WHITE)
-            page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                page.render(it, null, null, withAnnotations())
+            } else {
+                page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            }
         }
     }
+
+    @TargetApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    private fun withAnnotations(): RenderParams = RenderParams.Builder(RenderParams.RENDER_MODE_FOR_DISPLAY)
+        .setRenderFlags(RenderParams.FLAG_RENDER_TEXT_ANNOTATIONS or RenderParams.FLAG_RENDER_HIGHLIGHT_ANNOTATIONS)
+        .build()
 
     internal companion object {
         const val DEFAULT_SIDE = 1600

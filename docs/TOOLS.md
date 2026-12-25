@@ -64,7 +64,9 @@ For a recurring event, `update_event`:
 
 - changes one occurrence with `occurrence_start`, times included. That occurrence then has its own id, returned as `occurrence_event_id`.
 - without it, changes the title, description, location and reminder of every occurrence, but not the times. To move them all from some day on, end the event with `repeat_until` and create a new one.
-- replaces how it repeats with `repeat`. `repeat_until` or `repeat_count` without `repeat` only changes when it ends.
+- replaces how it repeats with `repeat`. `repeat_until` or `repeat_count` without `repeat` only changes when it ends. Occurrences changed on their own before stay in the calendar; `changed_occurrences` lists them so they can be deleted.
+
+Changing or deleting one occurrence works only for events synced to an account: Android can't do it in a calendar that is only on the phone, or before a new event's first sync. The tools then return an error and change nothing.
 
 `create_event` refuses repeats that contradict each other, and `repeat_days` without the day of `start`. Without `repeat_until` or `repeat_count` an event repeats forever. `read_calendar` and `search_events` say which events are `recurring`.
 
@@ -125,7 +127,7 @@ The write tools (`write_file`, `create_upload_link`, `create_directory`, `move_f
 |------|--------------|------------|
 | `browse_files` | List a directory: name, size, modified date, whether each entry is a directory | `path` (default `/sdcard`)<br>`limit` (1-100, default 10) |
 | `read_file` | Read a text file. Binary files return an error; for PDFs use `view_pdf`. | `path` (required)<br>`max_lines` (1-1000, default 100) |
-| `view_pdf` | One page of a PDF as an image content block, with the number of pages. PDFs with a password return an error. | `path` (required)<br>`page` (≥ 1, default 1)<br>`max_dimension` (64-4096, default 1600) |
+| `view_pdf` | One page of a PDF as an image content block, with the number of pages. What was filled into a form, signatures and comments may be missing, above all before Android 15. PDFs with a password return an error. | `path` (required)<br>`page` (≥ 1, default 1)<br>`max_dimension` (64-4096, default 1600) |
 | `search_files` | Case-insensitive filename search, recursive to depth 5 and time-bounded | `query` (required)<br>`path` (default `/sdcard`)<br>`limit` (1-100, default 10) |
 | `write_file` | Write UTF-8 text (up to 1M characters). Creates new files only, unless `mode` says otherwise. | `path` (required)<br>`content` (required)<br>`mode` (`create`/`overwrite`/`append`, default `create`)<br>`create_dirs` (default false) |
 | `create_download_link` | A temporary URL for copying a file of any type or size to the computer, with a ready `curl` command. HTTP server only. | `path` (required) |

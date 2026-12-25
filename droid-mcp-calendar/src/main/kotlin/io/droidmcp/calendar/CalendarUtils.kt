@@ -123,7 +123,8 @@ internal object CalendarUtils {
     /**
      * Looks up event [eventId] in `CalendarContract.Events`, skipping rows already marked
      * `DELETED` (a sync adapter hasn't purged them yet). The row carries its calendar's
-     * `CALENDAR_ACCESS_LEVEL`, so callers can refuse read-only calendars. Null if not found.
+     * `CALENDAR_ACCESS_LEVEL`, so callers can refuse read-only calendars. Null if not found, or if it
+     * is an occurrence that was deleted on its own: its row stays, cancelled.
      */
     fun findEvent(context: Context, eventId: Long): EventSnapshot? {
         val projection = arrayOf(
@@ -137,12 +138,15 @@ internal object CalendarUtils {
             CalendarContract.Events.CALENDAR_ACCESS_LEVEL,
             CalendarContract.Events.EVENT_TIMEZONE,
             CalendarContract.Events.ORIGINAL_ID,
+            CalendarContract.Events.STATUS,
         )
         val selection = "${CalendarContract.Events._ID} = ? AND ${CalendarContract.Events.DELETED} != 1"
         return context.contentResolver.query(
             CalendarContract.Events.CONTENT_URI, projection, selection, arrayOf(eventId.toString()), null,
         )?.use { cursor ->
             if (!cursor.moveToFirst()) return@use null
+            val isException = !cursor.getString(9).isNullOrEmpty()
+            if (isException && !cursor.isNull(10) && cursor.getInt(10) == CalendarContract.Events.STATUS_CANCELED) return@use null
             EventSnapshot(
                 id = cursor.getLong(0),
                 title = cursor.getString(1),
@@ -153,7 +157,7 @@ internal object CalendarUtils {
                 accessLevel = cursor.getInt(7),
                 rule = cursor.getString(5)?.ifEmpty { null },
                 timeZone = cursor.getString(8)?.ifEmpty { null }?.let(TimeZone::getTimeZone) ?: TimeZone.getDefault(),
-                isException = !cursor.getString(9).isNullOrEmpty(),
+                isException = isException,
             )
         }
     }
@@ -176,6 +180,64 @@ internal object CalendarUtils {
             }
         }
         return null
+    }
+
+    /**
+     * Replaces the occurrence of [eventId] at [begin] with an event of its own that has [values], or
+     * with nothing when they cancel it. Returns the new event's id; fails when the calendar refuses.
+     *
+     * The provider matches such an event to its series by the id the series has on its server. Without
+     * one (a calendar only on the phone, or an event not synced yet) the insert works but the original
+     * occurrence stays too, so this looks, and takes the new event out again.
+     */
+    fun replaceOccurrence(context: Context, eventId: Long, begin: Long, values: ContentValues): Result<Long> = runCatching {
+        values.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, begin)
+        val series = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, eventId)
+        // The provider reports some refusals only in its log.
+        val id = context.contentResolver.insert(series, values)?.lastPathSegment?.toLongOrNull()?.takeIf { it > 0 }
+            ?: error("the calendar refused it")
+        if (findOccurrence(context, eventId, begin) != null) {
+            context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null)
+            error(
+                "Android can't change a single occurrence of an event that isn't synced to an account. " +
+                    "If its calendar is synced, try again after the next sync",
+            )
+        }
+        id
+    }
+
+    /**
+     * Occurrences of [eventId] that were changed on their own and are still in the calendar, from those
+     * that originally began at [from] on. They are events of their own, so changing how the series
+     * repeats leaves them where they are.
+     */
+    fun changedOccurrences(context: Context, eventId: Long, from: Long): List<Map<String, Any?>> {
+        val found = mutableListOf<Map<String, Any?>>()
+        context.contentResolver.query(
+            CalendarContract.Events.CONTENT_URI,
+            arrayOf(
+                CalendarContract.Events._ID,
+                CalendarContract.Events.TITLE,
+                CalendarContract.Events.DTSTART,
+                CalendarContract.Events.ALL_DAY,
+                CalendarContract.Events.STATUS,
+                CalendarContract.Events.ORIGINAL_INSTANCE_TIME,
+            ),
+            "${CalendarContract.Events.ORIGINAL_ID} = ? AND ${CalendarContract.Events.DELETED} != 1",
+            arrayOf(eventId.toString()),
+            "${CalendarContract.Events.DTSTART} ASC",
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                if (!cursor.isNull(4) && cursor.getInt(4) == CalendarContract.Events.STATUS_CANCELED) continue
+                if (cursor.getLong(5) < from) continue
+                found += mapOf(
+                    "event_id" to cursor.getLong(0),
+                    "title" to cursor.getString(1),
+                    "start" to formatTime(cursor.getLong(2), cursor.getInt(3) == 1),
+                )
+            }
+        }
+        return found
     }
 
     /** Adds an alert [minutes] before event [eventId]; false when the calendar doesn't take it. */

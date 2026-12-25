@@ -1853,6 +1853,10 @@ update_event  [destructive, idempotent]
   => all_day: boolean
   => occurrence_event_id?: integer
   => recurrence_rule?: string
+  => changed_occurrences?: array
+  => changed_occurrences[].event_id: integer
+  => changed_occurrences[].title: string|null
+  => changed_occurrences[].start: string
   => reminder_set?: boolean
 
 vibrate  [destructive]

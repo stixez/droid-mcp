@@ -38,6 +38,9 @@ internal object Recurrence {
      * with a message for the caller, on values that contradict each other or would silently repeat
      * differently than asked: days without `weekly`, an end before the start, or [days] that leave out
      * the day the event starts on; [startDayHint] then says what to do instead.
+     *
+     * [days] and [until] are meant in [timeZone], the phone's. An event saved in another zone
+     * ([eventZone]) repeats by its own weekdays, so the days are moved to those.
      */
     fun rule(
         repeat: String?,
@@ -48,6 +51,7 @@ internal object Recurrence {
         startMillis: Long,
         allDay: Boolean,
         timeZone: TimeZone = TimeZone.getDefault(),
+        eventZone: TimeZone = timeZone,
         startDayHint: String = "Start on the first day it should happen.",
     ): Result<String?> {
         if (repeat == null) {
@@ -69,21 +73,31 @@ internal object Recurrence {
         if (days != null) {
             if (frequency != "WEEKLY") return fail("repeat_days needs repeat weekly")
             val picked = parseDays(days).getOrElse { return Result.failure(it) }
-            val startDay = Calendar.getInstance(zone).apply { timeInMillis = startMillis }.get(Calendar.DAY_OF_WEEK)
+            val startDay = weekday(startMillis, zone)
             if (picked.none { it.calendarDay == startDay }) {
                 val name = DAYS.first { it.calendarDay == startDay }.full.replaceFirstChar { it.uppercase() }
                 return fail("start is a $name, which is not in repeat_days. $startDayHint")
             }
-            parts += "BYDAY=" + picked.joinToString(",") { it.rrule }
+            // 0, or a day either way: Wednesday 02:00 in Zagreb is Tuesday 20:00 in New York.
+            val shift = if (allDay) 0 else weekday(startMillis, eventZone) - startDay
+            val stored = picked.map { DAYS[Math.floorMod(DAYS.indexOf(it) + shift, DAYS.size)] }
+            parts += "BYDAY=" + DAYS.filter { it in stored }.joinToString(",") { it.rrule }
         }
         return Result.success(parts.joinToString(";"))
     }
 
     /**
      * Pure: the stored [rule] of an event that starts at [startMillis], ending at [until] or after [count]
-     * times instead of whenever it ended before. Fails like [rule].
+     * times instead of whenever it ended before. [timeZone] is the phone's. Fails like [rule].
      */
-    fun withEnd(rule: String, until: String?, count: Int?, startMillis: Long, allDay: Boolean, timeZone: TimeZone): Result<String> {
+    fun withEnd(
+        rule: String,
+        until: String?,
+        count: Int?,
+        startMillis: Long,
+        allDay: Boolean,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): Result<String> {
         // The provider allows several rules, a line each. No calendar app makes them.
         if (rule.trim().contains('\n')) return fail("The event has several repeat rules, which can't be changed")
         val end = endPart(until, count, startMillis, allDay, if (allDay) CalendarUtils.UTC else timeZone).getOrElse { return Result.failure(it) }
@@ -105,17 +119,26 @@ internal object Recurrence {
 
     /** `UNTIL` for the last day [until]: a date for all-day events, else the end of that day in UTC, as RFC 5545 asks. */
     private fun untilValue(until: String, startMillis: Long, allDay: Boolean, zone: TimeZone): Result<String> {
-        val day = StrictDates.parse("yyyy-MM-dd", until, zone)
-            ?: return fail("Invalid repeat_until '$until'. Use format: YYYY-MM-DD")
-        val lastSecond = Calendar.getInstance(zone).apply {
+        val end = untilEnd(until, zone) ?: return fail("Invalid repeat_until '$until'. Use format: YYYY-MM-DD")
+        if (end <= startMillis) return fail("repeat_until must not be before start")
+        // For all-day events the last second, in UTC, is on the day itself.
+        val format = SimpleDateFormat(if (allDay) "yyyyMMdd" else "yyyyMMdd'T'HHmmss'Z'", Locale.US).apply { timeZone = CalendarUtils.UTC }
+        return Result.success(format.format(Date(end - 1000)))
+    }
+
+    /** When the day [until] is over for the user, or null when it isn't a date. */
+    fun untilEnd(until: String, allDay: Boolean, timeZone: TimeZone = TimeZone.getDefault()): Long? =
+        untilEnd(until, if (allDay) CalendarUtils.UTC else timeZone)
+
+    private fun untilEnd(until: String, zone: TimeZone): Long? {
+        val day = StrictDates.parse("yyyy-MM-dd", until, zone) ?: return null
+        return Calendar.getInstance(zone).apply {
             time = day
             add(Calendar.DAY_OF_MONTH, 1) // not + 24 h: a day can have 23 or 25
-            add(Calendar.SECOND, -1)
-        }.time
-        if (lastSecond.time < startMillis) return fail("repeat_until must not be before start")
-        val format = SimpleDateFormat(if (allDay) "yyyyMMdd" else "yyyyMMdd'T'HHmmss'Z'", Locale.US).apply { timeZone = CalendarUtils.UTC }
-        return Result.success(format.format(Date(if (allDay) day.time else lastSecond.time)))
+        }.timeInMillis
     }
+
+    private fun weekday(millis: Long, zone: TimeZone): Int = Calendar.getInstance(zone).apply { timeInMillis = millis }.get(Calendar.DAY_OF_WEEK)
 
     private fun parseDays(value: String): Result<List<Day>> {
         val names = value.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }

@@ -67,6 +67,7 @@ Web pages, messages, notifications, shared items, the clipboard and screen text 
 - **Special access.** Accessibility, notification access, keyboard, Shizuku and root are broad. Any authenticated call gets that authority, so include only the modules you need. Shell tools are default-deny and have their own [safety controls](SHELL.md#safety).
 - **The audit log**, if you use `droid-mcp-audit`. It stores call arguments (message text, names, paths) unencrypted in app-private storage for 7 days by default. `clear()` and `exportJson()` are yours to expose, or implement `AuditSink` yourself and keep nothing.
 - **Notification history**, if you start `NotificationHistory` (off by default, also in the app). It keeps other apps' notifications for 24 hours, unencrypted in app-private storage. Codes for signing in are recognised by their wording, so one can slip through. Call `deleteExpired()` now and then (`start` does it too), or what is past its time stays in the file for a while; it is never returned.
+- **Opening files from others.** `view_pdf` and the picture tools have Android's own decoders read the file inside your app's process. A crafted file that exploits one of them would run with your app's access, as in any app that shows such files. If you can't accept that for PDFs, turn `view_pdf` off; keeping Android's updates current closes known holes.
 
 ## Out of scope
 

@@ -68,6 +68,7 @@ object BuiltInPrompts {
             val since = arguments["since"]?.takeIf { it.isNotBlank() }?.let { parseSince(it.trim(), now) } ?: now.minusHours(DEFAULT_HOURS)
             val time = since.format(DATE_TIME)
             val millis = since.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val tooFarBack = if (since < now.minusHours(HISTORY_HOURS)) " Mention that ones I dismissed more than $HISTORY_HOURS hours ago are missing." else ""
             return PromptResult(
                 description = "Missed since $time",
                 messages = listOf(
@@ -75,8 +76,10 @@ object BuiltInPrompts {
                         PromptMessage.Role.USER,
                         """
                         Tell me what I missed on this phone since $time, its local time ($millis in epoch milliseconds).
-                        1. If list_notification_history is available, call it with limit 100: it includes notifications I already dismissed, up to 24 hours back.
-                           If it isn't available or the history is off, call list_notifications with limit 100 instead, and mention that dismissed ones are missing.
+                        1. Call list_notifications with limit 100 for what is still showing. If list_notification_history is available, call it with limit 100 too:
+                           it has the ones I already dismissed. If it isn't, or the history is off, mention that dismissed ones are missing.$tooFarBack
+                           If has_more is true and the oldest one returned is newer than $millis, one busy app may be hiding the rest: call it again
+                           with package_name for the other apps you saw, and mention that some older notifications may be missing.
                            Skip those with posted_at below $millis.
                         2. If read_call_log is available, call it with type "missed" and limit 20.
                         3. If read_messages is available, call it with box "inbox", since "${since.toLocalDate()}" and limit 50.
@@ -106,6 +109,9 @@ object BuiltInPrompts {
         }
 
         private const val DEFAULT_HOURS = 8L
+
+        /** How long `NotificationHistory` keeps them. */
+        private const val HISTORY_HOURS = 24L
 
         /** `HH:mm`. */
         private const val TIME_LENGTH = 5
