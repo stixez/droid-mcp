@@ -2,6 +2,7 @@ package io.droidmcp.notification
 
 import android.app.Notification
 import android.app.NotificationManager
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -88,8 +89,13 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
     /** The user or the app hides this one from the lock screen altogether. */
     internal fun isHiddenFromLockScreen(sbn: StatusBarNotification): Boolean = runCatching {
         val ranking = Ranking()
-        currentRanking?.getRanking(sbn.key, ranking) == true &&
-            ranking.lockscreenVisibilityOverride == Notification.VISIBILITY_SECRET
+        if (currentRanking?.getRanking(sbn.key, ranking) != true) return@runCatching false
+        val visibility = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ranking.lockscreenVisibilityOverride
+        } else {
+            ranking.channel?.lockscreenVisibility
+        }
+        visibility == Notification.VISIBILITY_SECRET
     }.getOrDefault(false)
 
     companion object {
