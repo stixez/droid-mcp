@@ -42,7 +42,7 @@ class CreateEventTool(private val context: Context) : McpTool {
         ToolParameter("repeat_days", "With weekly: comma-separated days, e.g. mon,wed. Must include the day of start. Default: the day of start.", ParameterType.STRING),
         ToolParameter("repeat_until", "Last day it may repeat on, YYYY-MM-DD. Without this or repeat_count it repeats forever.", ParameterType.STRING),
         ToolParameter("repeat_count", "How many times it happens in all, instead of repeat_until", ParameterType.INTEGER, minimum = 1.0, maximum = Recurrence.MAX_COUNT.toDouble()),
-        ToolParameter("reminder_minutes", "Alert this many minutes before the start (0 = at the start, at most 4 weeks)", ParameterType.INTEGER, minimum = 0.0, maximum = MAX_REMINDER_MINUTES.toDouble()),
+        ToolParameter("reminder_minutes", "Alert this many minutes before the start (0 = at the start, at most 4 weeks)", ParameterType.INTEGER, minimum = 0.0, maximum = CalendarUtils.MAX_REMINDER_MINUTES.toDouble()),
     )
     override val annotations = ToolAnnotations(destructiveHint = true)
     override val outputSchema = OutputSchema.obj {
@@ -75,16 +75,16 @@ class CreateEventTool(private val context: Context) : McpTool {
         }
         val rule = Recurrence.rule(
             repeat = params["repeat"]?.toString(),
-            interval = intParam(params, "repeat_interval").getOrElse { return ToolResult.error(it.message.orEmpty()) },
+            interval = CalendarUtils.intParam(params, "repeat_interval").getOrElse { return ToolResult.error(it.message.orEmpty()) },
             days = params["repeat_days"]?.toString(),
             until = params["repeat_until"]?.toString(),
-            count = intParam(params, "repeat_count").getOrElse { return ToolResult.error(it.message.orEmpty()) },
+            count = CalendarUtils.intParam(params, "repeat_count").getOrElse { return ToolResult.error(it.message.orEmpty()) },
             startMillis = startMillis,
             allDay = allDay,
         ).getOrElse { return ToolResult.error(it.message.orEmpty()) }
-        val reminderMinutes = intParam(params, "reminder_minutes").getOrElse { return ToolResult.error(it.message.orEmpty()) }
-        if (reminderMinutes != null && reminderMinutes !in 0..MAX_REMINDER_MINUTES) {
-            return ToolResult.error("reminder_minutes must be 0-$MAX_REMINDER_MINUTES")
+        val reminderMinutes = CalendarUtils.intParam(params, "reminder_minutes").getOrElse { return ToolResult.error(it.message.orEmpty()) }
+        if (reminderMinutes != null && reminderMinutes !in 0..CalendarUtils.MAX_REMINDER_MINUTES) {
+            return ToolResult.error("reminder_minutes must be 0-${CalendarUtils.MAX_REMINDER_MINUTES}")
         }
 
         val requested = params["calendar_id"]
@@ -131,30 +131,7 @@ class CreateEventTool(private val context: Context) : McpTool {
             rule?.let { put("recurrence_rule", it) }
             // The event exists by now, so a reminder that fails is reported, not turned into an error
             // that would make the caller create it again.
-            reminderMinutes?.let { put("reminder_set", eventId != null && addReminder(eventId, it)) }
+            reminderMinutes?.let { put("reminder_set", eventId != null && CalendarUtils.addReminder(context, eventId, it)) }
         })
-    }
-
-    private fun addReminder(eventId: Long, minutes: Int): Boolean = try {
-        val values = ContentValues().apply {
-            put(CalendarContract.Reminders.EVENT_ID, eventId)
-            put(CalendarContract.Reminders.MINUTES, minutes)
-            put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
-        }
-        context.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, values) != null
-    } catch (_: Exception) {
-        false
-    }
-
-    /** The whole number [name], null when absent; fails rather than ignoring something else. */
-    private fun intParam(params: Map<String, Any>, name: String): Result<Int?> {
-        val value = params[name] ?: return Result.success(null)
-        val number = (value as? Number)?.toInt() ?: value.toString().trim().toIntOrNull()
-        return if (number == null) Result.failure(IllegalArgumentException("$name must be a whole number")) else Result.success(number)
-    }
-
-    private companion object {
-        /** What calendar apps offer at most: 4 weeks. */
-        const val MAX_REMINDER_MINUTES = 40_320
     }
 }

@@ -1,5 +1,7 @@
 package io.droidmcp.calendar
 
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.provider.CalendarContract
 import io.droidmcp.core.support.StrictDates
@@ -11,7 +13,8 @@ import java.util.TimeZone
 /**
  * Snapshot of one (non-deleted) `CalendarContract.Events` row, as needed by [UpdateEventTool]
  * and [DeleteEventTool]. [dtEnd] is null when the provider stores a `DURATION` instead (recurring
- * events); [recurring] is true when the row carries an `RRULE` or `RDATE`.
+ * events); [recurring] is true when the row carries an `RRULE` ([rule]) or `RDATE`. [isException] is
+ * true for an occurrence of a series that was changed on its own.
  */
 internal data class EventSnapshot(
     val id: Long,
@@ -21,7 +24,13 @@ internal data class EventSnapshot(
     val allDay: Boolean,
     val recurring: Boolean,
     val accessLevel: Int,
+    val rule: String?,
+    val timeZone: TimeZone,
+    val isException: Boolean,
 )
+
+/** One time a recurring event happens: exact epoch millis. */
+internal class Occurrence(val begin: Long, val end: Long)
 
 /** Outcome of [CalendarUtils.resolveTimeUpdate] for a partial start/end/all_day update. */
 internal sealed interface TimeUpdate {
@@ -39,6 +48,10 @@ internal sealed interface TimeUpdate {
 internal object CalendarUtils {
 
     private const val DAY_MILLIS = 86_400_000L
+    private const val MINUTE_MILLIS = 60_000L
+
+    /** What calendar apps offer at most: 4 weeks. */
+    const val MAX_REMINDER_MINUTES = 40_320
 
     /** UTC — the timezone `CalendarContract` stores all-day events in (midnight UTC boundaries). */
     val UTC: TimeZone = TimeZone.getTimeZone("UTC")
@@ -122,6 +135,8 @@ internal object CalendarUtils {
             CalendarContract.Events.RRULE,
             CalendarContract.Events.RDATE,
             CalendarContract.Events.CALENDAR_ACCESS_LEVEL,
+            CalendarContract.Events.EVENT_TIMEZONE,
+            CalendarContract.Events.ORIGINAL_ID,
         )
         val selection = "${CalendarContract.Events._ID} = ? AND ${CalendarContract.Events.DELETED} != 1"
         return context.contentResolver.query(
@@ -136,8 +151,73 @@ internal object CalendarUtils {
                 allDay = cursor.getInt(4) == 1,
                 recurring = !cursor.getString(5).isNullOrEmpty() || !cursor.getString(6).isNullOrEmpty(),
                 accessLevel = cursor.getInt(7),
+                rule = cursor.getString(5)?.ifEmpty { null },
+                timeZone = cursor.getString(8)?.ifEmpty { null }?.let(TimeZone::getTimeZone) ?: TimeZone.getDefault(),
+                isException = !cursor.getString(9).isNullOrEmpty(),
             )
         }
+    }
+
+    /** The occurrence of [eventId] that begins in the minute that starts at [minuteStart], or null. */
+    fun findOccurrence(context: Context, eventId: Long, minuteStart: Long): Occurrence? {
+        val minute = minuteStart - Math.floorMod(minuteStart, MINUTE_MILLIS)
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            ContentUris.appendId(it, minute)
+            ContentUris.appendId(it, minute + MINUTE_MILLIS)
+        }.build()
+        context.contentResolver.query(
+            uri,
+            arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.BEGIN, CalendarContract.Instances.END),
+            null, null, null,
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val begin = cursor.getLong(1)
+                if (cursor.getLong(0) == eventId && begin in minute until minute + MINUTE_MILLIS) return Occurrence(begin, cursor.getLong(2))
+            }
+        }
+        return null
+    }
+
+    /** Adds an alert [minutes] before event [eventId]; false when the calendar doesn't take it. */
+    fun addReminder(context: Context, eventId: Long, minutes: Int): Boolean = try {
+        val values = ContentValues().apply {
+            put(CalendarContract.Reminders.EVENT_ID, eventId)
+            put(CalendarContract.Reminders.MINUTES, minutes)
+            put(CalendarContract.Reminders.METHOD, CalendarContract.Reminders.METHOD_ALERT)
+        }
+        context.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, values) != null
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Leaves event [eventId] with one alert, [minutes] before it, or with none when [minutes] is null.
+     * The new one goes in before the others go, so a calendar that refuses it keeps what it had.
+     */
+    fun replaceReminders(context: Context, eventId: Long, minutes: Int?): Boolean = try {
+        val old = mutableListOf<Long>()
+        context.contentResolver.query(
+            CalendarContract.Reminders.CONTENT_URI,
+            arrayOf(CalendarContract.Reminders._ID),
+            "${CalendarContract.Reminders.EVENT_ID} = ?",
+            arrayOf(eventId.toString()),
+            null,
+        )?.use { cursor -> while (cursor.moveToNext()) old += cursor.getLong(0) }
+        if (minutes == null || addReminder(context, eventId, minutes)) {
+            old.forEach { context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Reminders.CONTENT_URI, it), null, null) }
+            true
+        } else {
+            false
+        }
+    } catch (_: Exception) {
+        false
+    }
+
+    /** The whole number [name], null when absent; fails rather than ignoring something else. */
+    fun intParam(params: Map<String, Any>, name: String): Result<Int?> {
+        val value = params[name] ?: return Result.success(null)
+        val number = (value as? Number)?.toInt() ?: value.toString().trim().toIntOrNull()
+        return if (number == null) Result.failure(IllegalArgumentException("$name must be a whole number")) else Result.success(number)
     }
 
     /** The `CALENDAR_ACCESS_LEVEL` of calendar [calendarId], or null if there is no such calendar. */

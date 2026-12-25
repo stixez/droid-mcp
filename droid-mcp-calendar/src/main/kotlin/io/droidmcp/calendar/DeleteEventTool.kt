@@ -77,7 +77,7 @@ class DeleteEventTool(private val context: Context) : McpTool {
         }
         val wanted = CalendarUtils.parseEventTime(start, event.allDay)
             ?: return ToolResult.error("Invalid occurrence_start '$start'. Use the start from read_calendar, YYYY-MM-DD HH:mm")
-        val begin = findOccurrence(event.id, wanted)
+        val begin = CalendarUtils.findOccurrence(context, event.id, wanted)?.begin
             ?: return ToolResult.error("Event ${event.id} has no occurrence that starts at $start. Use the start from read_calendar.")
 
         val values = ContentValues().apply {
@@ -91,7 +91,7 @@ class DeleteEventTool(private val context: Context) : McpTool {
             return ToolResult.error("Failed to delete the occurrence: ${e.message}")
         }
         // The provider reports some refusals only in its log, so look whether it is gone.
-        if (findOccurrence(event.id, begin) != null) {
+        if (CalendarUtils.findOccurrence(context, event.id, begin) != null) {
             return ToolResult.error("Failed to delete the occurrence of event ${event.id} at $start")
         }
         return ToolResult.success(mapOf(
@@ -101,27 +101,5 @@ class DeleteEventTool(private val context: Context) : McpTool {
             "was_recurring" to true,
             "occurrence_start" to CalendarUtils.formatTime(begin, event.allDay),
         ))
-    }
-
-    /** The exact begin of the occurrence of [eventId] in the minute that starts at [minuteStart], or null. */
-    private fun findOccurrence(eventId: Long, minuteStart: Long): Long? {
-        val minute = minuteStart - Math.floorMod(minuteStart, MINUTE_MILLIS)
-        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
-            ContentUris.appendId(it, minute)
-            ContentUris.appendId(it, minute + MINUTE_MILLIS)
-        }.build()
-        context.contentResolver.query(
-            uri, arrayOf(CalendarContract.Instances.EVENT_ID, CalendarContract.Instances.BEGIN), null, null, null,
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val begin = cursor.getLong(1)
-                if (cursor.getLong(0) == eventId && begin in minute until minute + MINUTE_MILLIS) return begin
-            }
-        }
-        return null
-    }
-
-    private companion object {
-        const val MINUTE_MILLIS = 60_000L
     }
 }

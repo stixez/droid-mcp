@@ -37,6 +37,19 @@ class RecurrenceTest {
     }
 
     @Test
+    fun `a stored rule gets another end and keeps the rest`() {
+        fun withEnd(rule: String, until: String? = null, count: Int? = null) =
+            Recurrence.withEnd(rule, until, count, CalendarUtils.parseEventTime("2026-05-05 18:00", false, zagreb)!!, false, zagreb)
+        assertThat(withEnd("FREQ=WEEKLY;WKST=MO;BYDAY=TU,TH", until = "2026-06-30").getOrThrow())
+            .isEqualTo("FREQ=WEEKLY;WKST=MO;BYDAY=TU,TH;UNTIL=20260630T215959Z")
+        assertThat(withEnd("FREQ=WEEKLY;UNTIL=20261231T225959Z;BYDAY=TU", count = 4).getOrThrow()).isEqualTo("FREQ=WEEKLY;BYDAY=TU;COUNT=4")
+        assertThat(withEnd("FREQ=DAILY;COUNT=10;", until = "2026-05-05").getOrThrow()).isEqualTo("FREQ=DAILY;UNTIL=20260505T215959Z")
+        assertThat(withEnd("FREQ=DAILY", until = "2026-05-04").exceptionOrNull()?.message).isEqualTo("repeat_until must not be before start")
+        assertThat(withEnd("FREQ=DAILY", until = "2026-06-01", count = 3).exceptionOrNull()?.message).contains("not both")
+        assertThat(withEnd("FREQ=DAILY\nFREQ=WEEKLY", count = 3).isFailure).isTrue()
+    }
+
+    @Test
     fun `until covers the whole last day`() {
         // The end of 30 June in Zagreb (UTC+2), and of 31 December (UTC+1).
         assertThat(rule(until = "2026-06-30").getOrThrow()).isEqualTo("FREQ=WEEKLY;UNTIL=20260630T215959Z")

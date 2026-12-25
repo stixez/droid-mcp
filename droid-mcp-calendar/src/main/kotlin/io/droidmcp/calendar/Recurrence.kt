@@ -7,7 +7,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-/** How `create_event` repeats an event: its `repeat*` parameters, turned into an iCalendar `RRULE`. */
+/** How `create_event` and `update_event` repeat an event: their `repeat*` parameters, turned into an iCalendar `RRULE`. */
 internal object Recurrence {
 
     /** Accepted `repeat` values, mapped to `FREQ`. */
@@ -37,7 +37,7 @@ internal object Recurrence {
      * Pure: the `RRULE` for an event that starts at [startMillis], or null when nothing repeats. Fails,
      * with a message for the caller, on values that contradict each other or would silently repeat
      * differently than asked: days without `weekly`, an end before the start, or [days] that leave out
-     * the day the event starts on.
+     * the day the event starts on; [startDayHint] then says what to do instead.
      */
     fun rule(
         repeat: String?,
@@ -48,6 +48,7 @@ internal object Recurrence {
         startMillis: Long,
         allDay: Boolean,
         timeZone: TimeZone = TimeZone.getDefault(),
+        startDayHint: String = "Start on the first day it should happen.",
     ): Result<String?> {
         if (repeat == null) {
             val extra = listOfNotNull(
@@ -61,13 +62,9 @@ internal object Recurrence {
         val frequency = FREQUENCIES[repeat.trim().lowercase()]
             ?: return fail("repeat must be one of: ${FREQUENCIES.keys.joinToString()}")
         if (interval != null && interval !in 1..MAX_INTERVAL) return fail("repeat_interval must be 1-$MAX_INTERVAL")
-        if (count != null && count !in 1..MAX_COUNT) return fail("repeat_count must be 1-$MAX_COUNT")
-        if (until != null && count != null) return fail("Pass repeat_until or repeat_count, not both")
-
         val zone = if (allDay) CalendarUtils.UTC else timeZone
         val parts = mutableListOf("FREQ=$frequency")
-        until?.let { parts += "UNTIL=" + (untilValue(it, startMillis, allDay, zone).getOrElse { e -> return Result.failure(e) }) }
-        count?.let { parts += "COUNT=$it" }
+        endPart(until, count, startMillis, allDay, zone).getOrElse { return Result.failure(it) }?.let { parts += it }
         interval?.takeIf { it > 1 }?.let { parts += "INTERVAL=$it" }
         if (days != null) {
             if (frequency != "WEEKLY") return fail("repeat_days needs repeat weekly")
@@ -75,11 +72,31 @@ internal object Recurrence {
             val startDay = Calendar.getInstance(zone).apply { timeInMillis = startMillis }.get(Calendar.DAY_OF_WEEK)
             if (picked.none { it.calendarDay == startDay }) {
                 val name = DAYS.first { it.calendarDay == startDay }.full.replaceFirstChar { it.uppercase() }
-                return fail("start is a $name, which is not in repeat_days. Start on the first day it should happen.")
+                return fail("start is a $name, which is not in repeat_days. $startDayHint")
             }
             parts += "BYDAY=" + picked.joinToString(",") { it.rrule }
         }
         return Result.success(parts.joinToString(";"))
+    }
+
+    /**
+     * Pure: the stored [rule] of an event that starts at [startMillis], ending at [until] or after [count]
+     * times instead of whenever it ended before. Fails like [rule].
+     */
+    fun withEnd(rule: String, until: String?, count: Int?, startMillis: Long, allDay: Boolean, timeZone: TimeZone): Result<String> {
+        // The provider allows several rules, a line each. No calendar app makes them.
+        if (rule.trim().contains('\n')) return fail("The event has several repeat rules, which can't be changed")
+        val end = endPart(until, count, startMillis, allDay, if (allDay) CalendarUtils.UTC else timeZone).getOrElse { return Result.failure(it) }
+        val kept = rule.trim().split(";").filterNot { it.isEmpty() || it.startsWith("UNTIL=", ignoreCase = true) || it.startsWith("COUNT=", ignoreCase = true) }
+        return Result.success((kept + listOfNotNull(end)).joinToString(";"))
+    }
+
+    /** The part of a rule that says when it ends; null when it doesn't. */
+    private fun endPart(until: String?, count: Int?, startMillis: Long, allDay: Boolean, zone: TimeZone): Result<String?> {
+        if (count != null && count !in 1..MAX_COUNT) return fail("repeat_count must be 1-$MAX_COUNT")
+        if (until != null && count != null) return fail("Pass repeat_until or repeat_count, not both")
+        if (until != null) return untilValue(until, startMillis, allDay, zone).map { "UNTIL=$it" }
+        return Result.success(count?.let { "COUNT=$it" })
     }
 
     /** The event's length as the provider wants it for a recurring event: whole days or seconds. */
