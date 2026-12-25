@@ -10,7 +10,7 @@ import io.droidmcp.core.ResourceProvider
 
 /**
  * Provider for the sandboxed file tools: [BrowseFilesTool], [ReadFileTool],
- * [SearchFilesTool] and [CreateDownloadLinkTool], plus the write tools [WriteFileTool],
+ * [ViewPdfTool], [SearchFilesTool] and [CreateDownloadLinkTool], plus the write tools [WriteFileTool],
  * [CreateDirectoryTool], [MoveFileTool], [DeleteFileTool] and [CreateUploadLinkTool]. All paths are confined to external storage by [PathValidator].
  *
  * The write tools are opt-in (`all(context, includeWriteTools = true)`), and even then registered
@@ -37,6 +37,7 @@ object FilesTools {
     fun all(context: Context, includeWriteTools: Boolean = false): List<McpTool> = buildList {
         add(BrowseFilesTool(context))
         add(ReadFileTool(context))
+        add(ViewPdfTool())
         add(SearchFilesTool(context))
         add(CreateDownloadLinkTool())
         if (includeWriteTools && canWrite(context)) {

@@ -19,7 +19,7 @@ Android MCP SDK (175+ phone capabilities as tools, one module per area) plus `:a
 - Limits: `(params["limit"] as? Number)?.toInt()?.coerceIn(1, 100) ?: 10`, declared with `minimum`/`maximum`. Fixed choices declare `enumValues`. Keep schema and `execute()` identical
 - Shared helpers live in `io.droidmcp.core.support` (`ActivityLaunch`, `SqlLike`, `StrictDates`, `CalendarSupport`, `UsageAccess`, `AppLabels`, `CompletionSupport`, `ScreenChangeSupport`, `PictureSupport`, `CurlCommands`, `FileTypes`); use them instead of module copies
 - Tools run on `Dispatchers.IO` with a timeout (`ToolRegistry`). Long tools call `reportProgress(...)`; tools needing input call `elicit(...)` (null when unsupported)
-- A tool that exposes what another tool guards checks that tool with `canCallTool(...)` (`return_changes` needs `query_screen`, file links need `read_file`/`write_file`, `list_conversations` needs `read_messages`). Big files go through `offerTransfer(...)` (`/files/{id}`), not the JSON result
+- A tool that exposes what another tool guards checks that tool with `canCallTool(...)` (`return_changes` needs `query_screen`, `view_pdf` needs `read_file`, file links need `read_file`/`write_file`, `list_conversations` needs `read_messages`). Big files go through `offerTransfer(...)` (`/files/{id}`), not the JSON result
 - ContentResolver: `?.use { cursor -> }`, paging in the loop. File paths go through `PathValidator` (external storage only)
 - Imports, not inline fully qualified names
 
