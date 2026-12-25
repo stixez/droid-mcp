@@ -38,6 +38,13 @@ class NotificationsReplyToolsTest {
     }
 
     @Test
+    fun `history is offered only when asked for`() {
+        val names = NotificationsReplyTools.all(context, includeHistory = true).map { it.name }
+        assertThat(names - NotificationsReplyTools.all(context).map { it.name }.toSet()).containsExactly("list_notification_history")
+        assertThat(NotificationsReplyTools.supportedTools(context)).contains("list_notification_history")
+    }
+
+    @Test
     fun `list tool declares readOnly idempotent annotations and integer limit`() {
         val tool = ListRepliableNotificationsTool(context)
         assertThat(tool.annotations.readOnlyHint).isTrue()

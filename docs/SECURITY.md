@@ -65,6 +65,7 @@ Web pages, messages, notifications, shared items, the clipboard and screen text 
 - **Permissions.** The library never requests them; tools return an error without them. `make_call` is registered only once `CALL_PHONE` is granted, and health data is read only by the opt-in `health-connect` module.
 - **Special access.** Accessibility, notification access, keyboard, Shizuku and root are broad. Any authenticated call gets that authority, so include only the modules you need. Shell tools are default-deny and have their own [safety controls](SHELL.md#safety).
 - **The audit log**, if you use `droid-mcp-audit`. It stores call arguments (message text, names, paths) unencrypted in app-private storage for 7 days by default. `clear()` and `exportJson()` are yours to expose, or implement `AuditSink` yourself and keep nothing.
+- **Notification history**, if you start `NotificationHistory` (off by default, also in the app). It keeps other apps' notifications for 24 hours, unencrypted in app-private storage. Codes for signing in are recognised by their wording, so one can slip through. Call `deleteExpired()` now and then, or what is past its time stays in the file until the next notification; it is never returned.
 
 ## Out of scope
 

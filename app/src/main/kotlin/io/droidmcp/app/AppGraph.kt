@@ -30,6 +30,7 @@ import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.tools.ToolCatalog
 import io.droidmcp.app.service.McpNotificationListenerService
 import io.droidmcp.audit.RoomAuditSink
+import io.droidmcp.notification.NotificationHistory
 import io.droidmcp.overlay.GuideOverlay
 import io.droidmcp.playback.NotificationListenerHolder
 import kotlinx.coroutines.CoroutineScope
@@ -187,6 +188,12 @@ class AppGraph(app: Application) {
             combine(server.status, server.currentSettings, networkUpdates) { status, s, net -> localNameTarget(status, s, net) }
                 .distinctUntilChanged()
                 .collectLatest { target -> if (target != null) localName.run(target.first, target.second) else localName.idle() }
+        }
+        // Keep a day of notifications only while the user wants that; switching it off deletes them.
+        appScope.launch {
+            settings.settings.map { it.keepNotificationHistory }.distinctUntilChanged().collect { keep ->
+                withContext(Dispatchers.IO) { if (keep) NotificationHistory.start(app) else NotificationHistory.stop(app) }
+            }
         }
         // A guide on screen could cover an approval's details; take it down when one appears.
         appScope.launch {

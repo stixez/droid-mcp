@@ -77,6 +77,8 @@ data class AppSettings(
     val strictShellPolicy: Boolean = true,
     /** Opt-in for write_file, move_file, delete_file and create_directory. */
     val allowFileWrites: Boolean = false,
+    /** Opt-in: keep a day of notifications on the phone for list_notification_history. */
+    val keepNotificationHistory: Boolean = false,
     /** Ask on the phone before tools that send, delete or change things. */
     val confirmRiskyCalls: Boolean = true,
     /** Tools the user switched off; hidden from tools/list and refused by tools/call. */
@@ -210,6 +212,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         tlsEnabled = this[Keys.TLS] ?: false,
         strictShellPolicy = this[Keys.STRICT_SHELL] ?: true,
         allowFileWrites = this[Keys.FILE_WRITES] ?: false,
+        keepNotificationHistory = this[Keys.NOTIFICATION_HISTORY] ?: false,
         confirmRiskyCalls = this[Keys.CONFIRM_RISKY] ?: true,
         disabledTools = this[Keys.DISABLED_TOOLS] ?: emptySet(),
         setupCompleted = this[Keys.SETUP_DONE] ?: false,
@@ -247,6 +250,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         this[Keys.TLS] = s.tlsEnabled
         this[Keys.STRICT_SHELL] = s.strictShellPolicy
         this[Keys.FILE_WRITES] = s.allowFileWrites
+        this[Keys.NOTIFICATION_HISTORY] = s.keepNotificationHistory
         this[Keys.CONFIRM_RISKY] = s.confirmRiskyCalls
         this[Keys.DISABLED_TOOLS] = s.disabledTools
         this[Keys.SETUP_DONE] = s.setupCompleted
@@ -284,6 +288,7 @@ class SettingsRepository(context: Context) : SettingsStore {
         val TLS = booleanPreferencesKey("tls")
         val STRICT_SHELL = booleanPreferencesKey("strict_shell")
         val FILE_WRITES = booleanPreferencesKey("file_writes")
+        val NOTIFICATION_HISTORY = booleanPreferencesKey("notification_history")
         val CONFIRM_RISKY = booleanPreferencesKey("confirm_risky")
         val DISABLED_TOOLS = stringSetPreferencesKey("disabled_tools")
         val SETUP_DONE = booleanPreferencesKey("setup_done")

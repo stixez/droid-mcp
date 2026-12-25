@@ -25,6 +25,7 @@ android {
 dependencies {
     implementation(project(":droid-mcp-core"))
     api(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)

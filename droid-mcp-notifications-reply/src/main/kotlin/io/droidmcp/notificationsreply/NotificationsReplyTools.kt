@@ -21,13 +21,20 @@ import io.droidmcp.notification.NotificationListenerHolder
  */
 object NotificationsReplyTools {
 
-    fun all(context: Context): List<McpTool> = listOf(
-        ListNotificationsTool(context),
-        ListRepliableNotificationsTool(context),
-        ReplyToNotificationTool(context),
-        DismissNotificationTool(context),
-        InvokeNotificationActionTool(context),
-    )
+    /**
+     * The five tools above, plus [ListNotificationHistoryTool] with [includeHistory]. A host sets
+     * that when the user turned the history on, and calls
+     * [NotificationHistory.start][io.droidmcp.notification.NotificationHistory.start] itself.
+     */
+    @JvmOverloads
+    fun all(context: Context, includeHistory: Boolean = false): List<McpTool> = buildList {
+        add(ListNotificationsTool(context))
+        add(ListRepliableNotificationsTool(context))
+        add(ReplyToNotificationTool(context))
+        add(DismissNotificationTool(context))
+        add(InvokeNotificationActionTool(context))
+        if (includeHistory) add(ListNotificationHistoryTool(context))
+    }
 
     /**
      * The active notifications as an MCP resource clients can subscribe to; register with
@@ -61,5 +68,5 @@ object NotificationsReplyTools {
      * No API-floor tools in this module — full set is always supported.
      */
     fun supportedTools(context: Context): Set<String> =
-        all(context).map { it.name }.toSet()
+        all(context, includeHistory = true).map { it.name }.toSet()
 }

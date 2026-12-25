@@ -1,5 +1,6 @@
 package io.droidmcp.notification
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -24,6 +25,8 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
         // malformed notification throw out of a listener callback — that runs
         // on the host's main thread and would crash the host process.
         runCatching { NotificationStore.reset(runCatching { activeNotifications }.getOrNull(), ::channelImportanceFor) }
+        // Whatever arrived while the listener was away and still shows.
+        runCatching { NotificationHistory.recordShowing() }
         NotificationListenerBus.changed()
     }
 
@@ -53,6 +56,7 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
         val event = runCatching { sbn.toEvent(channelImportanceFor(sbn)) }.getOrNull()
         runCatching { NotificationStore.put(sbn, event) }
         event?.let { runCatching { NotificationListenerBus.publish(it) } }
+        event?.let { runCatching { NotificationHistory.record(sbn, it) } }
         // Ongoing ones (media, downloads, navigation, foreground services) update constantly and
         // aren't in the usual lists, so they'd only be noise for subscribers.
         if (!sbn.isOngoing) NotificationListenerBus.changed()
@@ -80,6 +84,13 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
             ranking.importance.takeIf { it != NotificationManager.IMPORTANCE_UNSPECIFIED }
         }.getOrNull() ?: -1
     }
+
+    /** The user or the app hides this one from the lock screen altogether. */
+    internal fun isHiddenFromLockScreen(sbn: StatusBarNotification): Boolean = runCatching {
+        val ranking = Ranking()
+        currentRanking?.getRanking(sbn.key, ranking) == true &&
+            ranking.lockscreenVisibilityOverride == Notification.VISIBILITY_SECRET
+    }.getOrDefault(false)
 
     companion object {
         @Volatile

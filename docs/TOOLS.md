@@ -556,15 +556,18 @@ By default both tools block loopback, private, link-local and similar addresses.
 ## Notification Reply
 
 > [!NOTE]
-> Needs Notification access. The host's listener service must extend `McpNotificationListenerServiceBase` (it fills the notification store all five tools read) and be registered with `NotificationListenerHolder.set(componentName)`.
+> Needs Notification access. The host's listener service must extend `McpNotificationListenerServiceBase` (it fills the notification store these tools read) and be registered with `NotificationListenerHolder.set(componentName)`.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `list_notifications` | Every active notification from any app, newest first. Ongoing ones (media players, running services) are skipped unless `include_ongoing` is true, and so is a bundle's summary ("3 new messages") while its messages show. `text` is the expanded body when the app provides one. | `limit` (1-100, default 20)<br>`package_name`<br>`include_ongoing` (default false) |
+| `list_notification_history` | Notifications from the last 24 hours, dismissed ones included, newest first. `is_showing` says whether one is still there. Only with `includeHistory` (see below). | `limit` (1-100, default 20)<br>`package_name`<br>`query` (in the title or text) |
 | `list_repliable_notifications` | Active notifications that have a free-form RemoteInput reply action | `limit` (1-100, default 20) |
 | `reply_to_notification` | Reply through a notification's RemoteInput action. Success means the PendingIntent fired, not that the app delivered the message. | `key` (required)<br>`text` (required) |
 | `dismiss_notification` | Cancel a notification by key | `key` (required) |
 | `invoke_notification_action` | Trigger a non-reply action, such as Mark as read | `key` (required)<br>`action_label` (case-insensitive substring)<br>`action_index` (≥ 0)<br>Pass one of `action_label` or `action_index`. |
+
+History is off by default. In the app it's Tools > "Keep notification history". In the SDK, call `NotificationHistory.start(context)` once the user has agreed and pass `includeHistory = true` to `NotificationsReplyTools.all`; `stop(context)` deletes everything. It keeps up to 1,000 notifications, 200 per app, in the app's private storage and out of backups. Ongoing ones, bundle summaries, the app's own, those hidden from the lock screen and those that look like a one-time code are left out. A client that may not use `list_notifications` can't read it.
 
 ## Notification Watch
 

@@ -115,6 +115,7 @@ private data class BakedSettings(
     val tls: Boolean,
     val strictShellPolicy: Boolean,
     val allowFileWrites: Boolean,
+    val keepNotificationHistory: Boolean,
     val confirmRiskyCalls: Boolean,
     val token: String?,
     val usbOnly: Boolean,
@@ -126,7 +127,8 @@ private data class BakedSettings(
     // With HTTPS the server always binds the HTTPS port, so the HTTP port doesn't matter then.
     constructor(s: AppSettings) : this(
         s.activePort,
-        s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.confirmRiskyCalls, s.token, s.usbOnly,
+        s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.keepNotificationHistory,
+        s.confirmRiskyCalls, s.token, s.usbOnly,
         s.certificateHosts(localNameSupported).takeIf { s.tlsEnabled },
         s.certificateAddresses().takeIf { s.tlsEnabled },
     )
