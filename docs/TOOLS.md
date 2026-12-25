@@ -4,7 +4,7 @@ Every tool droid-mcp ships, one section per module: what the module needs, then 
 
 **Parameters** are optional unless marked (required). Ranges are inclusive: `limit` (1-100, default 10). Choices are separated by slashes: `box` (`inbox`/`sent`). A dash means no parameters.
 
-**Results.** Every tool declares an `outputSchema`, and a successful call returns `structuredContent`. Image tools (`view_media`, `take_photo` with `return_data`, `take_screenshot_via_a11y`, `capture_screen_quiet`, `generate_qr_code`) send the image as an MCP `image` block instead of base64 in the JSON; in-process callers still get the base64 in `ToolResult.data`.
+**Results.** Every tool declares an `outputSchema`, and a successful call returns `structuredContent`. Image tools (`view_media`, `view_pdf`, `take_photo` with `return_data`, `take_screenshot_via_a11y`, `capture_screen_quiet`, `generate_qr_code`) send the image as an MCP `image` block instead of base64 in the JSON; in-process callers still get the base64 in `ToolResult.data`.
 
 > [!IMPORTANT]
 > On Android 10+, tools that open another app or screen (`launch_app`, `create_alarm`, `create_timer`, `toggle_wifi`, `set_brightness`, `send_intent`, `share_content`, `open_deep_link`) fail while the host app is in the background, unless it can display over other apps.
@@ -55,10 +55,16 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 | `search_events` | Events whose title or description contains a keyword. A recurring event is returned once, not per occurrence. | `query` (required)<br>`limit` (1-100, default 10) |
 | `list_calendars` | Calendars on the device: id, name, account, color, whether events can be added, and which one `create_event` uses by default | `writable_only` (default false) |
 | `create_event` | Create an event, once or repeating | `title` (required)<br>`start` (required, YYYY-MM-DD HH:mm, or YYYY-MM-DD for all-day)<br>`end` (required, same format; exclusive for all-day)<br>`location`<br>`description`<br>`calendar_id` (integer from `list_calendars`, default: primary writable calendar)<br>`all_day` (default false)<br>`repeat` (`daily`/`weekly`/`monthly`/`yearly`)<br>`repeat_interval` (1-99, default 1)<br>`repeat_days` (with `weekly`, e.g. `mon,wed`)<br>`repeat_until` (YYYY-MM-DD, inclusive) or `repeat_count` (1-999)<br>`reminder_minutes` (0-40320) |
-| `update_event` | Change an event. Only the fields passed are written. | `event_id` (required, ≥ 1)<br>`title`<br>`description`<br>`location`<br>`start` (YYYY-MM-DD HH:mm, or YYYY-MM-DD for all-day)<br>`end` (same format; exclusive for all-day)<br>`all_day` (changing it needs both `start` and `end`) |
+| `update_event` | Change an event, or one occurrence of a recurring event with `occurrence_start`. Only the fields passed are written. | `event_id` (required, ≥ 1)<br>`title`<br>`description`<br>`location`<br>`start` (YYYY-MM-DD HH:mm, or YYYY-MM-DD for all-day)<br>`end` (same format; exclusive for all-day)<br>`all_day` (changing it needs both `start` and `end`)<br>`occurrence_start` (the `start` from `read_calendar`)<br>`repeat`, `repeat_interval`, `repeat_days`, `repeat_until`, `repeat_count` (as in `create_event`)<br>`reminder_minutes` (0-40320, or -1 to remove) |
 | `delete_event` | Delete an event. For a recurring event this deletes the whole series, or one occurrence with `occurrence_start`. | `event_id` (required, ≥ 1)<br>`occurrence_start` (the `start` from `read_calendar`) |
 
-`update_event` and `delete_event` return an error when the event doesn't exist (so a second delete reports not-found) or its calendar is read-only. When `update_event` gets only one of `start`/`end`, it checks the new value against the event's stored other end. For a recurring event it can change the title, description and location (for every occurrence) but not the times.
+`update_event` and `delete_event` return an error when the event doesn't exist (so a second delete reports not-found) or its calendar is read-only. When `update_event` gets only one of `start`/`end`, it checks the new value against the event's stored other end. `reminder_minutes` replaces the reminders the event has.
+
+For a recurring event, `update_event`:
+
+- changes one occurrence with `occurrence_start`, times included. That occurrence then has its own id, returned as `occurrence_event_id`.
+- without it, changes the title, description, location and reminder of every occurrence, but not the times. To move them all from some day on, end the event with `repeat_until` and create a new one.
+- replaces how it repeats with `repeat`. `repeat_until` or `repeat_count` without `repeat` only changes when it ends.
 
 `create_event` refuses repeats that contradict each other, and `repeat_days` without the day of `start`. Without `repeat_until` or `repeat_count` an event repeats forever. `read_calendar` and `search_events` say which events are `recurring`.
 
@@ -68,8 +74,8 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `search_contacts` | Contacts whose name, phone number or email address contains the query, name matches first. Numbers match in any formatting, with or without the country code. | `query` (required)<br>`limit` (1-100, default 10) |
-| `read_contact` | Full details for one contact | `contact_id` (required, integer) |
+| `search_contacts` | Contacts whose name, phone number, email address or company contains the query, name matches first. Numbers match in any formatting, with or without the country code. | `query` (required)<br>`limit` (1-100, default 10) |
+| `read_contact` | One contact's phone numbers, emails, postal addresses, companies with job titles, birthday (`YYYY-MM-DD`, or `--MM-DD` without a year) and note | `contact_id` (required, integer) |
 | `list_contacts` | Paginated contact list | `limit` (1-100, default 50)<br>`offset` (≥ 0, default 0) |
 | `create_contact` | Add a contact to the local device account. Returns `contact_id` (usable with `read_contact`) and `raw_contact_id`. | `name` (required)<br>`phone`<br>`phone_type` (`mobile`/`home`/`work`/`other`, default `mobile`)<br>`email`<br>`email_type` (`home`/`work`/`other`, default `home`) |
 | `update_contact` | Rename a contact, or add or remove one phone number or email. Only what is passed changes. | `contact_id` (required, ≥ 1)<br>`name`<br>`add_phone`<br>`phone_type` (default `mobile`)<br>`remove_phone`<br>`add_email`<br>`email_type` (default `home`)<br>`remove_email` |
@@ -118,7 +124,8 @@ The write tools (`write_file`, `create_upload_link`, `create_directory`, `move_f
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `browse_files` | List a directory: name, size, modified date, whether each entry is a directory | `path` (default `/sdcard`)<br>`limit` (1-100, default 10) |
-| `read_file` | Read a text file. Binary files return an error. | `path` (required)<br>`max_lines` (1-1000, default 100) |
+| `read_file` | Read a text file. Binary files return an error; for PDFs use `view_pdf`. | `path` (required)<br>`max_lines` (1-1000, default 100) |
+| `view_pdf` | One page of a PDF as an image content block, with the number of pages. PDFs with a password return an error. | `path` (required)<br>`page` (≥ 1, default 1)<br>`max_dimension` (64-4096, default 1600) |
 | `search_files` | Case-insensitive filename search, recursive to depth 5 and time-bounded | `query` (required)<br>`path` (default `/sdcard`)<br>`limit` (1-100, default 10) |
 | `write_file` | Write UTF-8 text (up to 1M characters). Creates new files only, unless `mode` says otherwise. | `path` (required)<br>`content` (required)<br>`mode` (`create`/`overwrite`/`append`, default `create`)<br>`create_dirs` (default false) |
 | `create_download_link` | A temporary URL for copying a file of any type or size to the computer, with a ready `curl` command. HTTP server only. | `path` (required) |
@@ -129,7 +136,7 @@ The write tools (`write_file`, `create_upload_link`, `create_directory`, `move_f
 
 Paths are sandboxed to external storage; anything outside it is rejected.
 
-- The link tools need `read_file` and `write_file` to be allowed for the same client. How the URLs work: [File links](PAIRING.md#file-links).
+- `view_pdf` needs `read_file` to be allowed for the same client, and the link tools need `read_file` and `write_file`. How the URLs work: [File links](PAIRING.md#file-links).
 - On Android 11+, other apps' non-media files are not visible, and writes work only on this app's own files and on new files in shared folders such as Download/ and Documents/. "All files" access (`MANAGE_EXTERNAL_STORAGE`) lifts both: declare it in your app and send the user to `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`. The droid-mcp app offers it under Permissions. Google Play allows it only for a few kinds of apps, so the modules don't declare it.
 - The storage root, its top-level folders (DCIM, Download, …) and everything under `Android/` (other apps' data) can't be moved, deleted or replaced, and the write tools don't write under `Android/`. Plain files in the root are fine.
 - `move_file` with `overwrite` sets the old destination aside and puts it back if the move fails. If a cross-volume move copies a directory but can't remove all of the original, it reports an error saying both now exist. A rename that only changes letter case works.
@@ -696,6 +703,7 @@ Clients can subscribe to the last two and hear when they change; the host sends 
 | Prompt | Arguments | Uses |
 |--------|-----------|------|
 | `daily_briefing` | `date` (yyyy-MM-dd, default today) | `read_calendar`, plus `list_notifications` and `read_messages` when available |
+| `what_did_i_miss` | `since` (HH:mm or yyyy-MM-dd HH:mm, default 8 hours ago) | `list_notifications`, plus `list_notification_history`, `read_call_log` and `read_messages` when available |
 | `triage_notifications` | - | `list_notifications` |
 | `message_contact` | `contact` (required), `intent` (required) | `search_contacts`, then `send_message` only after the user confirms |
 | `device_health_check` | - | `get_battery_info`, `get_storage_info`, `get_connectivity` |
