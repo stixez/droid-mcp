@@ -100,9 +100,11 @@ object BuiltInPrompts {
         /** Contact names matching what was typed, via `search_contacts`. */
         override suspend fun complete(argument: String, value: String, context: CompletionContext): List<String> {
             if (argument != "contact" || value.isBlank()) return emptyList()
-            val result = context.callTool("search_contacts", mapOf("query" to value.trim(), "limit" to 10))
+            val typed = value.trim()
+            val result = context.callTool("search_contacts", mapOf("query" to typed, "limit" to 10))
             val contacts = result?.data?.get("contacts") as? List<*> ?: return emptyList()
-            return contacts.mapNotNull { (it as? Map<*, *>)?.get("name") as? String }.distinct()
+            // It also finds people by number and email address, who don't belong under a typed name.
+            return contacts.mapNotNull { (it as? Map<*, *>)?.get("name") as? String }.filter { it.contains(typed, ignoreCase = true) }.distinct()
         }
     }
 

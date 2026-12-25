@@ -28,6 +28,11 @@ class ViewMediaToolTest {
     }
 
     @Test
+    fun `switching it off hides the pictures as resources too`() {
+        assertThat(MediaTools.resources(mockk(relaxed = true)).requiredTools).contains(tool.name)
+    }
+
+    @Test
     fun `only reads`() {
         assertThat(tool.annotations.readOnlyHint).isTrue()
         assertThat(tool.outputSchema.toString()).doesNotContain("image_base64")

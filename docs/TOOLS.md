@@ -567,7 +567,7 @@ By default both tools block loopback, private, link-local and similar addresses.
 | `dismiss_notification` | Cancel a notification by key | `key` (required) |
 | `invoke_notification_action` | Trigger a non-reply action, such as Mark as read | `key` (required)<br>`action_label` (case-insensitive substring)<br>`action_index` (≥ 0)<br>Pass one of `action_label` or `action_index`. |
 
-History is off by default. In the app it's Tools > "Keep notification history". In the SDK, call `NotificationHistory.start(context)` once the user has agreed and pass `includeHistory = true` to `NotificationsReplyTools.all`; `stop(context)` deletes everything. It keeps up to 1,000 notifications, 200 per app, in the app's private storage and out of backups. Ongoing ones, bundle summaries, the app's own, those hidden from the lock screen and those that look like a one-time code are left out. A client that may not use `list_notifications` can't read it.
+History is off by default. In the app it's Tools > "Keep notification history". In the SDK, call `NotificationHistory.start(context)` once the user has agreed and pass `includeHistory = true` to `NotificationsReplyTools.all`; `stop(context)` deletes everything. It keeps up to 1,000 notifications, 200 per app, in the app's private storage and out of backups. Ongoing ones, bundle summaries, the app's own, those that you or their app hide from the lock screen and those that look like a one-time code are left out. Hiding all notifications from the lock screen doesn't count. A client that may not use `list_notifications` can't read it.
 
 ## Notification Watch
 

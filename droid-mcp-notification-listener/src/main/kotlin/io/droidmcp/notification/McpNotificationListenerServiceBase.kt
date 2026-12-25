@@ -2,7 +2,6 @@ package io.droidmcp.notification
 
 import android.app.Notification
 import android.app.NotificationManager
-import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -66,6 +65,7 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         sbn ?: return
         runCatching { NotificationStore.remove(sbn.key) }
+        runCatching { NotificationHistory.removed(sbn.key) }
         if (!sbn.isOngoing) NotificationListenerBus.changed()
     }
 
@@ -86,16 +86,15 @@ abstract class McpNotificationListenerServiceBase : NotificationListenerService(
         }.getOrNull() ?: -1
     }
 
-    /** The user or the app hides this one from the lock screen altogether. */
+    /**
+     * The user or the app hides this kind of notification from the lock screen altogether. Not
+     * `lockscreenVisibilityOverride`: with a lock screen that shows no notifications at all, that
+     * says "secret" for every one of them.
+     */
     internal fun isHiddenFromLockScreen(sbn: StatusBarNotification): Boolean = runCatching {
         val ranking = Ranking()
-        if (currentRanking?.getRanking(sbn.key, ranking) != true) return@runCatching false
-        val visibility = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ranking.lockscreenVisibilityOverride
-        } else {
-            ranking.channel?.lockscreenVisibility
-        }
-        visibility == Notification.VISIBILITY_SECRET
+        currentRanking?.getRanking(sbn.key, ranking) == true &&
+            ranking.channel?.lockscreenVisibility == Notification.VISIBILITY_SECRET
     }.getOrDefault(false)
 
     companion object {

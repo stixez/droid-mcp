@@ -25,7 +25,8 @@ data class PastNotification(
  * app-private storage, unencrypted and left out of backups. [stop] deletes it.
  *
  * Filled by [McpNotificationListenerServiceBase]. Left out: ongoing notifications and progress
- * bars, bundle summaries, the host's own, those hidden from the lock screen, and those that look
+ * bars, bundle summaries, the host's own, those that the user or their app hides from the lock
+ * screen (hiding all of them there doesn't count), and those that look
  * like they carry a one-time code. The last is a guess from the wording, so it can miss one.
  */
 object NotificationHistory {
@@ -51,7 +52,10 @@ object NotificationHistory {
     @Synchronized
     fun start(context: Context) {
         if (active != null) return
-        active = Active(HistoryFile(file(context)), context.packageName)
+        val store = HistoryFile(file(context))
+        active = Active(store, context.packageName)
+        // What ran out of time while the app wasn't running.
+        writer.execute { runCatching { store.deleteExpired() } }
         recordShowing()
     }
 
@@ -60,21 +64,46 @@ object NotificationHistory {
     fun stop(context: Context) {
         val running = active
         active = null
-        if (running != null) running.store.close() else file(context).delete()
+        if (running != null) running.store.close() else HistoryFile.delete(file(context))
     }
 
     /** What is kept, newest first; null while off. Reads a file the first time. */
     fun list(): List<PastNotification>? = active?.store?.list()
 
-    /** Deletes what is past its time from storage. [list] never returns it either way. */
+    /**
+     * Those of [kept], as [list] returned them, that the phone still shows. An app that posts the
+     * same text again changes only the time, which [list] keeps from the first, so this compares
+     * the text; and only the newest under a key counts.
+     */
+    fun stillShowing(kept: List<PastNotification>): Set<PastNotification> {
+        val showing = NotificationStore.eventSnapshot().associateBy { it.key }
+        return kept.sortedByDescending { it.postedAt }.distinctBy { it.key }.filterTo(HashSet()) { past ->
+            showing[past.key]?.toPast()?.let { it.title == past.title && it.text == past.text } == true
+        }
+    }
+
+    /** Deletes what is past its time from storage; [start] does too. [list] never returns it either way. */
     fun deleteExpired() {
         active?.store?.deleteExpired()
     }
 
     internal fun recordShowing() {
-        if (active == null) return
+        val target = active ?: return
         val events = NotificationStore.eventSnapshot().associateBy { it.key }
-        NotificationStore.snapshot().sortedBy { it.postTime }.forEach { sbn -> events[sbn.key]?.let { record(sbn, it) } }
+        // Without a listener nothing is known to show, which doesn't mean it's gone.
+        if (McpNotificationListenerServiceBase.isConnected) {
+            writer.execute { runCatching { target.store.markGone { it !in events } } }
+        }
+        NotificationStore.snapshot().sortedBy { it.postTime }.forEach { sbn ->
+            // Any app can post a malformed notification; skip it, not the rest.
+            events[sbn.key]?.let { runCatching { record(sbn, it) } }
+        }
+    }
+
+    /** The notification under [key] left the phone. */
+    internal fun removed(key: String) {
+        val target = active ?: return
+        writer.execute { runCatching { target.store.markGone { it == key } } }
     }
 
     internal fun record(sbn: StatusBarNotification, event: NotificationEvent) {

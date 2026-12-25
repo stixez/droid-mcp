@@ -102,6 +102,8 @@ class BrowserPairing internal constructor(private val now: () -> Long) {
             val match = waiting.firstOrNull { it.request.id == id } ?: return false
             approved = match
             waiting.retainAll { it === match }
+            // A yes in the last second: the time mustn't run out while the snippets are made...
+            closesAt = maxOf(closesAt ?: 0, now() + FETCH_MILLIS)
             publish()
             match
         }
@@ -114,7 +116,7 @@ class BrowserPairing internal constructor(private val now: () -> Long) {
         synchronized(this) {
             if (approved !== chosen) return true
             chosen.snippets = ready
-            // Approved in the last second still leaves the page time to fetch them.
+            // ...nor before the page has fetched them.
             closesAt = maxOf(closesAt ?: 0, now() + FETCH_MILLIS)
         }
         return true

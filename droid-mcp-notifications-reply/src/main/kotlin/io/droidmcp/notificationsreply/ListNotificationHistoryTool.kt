@@ -10,7 +10,6 @@ import io.droidmcp.core.ToolResult
 import io.droidmcp.core.canCallTool
 import io.droidmcp.core.support.AppLabels
 import io.droidmcp.notification.NotificationHistory
-import io.droidmcp.notification.NotificationStore
 import io.droidmcp.notification.PastNotification
 
 /**
@@ -53,7 +52,7 @@ class ListNotificationHistoryTool(private val context: Context) : McpTool {
         val limit = (params["limit"] as? Number)?.toInt()?.coerceIn(1, 100) ?: 20
         val matching = select(kept, params["package_name"]?.toString(), params["query"]?.toString())
         val labels = AppLabels(context.packageManager)
-        val showing = NotificationStore.eventSnapshot().associate { it.key to it.postedAt }
+        val showing = NotificationHistory.stillShowing(kept)
         val items = matching.take(limit).map {
             mapOf(
                 "key" to it.key,
@@ -63,8 +62,7 @@ class ListNotificationHistoryTool(private val context: Context) : McpTool {
                 "text" to it.text,
                 "category" to it.category,
                 "posted_at" to it.postedAt,
-                // A later message can reuse the key; the time tells them apart.
-                "is_showing" to (showing[it.key] == it.postedAt),
+                "is_showing" to (it in showing),
             )
         }
         return ToolResult.success(mapOf(

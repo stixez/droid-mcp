@@ -65,6 +65,7 @@ public final class io/droidmcp/notification/NotificationHistory {
 	public final fun isOn ()Z
 	public final fun list ()Ljava/util/List;
 	public final fun start (Landroid/content/Context;)V
+	public final fun stillShowing (Ljava/util/List;)Ljava/util/Set;
 	public final fun stop (Landroid/content/Context;)V
 }
 

@@ -190,8 +190,13 @@ class BrowserPairingTest {
         pairing.open(durationMillis = 1_000)
         val (ticket, _) = pairing.ask("10.0.0.2", "h", 1)!!
         time = 999
-        pairing.approve(pairing.requests.value.single().id) { grant }
-        time = 10_000
+        pairing.approve(pairing.requests.value.single().id) {
+            // The time runs out while the token is being made, and the page asks meanwhile.
+            time = 5_000
+            assertThat(pairing.answer(ticket)).isEqualTo(BrowserPairing.Answer.Wait)
+            grant
+        }
+        time = 30_000
         assertThat(pairing.answer(ticket)).isInstanceOf(BrowserPairing.Answer.Yes::class.java)
 
         pairing.open()

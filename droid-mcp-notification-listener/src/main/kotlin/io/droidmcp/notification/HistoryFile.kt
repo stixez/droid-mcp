@@ -25,6 +25,9 @@ internal class HistoryFile(
     private var loaded = false
     private val entries = ArrayList<PastNotification>()
 
+    /** Keys kept whose notification has left the phone since: the next one under them is a new arrival. */
+    private val gone = HashSet<String>()
+
     /** Lines in [file], stale ones included. */
     private var lines = 0
 
@@ -34,15 +37,25 @@ internal class HistoryFile(
         load()
         if (entry.postedAt < now() - NotificationHistory.KEEP_MILLIS) return
         // Apps post the same notification again for small changes, and a reconnected listener
-        // reports the ones still showing.
+        // reports the ones still showing. The same text after the first was gone is another one,
+        // like a second missed call.
         val last = entries.lastOrNull { it.key == entry.key }
-        if (last != null && last.title == entry.title && last.text == entry.text) return
+        val arrivedAgain = gone.remove(entry.key) && last?.postedAt != entry.postedAt
+        if (last != null && !arrivedAgain && last.title == entry.title && last.text == entry.text) return
         entries += entry
         // The line break comes first, so a line cut short by a crash can't spoil the next one.
         file.appendText("\n" + entry.toJson())
         lines++
         trim()
         if (lines - entries.size >= REWRITE_AFTER) rewrite()
+    }
+
+    /** The notifications under the kept keys [isGone] picks have left the phone. */
+    @Synchronized
+    fun markGone(isGone: (String) -> Boolean) {
+        if (closed) return
+        load()
+        entries.forEach { if (isGone(it.key)) gone += it.key }
     }
 
     @Synchronized
@@ -66,7 +79,8 @@ internal class HistoryFile(
     fun close() {
         closed = true
         entries.clear()
-        file.delete()
+        gone.clear()
+        delete(file)
     }
 
     private fun load() {
@@ -94,7 +108,7 @@ internal class HistoryFile(
     }
 
     private fun rewrite() {
-        val fresh = File(file.path + ".tmp")
+        val fresh = unfinished(file)
         fresh.writeText(entries.joinToString("\n") { it.toJson() })
         if (fresh.renameTo(file)) lines = entries.size else fresh.delete()
     }
@@ -122,7 +136,15 @@ internal class HistoryFile(
 
     private fun JsonObject.text(name: String): String? = (this[name] as? JsonPrimitive)?.contentOrNull
 
-    private companion object {
-        const val REWRITE_AFTER = 50
+    companion object {
+        private const val REWRITE_AFTER = 50
+
+        /** Deletes [file], and what a rewrite that was cut short left next to it. */
+        fun delete(file: File) {
+            file.delete()
+            unfinished(file).delete()
+        }
+
+        private fun unfinished(file: File) = File(file.path + ".tmp")
     }
 }

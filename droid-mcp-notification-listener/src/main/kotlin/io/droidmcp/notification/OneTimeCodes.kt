@@ -18,12 +18,13 @@ internal object OneTimeCodes {
         """(?<!\d)\d(?:[ \u00a0-]?\d){3,9}(?!\d)|(?<![\p{L}\d])(?=[A-Z]*\d)(?=\d*[A-Z])[A-Z\d]{4,10}(?![\p{L}\d])""",
     )
 
-    /** Longer words match inside others ("Sicherheitscode"); short ones only on their own. */
+    /** Longer words match inside others ("Sicherheitscode", "engångskod"); short ones only on their own. */
     private val WORDS = Regex(
-        "code|codice|código|codigo|kód|passwor|passwort|kennwort|contraseña|senha|parola|verif|authenti|" +
+        "code|codice|código|codigo|kód|kôd|kod(?:e|en)?(?!\\p{L})|koodi|passwor|passwort|kennwort|mot de passe|" +
+            "contraseña|senha|parola|verif|authenti|" +
             "bestätigung|lozink|zapork|potvrd|hasł|şifre|doğrulama|пароль|код|" +
             "验证码|驗證碼|校验码|动态码|動態碼|認証|確認コード|暗証|인증|" +
-            "(?<!\\p{L})(?:otp|pin|tan|mtan|2fa|kod|koda|kodu|kodom|clave|token)(?!\\p{L})",
+            "(?<!\\p{L})(?:otp|pin|tan|mtan|2fa|koda|kodu|kodom|cod|codul|clave|token)(?!\\p{L})",
         RegexOption.IGNORE_CASE,
     )
 }

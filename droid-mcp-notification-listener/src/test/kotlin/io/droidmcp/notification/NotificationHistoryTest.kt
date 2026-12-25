@@ -2,6 +2,7 @@ package io.droidmcp.notification
 
 import android.app.Notification
 import android.content.Context
+import android.os.Bundle
 import android.service.notification.StatusBarNotification
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
@@ -69,6 +70,62 @@ class NotificationHistoryTest {
     }
 
     @Test
+    fun `stopping deletes a rewrite that was cut short too`() {
+        val unfinished = File(dir, "notification-history.jsonl.tmp")
+        unfinished.writeText("{}")
+        NotificationHistory.stop(context)
+        assertThat(unfinished.exists()).isFalse()
+        NotificationHistory.start(context)
+        unfinished.writeText("{}")
+        NotificationHistory.stop(context)
+        assertThat(unfinished.exists()).isFalse()
+    }
+
+    @Test
+    fun `starting deletes what expired while the app wasn't running`() {
+        val file = File(dir, "notification-history.jsonl")
+        HistoryFile(file, { 1_000 }).add(entry("old", 1_000))
+        assertThat(file.readText()).contains("old")
+        NotificationHistory.start(context)
+        NotificationHistory.awaitWrites()
+        assertThat(file.readText()).doesNotContain("old")
+    }
+
+    @Test
+    fun `a malformed notification doesn't stop the others`() {
+        fun show(key: String, postTime: Long, broken: Boolean) {
+            val n = mockk<Notification>()
+            if (broken) n.extras = mockk<Bundle> { every { getInt(any<String>()) } throws IllegalStateException("bad parcel") }
+            val sbn = mockk<StatusBarNotification> {
+                every { this@mockk.key } returns key
+                every { this@mockk.postTime } returns postTime
+                every { notification } returns n
+            }
+            NotificationStore.put(sbn, event(key, "hello", "com.a", ongoing = false))
+        }
+        show("broken", 1, broken = true)
+        show("fine", 2, broken = false)
+        NotificationHistory.start(context)
+        NotificationHistory.awaitWrites()
+        assertThat(NotificationHistory.list()!!.map { it.key }).containsExactly("fine")
+    }
+
+    @Test
+    fun `says which ones still show`() {
+        val text = "text a"
+        fun kept(at: Long, words: String = text) = PastNotification("a", "com.a", "T", words, null, at)
+        // Posted again with the same text, so it shows with a later time than was kept.
+        NotificationStore.putEventForTest(event("a", text, "com.a", ongoing = false))
+        assertThat(NotificationHistory.stillShowing(listOf(kept(2)))).containsExactly(kept(2))
+        // Only the newest under a key: the first one was dismissed.
+        assertThat(NotificationHistory.stillShowing(listOf(kept(2), kept(1)))).containsExactly(kept(2))
+        // Something newer came under the key, so the earlier one is no longer there.
+        assertThat(NotificationHistory.stillShowing(listOf(kept(2, "other"), kept(1)))).isEmpty()
+        NotificationStore.remove("a")
+        assertThat(NotificationHistory.stillShowing(listOf(kept(2)))).isEmpty()
+    }
+
+    @Test
     fun `leaves out noise, its own, secret ones and codes`() {
         NotificationHistory.start(context)
         post("ongoing", "Playing", ongoing = true)
@@ -98,6 +155,22 @@ class NotificationHistoryTest {
         history.add(entry("a", 2, text = "one"))
         history.add(entry("a", 3, text = "two"))
         assertThat(history.list().map { it.text }).containsExactly("two", "one").inOrder()
+    }
+
+    @Test
+    fun `the same text after the first was gone is another one`() {
+        val history = HistoryFile(File(dir, "h"), { 1_000 })
+        history.add(entry("call", 1, text = "Missed call from Mum"))
+        history.markGone { it == "call" }
+        // A reconnected listener reports the very same one: not new.
+        history.add(entry("call", 1, text = "Missed call from Mum"))
+        assertThat(history.list()).hasSize(1)
+        history.markGone { it == "call" }
+        history.add(entry("call", 5, text = "Missed call from Mum"))
+        assertThat(history.list().map { it.postedAt }).containsExactly(5L, 1L).inOrder()
+        // Still showing, and only posted again.
+        history.add(entry("call", 6, text = "Missed call from Mum"))
+        assertThat(history.list()).hasSize(2)
     }
 
     @Test
@@ -139,6 +212,11 @@ class NotificationHistoryTest {
             "123 456 is your WhatsApp code",
             "Use OTP 9921 to pay 40 EUR",
             "Vaš kod za potvrdu: 5521",
+            "482913 je vaš kôd za prijavu",
+            "Votre mot de passe à usage unique : 482913",
+            "Din kode er 123456",
+            "Din engångskod är 123456",
+            "Codul tău este 123456",
             "Jednokratna lozinka 88213",
             "Ihr Sicherheitscode lautet 4711",
             "mTAN: 129944",
@@ -154,6 +232,7 @@ class NotificationHistoryTest {
             "Your order 99812 has shipped",
             "Tanja sent 1500 photos",
             "Please review my code",
+            "Kodiak bears weigh 1500 pounds",
             "Call me on 0912345678",
         ).forEach { assertThat(it to OneTimeCodes.mayContain(it)).isEqualTo(it to false) }
     }

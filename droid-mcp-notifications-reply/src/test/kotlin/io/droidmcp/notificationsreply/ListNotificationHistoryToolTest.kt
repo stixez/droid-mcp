@@ -64,6 +64,14 @@ class ListNotificationHistoryToolTest {
     }
 
     @Test
+    fun `marks the ones still showing`() = runTest {
+        every { NotificationHistory.stillShowing(kept) } returns setOf(kept[1])
+        @Suppress("UNCHECKED_CAST")
+        val items = tool.execute(emptyMap()).data!!["notifications"] as List<Map<String, Any?>>
+        assertThat(items.filter { it["is_showing"] == true }.map { it["key"] }).containsExactly("b")
+    }
+
+    @Test
     fun `filters by app and by words in title or text`() {
         fun keys(app: String?, query: String?) = ListNotificationHistoryTool.select(kept, app, query).map { it.key }
         assertThat(keys(null, "INVOICE")).containsExactly("b", "a").inOrder()

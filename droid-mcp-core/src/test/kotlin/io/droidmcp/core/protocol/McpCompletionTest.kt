@@ -244,11 +244,12 @@ class McpCompletionTest {
     fun `message contact completes names through search_contacts`() = runTest {
         val searchContacts = tool(
             "search_contacts",
-            data = mapOf("contacts" to listOf(mapOf("name" to "Ana Kovač"), mapOf("name" to null), mapOf("name" to "Ana Kovač"), mapOf("name" to "Anabel"))),
+            data = mapOf("contacts" to listOf(mapOf("name" to "Ana Kovač"), mapOf("name" to null), mapOf("name" to "Ana Kovač"), mapOf("name" to "Anabel"), mapOf("name" to "Boris"))),
         )
         val p = protocol(tools = listOf(searchContacts, tool("send_message", readOnly = false)), prompts = listOf(BuiltInPrompts.MessageContact))
         val ref = """{"type":"ref/prompt","name":"message_contact"}"""
-        assertThat(p.complete(ref, "contact", "Ana").values()).containsExactly("Ana Kovač", "Anabel").inOrder()
+        // Boris was found by his email address, banana@example.com.
+        assertThat(p.complete(ref, "contact", "ana").values()).containsExactly("Ana Kovač", "Anabel").inOrder()
         assertThat(p.complete(ref, "contact", " ").values()).isEmpty()
         assertThat(p.complete(ref, "intent", "say hi").values()).isEmpty()
     }

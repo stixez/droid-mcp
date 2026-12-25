@@ -17,11 +17,12 @@ import java.util.Base64
  * recent images and videos, and `resources/read` on a `content://media/external/{images,video}/media/<id>`
  * URI returns the file as a base64 blob. Items over [MAX_BYTES] can't be read (use
  * `get_media_metadata` for those). Needs the same permissions as [MediaTools]; without them the
- * listing is empty and reads fail as not found. Hidden while `get_media_metadata` is gated off.
+ * listing is empty and reads fail as not found. Hidden while `get_media_metadata` or `view_media`,
+ * which shows the same pictures, is gated off.
  */
 class MediaResourceProvider(private val context: Context) : ResourceProvider {
 
-    override val requiredTools = setOf("get_media_metadata")
+    override val requiredTools = setOf("get_media_metadata", "view_media")
 
     override val templates = listOf(
         McpResourceTemplate(
