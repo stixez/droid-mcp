@@ -2,7 +2,13 @@ package io.droidmcp.core
 
 import io.droidmcp.core.support.CompletionSupport
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
+import java.time.temporal.ChronoUnit
 
 /**
  * Ready-made prompts built on the standard tool modules. Add them with
@@ -11,7 +17,7 @@ import java.time.format.DateTimeParseException
  */
 object BuiltInPrompts {
 
-    fun all(): List<McpPrompt> = listOf(DailyBriefing, TriageNotifications, MessageContact, DeviceHealthCheck)
+    fun all(): List<McpPrompt> = listOf(DailyBriefing, WhatDidIMiss, TriageNotifications, MessageContact, DeviceHealthCheck)
 
     /** Today's (or a given day's) calendar, notifications and messages, summarised. */
     object DailyBriefing : McpPrompt {
@@ -45,6 +51,67 @@ object BuiltInPrompts {
         /** Dates around today ([CompletionSupport.upcomingDates]). */
         override suspend fun complete(argument: String, value: String, context: CompletionContext): List<String> =
             if (argument == "date") CompletionSupport.upcomingDates(value) else emptyList()
+    }
+
+    /** Notifications (dismissed ones too, with the history on), missed calls and messages since some time. */
+    object WhatDidIMiss : McpPrompt {
+        override val name = "what_did_i_miss"
+        override val title = "What did I miss?"
+        override val description = "Catch up on notifications, missed calls and messages since you last looked at the phone."
+        override val arguments = listOf(
+            PromptArgument("since", "When you last looked, as HH:mm (the last time it was that late) or yyyy-MM-dd HH:mm. Defaults to $DEFAULT_HOURS hours ago."),
+        )
+        override val requiredTools = setOf("list_notifications")
+
+        override suspend fun render(arguments: Map<String, String>): PromptResult {
+            val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+            val since = arguments["since"]?.takeIf { it.isNotBlank() }?.let { parseSince(it.trim(), now) } ?: now.minusHours(DEFAULT_HOURS)
+            val time = since.format(DATE_TIME)
+            val millis = since.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            return PromptResult(
+                description = "Missed since $time",
+                messages = listOf(
+                    PromptMessage(
+                        PromptMessage.Role.USER,
+                        """
+                        Tell me what I missed on this phone since $time, its local time ($millis in epoch milliseconds).
+                        1. If list_notification_history is available, call it with limit 100: it includes notifications I already dismissed, up to 24 hours back.
+                           If it isn't available or the history is off, call list_notifications with limit 100 instead, and mention that dismissed ones are missing.
+                           Skip those with posted_at below $millis.
+                        2. If read_call_log is available, call it with type "missed" and limit 20.
+                        3. If read_messages is available, call it with box "inbox", since "${since.toLocalDate()}" and limit 50.
+                        Leave out calls and messages from before $time, and mention only once what shows up in more than one place.
+                        Lead with people who are waiting for an answer, then anything with a deadline, then the rest in one line per app. Skip ads.
+                        Don't reply to, call or dismiss anything unless I ask.
+                        """.trimIndent(),
+                    ),
+                ),
+            )
+        }
+
+        /** [value] as a moment before [now]; a time alone is the last time it was that late, maybe yesterday. */
+        internal fun parseSince(value: String, now: LocalDateTime): LocalDateTime {
+            val since = try {
+                if (value.length <= TIME_LENGTH) {
+                    val today = now.toLocalDate().atTime(LocalTime.parse(value.padStart(TIME_LENGTH, '0')))
+                    if (today > now) today.minusDays(1) else today
+                } else {
+                    LocalDateTime.parse(value, DATE_TIME)
+                }
+            } catch (e: DateTimeParseException) {
+                throw IllegalArgumentException("since must be HH:mm or yyyy-MM-dd HH:mm, got '$value'")
+            }
+            require(since <= now) { "since must be in the past, got '$value'" }
+            return since
+        }
+
+        private const val DEFAULT_HOURS = 8L
+
+        /** `HH:mm`. */
+        private const val TIME_LENGTH = 5
+
+        // Strict, or 31 February would quietly become the 28th.
+        private val DATE_TIME = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm").withResolverStyle(ResolverStyle.STRICT)
     }
 
     /** Sort active notifications into act-now / later / ignore. */

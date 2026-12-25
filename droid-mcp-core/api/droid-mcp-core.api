@@ -134,6 +134,17 @@ public final class io/droidmcp/core/BuiltInPrompts$TriageNotifications : io/droi
 	public fun render (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class io/droidmcp/core/BuiltInPrompts$WhatDidIMiss : io/droidmcp/core/McpPrompt {
+	public static final field INSTANCE Lio/droidmcp/core/BuiltInPrompts$WhatDidIMiss;
+	public fun complete (Ljava/lang/String;Ljava/lang/String;Lio/droidmcp/core/CompletionContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getArguments ()Ljava/util/List;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getRequiredTools ()Ljava/util/Set;
+	public fun getTitle ()Ljava/lang/String;
+	public fun render (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public abstract interface class io/droidmcp/core/ClientToolPolicy {
 	public abstract fun allows (Ljava/lang/String;Lio/droidmcp/core/McpTool;)Z
 }
