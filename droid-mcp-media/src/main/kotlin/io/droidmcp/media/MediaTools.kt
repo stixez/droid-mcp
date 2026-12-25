@@ -8,14 +8,15 @@ import io.droidmcp.core.PermissionHelper
 import io.droidmcp.core.ResourceProvider
 
 /**
- * Provider for the MediaStore tools ([SearchMediaTool], [GetMediaMetadataTool],
- * [ListAlbumsTool]) covering images and videos.
+ * Provider for the MediaStore tools ([SearchMediaTool], [ViewMediaTool],
+ * [GetMediaMetadataTool], [ListAlbumsTool]) covering images and videos.
  */
 object MediaTools {
 
     /** All media tools, bound to [context]. */
     fun all(context: Context): List<McpTool> = listOf(
         SearchMediaTool(context),
+        ViewMediaTool(context),
         GetMediaMetadataTool(context),
         ListAlbumsTool(context),
     )

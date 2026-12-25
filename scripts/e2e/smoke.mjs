@@ -132,6 +132,14 @@ if (process.env.E2E_PICTURE) {
   await use('label_image', picture)
   await use('detect_faces', picture)
   check(true, 'label_image and detect_faces run')
+  // Android files a pushed picture in the gallery by itself only on newer versions.
+  const { results } = await use('search_media', { query: process.env.E2E_PICTURE, media_type: 'images' })
+  if (results.length > 0) {
+    const view = await use('view_media', { media_id: results[0].id })
+    check(view.width > 0 && view.content.some((c) => c.type === 'image'), `view_media returns the picture (${view.width}x${view.height})`)
+  } else {
+    console.log('skipped view_media: the picture is not in the gallery')
+  }
 }
 const qr = await use('generate_qr_code', { text: 'droid-mcp e2e' })
 check(qr.content.some((c) => c.type === 'image'), 'generate_qr_code returns an image')

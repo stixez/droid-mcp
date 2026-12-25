@@ -4,7 +4,7 @@ Every tool droid-mcp ships, one section per module: what the module needs, then 
 
 **Parameters** are optional unless marked (required). Ranges are inclusive: `limit` (1-100, default 10). Choices are separated by slashes: `box` (`inbox`/`sent`). A dash means no parameters.
 
-**Results.** Every tool declares an `outputSchema`, and a successful call returns `structuredContent`. Image tools (`take_photo` with `return_data`, `take_screenshot_via_a11y`, `capture_screen_quiet`, `generate_qr_code`) send the image as an MCP `image` block instead of base64 in the JSON; in-process callers still get the base64 in `ToolResult.data`.
+**Results.** Every tool declares an `outputSchema`, and a successful call returns `structuredContent`. Image tools (`view_media`, `take_photo` with `return_data`, `take_screenshot_via_a11y`, `capture_screen_quiet`, `generate_qr_code`) send the image as an MCP `image` block instead of base64 in the JSON; in-process callers still get the base64 in `ToolResult.data`.
 
 > [!IMPORTANT]
 > On Android 10+, tools that open another app or screen (`launch_app`, `create_alarm`, `create_timer`, `toggle_wifi`, `set_brightness`, `send_intent`, `share_content`, `open_deep_link`) fail while the host app is in the background, unless it can display over other apps.
@@ -140,6 +140,7 @@ Paths are sandboxed to external storage; anything outside it is rejected.
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `search_media` | Photos and videos by filename or date. Items without a capture date (screenshots, downloads) go by their modification date. | `query`<br>`start_date` (YYYY-MM-DD)<br>`end_date` (YYYY-MM-DD, inclusive)<br>`media_type` (`images`/`videos`/`all`, default `all`)<br>`limit` (1-100, default 10)<br>`offset` (≥ 0, default 0) |
+| `view_media` | One photo, or one frame of a video, as an image content block: upright, scaled down, without its metadata | `media_id` (required, ≥ 1)<br>`media_type` (`image`/`video`, default `image`)<br>`at_seconds` (videos only, ≥ 0; default: a typical frame)<br>`max_dimension` (64-4096, default 1280) |
 | `get_media_metadata` | Metadata for one MediaStore item | `media_id` (required, integer)<br>`media_type` (`image`/`video`, default `image`) |
 | `list_albums` | Albums (MediaStore buckets) with item counts | `limit` (1-100, default 10)<br>`media_type` (`images`/`videos`/`all`, default `images`) |
 
