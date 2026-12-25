@@ -6,16 +6,18 @@ import io.droidmcp.core.*
 
 /**
  * Reads full details for one contact identified by `contact_id` (accepts a number or numeric
- * string) via `ContactsContract`, aggregating name, phones, emails, and postal addresses.
+ * string) via `ContactsContract`, aggregating name, phones, emails, postal addresses, companies, birthday and note.
  * Requires `READ_CONTACTS`; returns an error if the id is missing/non-numeric or no contact
  * matches. Output: `id`, `name`, `phones` (list of {number, type}), `emails` (list of
- * {address, type}), and `addresses` (list of formatted-address strings). Phone/email `type`
+ * {address, type}), `addresses` (list of formatted-address strings),
+ * `organizations` (list of {company, title}), `birthday` (as stored, see [ContactsUtils.birthday])
+ * and `note`. Phone/email `type`
  * is mapped to home/mobile/work/other.
  */
 class ReadContactTool(private val context: Context) : McpTool {
 
     override val name = "read_contact"
-    override val description = "Get one contact's full details by id: name, phone numbers and emails with their labels, and postal addresses."
+    override val description = "Get one contact's full details by id: name, phone numbers and emails with their labels, postal addresses, company and job title, birthday and note."
     override val parameters = listOf(
         ToolParameter("contact_id", "The contact ID", ParameterType.INTEGER, required = true),
     )
@@ -32,6 +34,12 @@ class ReadContactTool(private val context: Context) : McpTool {
             string("type")
         }
         arrayOf("addresses", OutputSchema.string())
+        array("organizations") {
+            string("company", nullable = true)
+            string("title", "Job title", nullable = true)
+        }
+        string("birthday", "YYYY-MM-DD, or --MM-DD when the year isn't known", nullable = true)
+        string("note", nullable = true)
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
@@ -59,6 +67,7 @@ class ReadContactTool(private val context: Context) : McpTool {
         val phones = getPhoneNumbers(contactId)
         val emails = getEmails(contactId)
         val addresses = getAddresses(contactId)
+        val more = getMore(contactId)
 
         return ToolResult.success(mapOf(
             "id" to contactId,
@@ -66,6 +75,9 @@ class ReadContactTool(private val context: Context) : McpTool {
             "phones" to phones,
             "emails" to emails,
             "addresses" to addresses,
+            "organizations" to more.organizations,
+            "birthday" to more.birthday,
+            "note" to more.notes.joinToString("\n").ifEmpty { null },
         ))
     }
 
@@ -120,6 +132,54 @@ class ReadContactTool(private val context: Context) : McpTool {
             }
         }
         return emails
+    }
+
+    private class More {
+        val organizations = mutableListOf<Map<String, String?>>()
+        var birthday: String? = null
+        val notes = mutableListOf<String>()
+    }
+
+    /** Company, birthday and note. A contact merged from several accounts can have each more than once. */
+    private fun getMore(contactId: Long): More {
+        val more = More()
+        context.contentResolver.query(
+            ContactsContract.Data.CONTENT_URI,
+            arrayOf(
+                ContactsContract.Data.MIMETYPE,
+                // Organization.COMPANY, Event.START_DATE and Note.NOTE.
+                ContactsContract.Data.DATA1,
+                // Event.TYPE.
+                ContactsContract.Data.DATA2,
+                // Organization.TITLE.
+                ContactsContract.Data.DATA4,
+            ),
+            "${ContactsContract.Data.CONTACT_ID} = ? AND ${ContactsContract.Data.MIMETYPE} IN (?, ?, ?)",
+            arrayOf(
+                contactId.toString(),
+                ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE,
+                ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE,
+            ),
+            null,
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                val value = cursor.getString(1)?.trim()?.ifEmpty { null }
+                when (cursor.getString(0)) {
+                    ContactsContract.CommonDataKinds.Organization.CONTENT_ITEM_TYPE -> {
+                        val organization = mapOf("company" to value, "title" to cursor.getString(3)?.trim()?.ifEmpty { null })
+                        if (organization.values.any { it != null } && organization !in more.organizations) more.organizations += organization
+                    }
+                    ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE ->
+                        if (cursor.getInt(2) == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY) {
+                            more.birthday = ContactsUtils.birthday(more.birthday, value)
+                        }
+                    ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE ->
+                        if (value != null && value !in more.notes) more.notes += value
+                }
+            }
+        }
+        return more
     }
 
     /** Returns the contact's postal addresses as formatted-address strings. */

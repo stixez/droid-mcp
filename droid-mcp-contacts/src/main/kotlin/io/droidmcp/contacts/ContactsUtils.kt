@@ -56,6 +56,19 @@ internal object ContactsUtils {
         return digitsA.isNotEmpty() && digitsA == digitsB
     }
 
+    private val birthdayShape = Regex("""^(\d{4}|-)-?(\d{2})-?(\d{2})(?:T.*)?$""")
+
+    /**
+     * The birthday to report when a contact has [known] and another row says [stored]: one with a year
+     * wins, else the first. Written `YYYY-MM-DD`, or `--MM-DD` without a year, whichever of the ISO
+     * forms the contact's account uses; anything else (some apps store free text) comes back unchanged.
+     */
+    fun birthday(known: String?, stored: String?): String? {
+        if (stored == null) return known
+        val date = birthdayShape.matchEntire(stored)?.destructured?.let { (year, month, day) -> "$year-$month-$day" } ?: stored
+        return if (known == null || (known.startsWith("--") && date.first().isDigit())) date else known
+    }
+
     /** Only the digits of [number]. */
     fun digits(number: String): String = number.filter { it.isDigit() }
 
