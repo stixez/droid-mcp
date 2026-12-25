@@ -23,6 +23,7 @@ Most permissions are runtime permissions your app requests. These are granted in
 | `dnd` | Do Not Disturb access (`set_dnd_mode`) | Settings › Special access |
 | `settings`, `ringtone` | Modify system settings (`set_brightness`, `set_ringtone`) | Settings › Special access |
 | `network`, `apps` | Usage access (`get_data_usage`, `get_app_usage`) | Settings › Special access |
+| `files`, `downloads` | "All files" access, to see other apps' documents (optional, Android 11+) | Settings › Special access |
 | `health-connect` | Access to each kind of health data, Android 14+ | Health Connect's permission screen |
 | `shizuku`, `root` | Shizuku running, or a rooted device | [SHELL.md](SHELL.md) |
 
@@ -127,7 +128,7 @@ The write tools (`write_file`, `create_upload_link`, `create_directory`, `move_f
 Paths are sandboxed to external storage; anything outside it is rejected.
 
 - The link tools need `read_file` and `write_file` to be allowed for the same client. How the URLs work: [File links](PAIRING.md#file-links).
-- On Android 11+, other apps' non-media files are not visible, and writes work only on this app's own files and on new files in shared folders such as Download/ and Documents/.
+- On Android 11+, other apps' non-media files are not visible, and writes work only on this app's own files and on new files in shared folders such as Download/ and Documents/. "All files" access (`MANAGE_EXTERNAL_STORAGE`) lifts both: declare it in your app and send the user to `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`. The droid-mcp app offers it under Permissions. Google Play allows it only for a few kinds of apps, so the modules don't declare it.
 - The storage root, its top-level folders (DCIM, Download, …) and everything under `Android/` (other apps' data) can't be moved, deleted or replaced, and the write tools don't write under `Android/`. Plain files in the root are fine.
 - `move_file` with `overwrite` sets the old destination aside and puts it back if the move fails. If a cross-volume move copies a directory but can't remove all of the original, it reports an error saying both now exist. A rename that only changes letter case works.
 - Paths through a broken symbolic link are refused.
@@ -153,7 +154,7 @@ Paths are sandboxed to external storage; anything outside it is rejected.
 | `list_downloads` | Files in the Downloads folder | `limit` (1-100, default 10)<br>`sort_by` (`date`/`name`/`size`, default `date`) |
 | `search_downloads` | Downloads whose filename contains the query (case-insensitive) | `query` (required)<br>`limit` (1-100, default 10) |
 
-On Android 11+, other apps' non-media files are hidden.
+On Android 11+, other apps' non-media files are hidden without "All files" access (see [Files](#files)).
 
 ## Share
 

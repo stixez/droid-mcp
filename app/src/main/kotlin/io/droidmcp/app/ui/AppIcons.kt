@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Layers
@@ -72,6 +73,7 @@ object AppIcons {
         Capabilities.CALL_LOG -> Icons.Outlined.Call
         Capabilities.PHOTOS -> Icons.Outlined.PhotoLibrary
         Capabilities.FILES -> Icons.Outlined.Folder
+        Capabilities.ALL_FILES -> Icons.Outlined.FolderOpen
         Capabilities.LOCATION -> Icons.Outlined.LocationOn
         Capabilities.WIFI -> Icons.Outlined.Wifi
         Capabilities.CAMERA -> Icons.Outlined.PhotoCamera

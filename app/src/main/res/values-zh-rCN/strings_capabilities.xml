@@ -47,6 +47,8 @@
     <!-- Phone control -->
     <string name="cap_notification_access_title">通知使用权</string>
     <string name="cap_notification_access_description">读取所有应用的通知、回复通知并控制音乐。</string>
+    <string name="cap_all_files_title">所有文件</string>
+    <string name="cap_all_files_description">还能看到其他应用保存的文档、压缩包等文件，包括“下载”文件夹中的文件。否则 Android 会隐藏它们。</string>
     <string name="cap_open_apps_title">打开应用</string>
     <string name="cap_open_apps_description">显示在其他应用上层，这样 droid-mcp 在后台时客户端也能打开应用。</string>
     <string name="cap_usage_access_title">使用情况访问权限</string>

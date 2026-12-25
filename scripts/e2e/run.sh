@@ -24,7 +24,7 @@ WORK=$(mktemp -d)
 # may not change files.
 cleanup() {
   "$ADB" shell am broadcast -n "$PKG/io.droidmcp.app.debug.E2eReceiver" --ez done true
-  MSYS_NO_PATHCONV=1 "$ADB" shell rm -f "/sdcard/Download/droid-mcp-e2e.png"
+  MSYS_NO_PATHCONV=1 "$ADB" shell rm -f "/sdcard/Download/droid-mcp-e2e.png" "/sdcard/Download/droid-mcp-e2e-other-app.txt"
   "$ADB" forward --remove "tcp:$HTTP_PORT"
   "$ADB" forward --remove "tcp:$HTTPS_PORT"
   rm -rf "$WORK"
@@ -40,6 +40,11 @@ native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '
 # Only the name goes in the variable: Git Bash would rewrite a path.
 export E2E_PICTURE=droid-mcp-e2e.png
 MSYS_NO_PATHCONV=1 "$ADB" push "$(native "$HERE/text.png")" "/sdcard/Download/$E2E_PICTURE" >/dev/null
+# A document another app (adb) saved: Android 11+ shows it only with "All files" access.
+export E2E_DOCUMENT=droid-mcp-e2e-other-app.txt
+printf 'saved by another app' >"$WORK/document.txt"
+MSYS_NO_PATHCONV=1 "$ADB" push "$(native "$WORK/document.txt")" "/sdcard/Download/$E2E_DOCUMENT" >/dev/null
+"$ADB" shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true # not on Android 9
 # Android starts the server's foreground service only while the app is in front.
 "$ADB" shell am start -W -n "$PKG/io.droidmcp.app.MainActivity" >/dev/null
 "$ADB" forward "tcp:$HTTP_PORT" tcp:8080 >/dev/null

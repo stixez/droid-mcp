@@ -25,7 +25,7 @@ import io.droidmcp.core.ResourceProvider
  * shared media; non-media files (documents, archives, APKs) created by *other* apps are
  * invisible. This module declares no media permissions and does not request
  * `MANAGE_EXTERNAL_STORAGE` — a host that needs full shared-storage access must declare and
- * obtain it itself.
+ * obtain it itself, as the droid-mcp app does ("All files"). [PathValidator]'s limits stay the same.
  */
 object FilesTools {
 

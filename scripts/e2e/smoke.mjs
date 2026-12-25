@@ -167,6 +167,14 @@ check(qr.content.some((c) => c.type === 'image'), 'generate_qr_code returns an i
   check(gone.status === 410, `a deleted file is gone (${gone.status})`)
 }
 
+// A document another app saved, which Android 11+ hides without "All files" access.
+if (process.env.E2E_DOCUMENT) {
+  const { files } = await use('search_downloads', { query: process.env.E2E_DOCUMENT })
+  check(files.length === 1, 'search_downloads finds a document another app saved')
+  const read = await use('read_file', { path: `/sdcard/Download/${process.env.E2E_DOCUMENT}` })
+  check(JSON.stringify(read.content).includes('saved by another app'), 'read_file reads it')
+}
+
 // What was shared from another app: listed, fetched and deleted.
 if (process.env.E2E_SHARED) {
   let shared
