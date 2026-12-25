@@ -32,6 +32,7 @@ import io.droidmcp.app.confirm.ApprovalPolicy
 import io.droidmcp.app.confirm.ApprovalScope
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
+import io.droidmcp.core.BrowserPairing
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.ApprovalLevel
@@ -662,6 +663,8 @@ class ViewModelTest {
     @Test fun `computers are added and revoked through pairing`() = runTest(dispatcher) {
         val settings = FakeSettingsStore()
         val pairing = object : PairingControl {
+            override val browserPairing = BrowserPairing()
+            override fun openBrowserPairing() = browserPairing.open()
             override suspend fun addComputer(name: String): PairedComputer {
                 val c = PairedComputer(name, "token-for-$name-0123456789", 1)
                 settings.update { it.copy(pairedComputers = it.pairedComputers + c) }
@@ -712,6 +715,8 @@ class ViewModelTest {
         val settings = FakeSettingsStore(AppSettings(tlsEnabled = true, pairedComputers = listOf(PairedComputer("Laptop", "t".repeat(32), 1))))
         val status = MutableStateFlow<ServerStatus>(ServerStatus.Running(port = 8080, tls = false, token = "x", toolCount = 1, startedAt = 0))
         val pairing = object : PairingControl {
+            override val browserPairing = BrowserPairing()
+            override fun openBrowserPairing() = browserPairing.open()
             override suspend fun addComputer(name: String) = error("unused")
             override suspend fun revokeComputer(name: String) = Unit
             override suspend fun replaceToken(name: String) = error("unused")

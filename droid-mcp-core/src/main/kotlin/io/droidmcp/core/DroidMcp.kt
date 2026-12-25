@@ -177,6 +177,7 @@ class DroidMcp private constructor(
         private var clientConfirmationRule: ((McpTool, String?) -> Boolean)? = null
         private var clientPolicy: ClientToolPolicy? = null
         private var acceptLocalAddress: ((String) -> Boolean)? = null
+        private var browserPairing: BrowserPairing? = null
 
         /** Add a single tool to the registry. */
         fun addTool(tool: McpTool) = apply { tools.add(tool) }
@@ -258,6 +259,13 @@ class DroidMcp private constructor(
          * the user opens it. No effect unless the HTTP server is enabled.
          */
         fun acceptConnectionsOn(accept: (localAddress: String) -> Boolean) = apply { this.acceptLocalAddress = accept }
+
+        /**
+         * Let a computer fetch its connection command with a browser while [pairing] is open and the
+         * user allows it; see [BrowserPairing]. Not over HTTPS. No effect unless the HTTP server is
+         * enabled.
+         */
+        fun pairInBrowser(pairing: BrowserPairing) = apply { this.browserPairing = pairing }
 
         /**
          * Cap every tool call (both transports) at [millis]; an overrunning tool is cancelled
@@ -345,7 +353,7 @@ class DroidMcp private constructor(
                     host = httpHost,
                     clientPolicy = clientPolicy,
                     acceptLocalAddress = acceptLocalAddress,
-                )
+                ).also { http -> http.browserPairing = browserPairing }
             }
             return DroidMcp(registry, resources, prompts, http, inProcess)
         }

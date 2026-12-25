@@ -128,7 +128,8 @@ fun ComputersRoute(viewModel: ComputersViewModel, onBack: () -> Unit, onOpenActi
         }
     }
 
-    state.nameInput?.let { name -> AddDialog(name, state.nameError, viewModel::onIntent) }
+    state.nameInput?.let { name -> AddDialog(name, state.nameError, offerBrowser = state.browserUrl != null, viewModel::onIntent) }
+    state.browserWait?.let { BrowserWaitDialog(it, viewModel::onIntent) }
     state.confirmRevoke?.let { name ->
         AlertDialog(
             onDismissRequest = { viewModel.onIntent(ComputersIntent.CancelRevoke) },
@@ -242,25 +243,75 @@ private fun ComputerRow(computer: ComputerUi, onIntent: (ComputersIntent) -> Uni
 }
 
 @Composable
-private fun AddDialog(name: String, error: String?, onIntent: (ComputersIntent) -> Unit) {
+private fun AddDialog(name: String, error: String?, offerBrowser: Boolean, onIntent: (ComputersIntent) -> Unit) {
     AlertDialog(
         onDismissRequest = { onIntent(ComputersIntent.CancelAdd) },
         title = { Text(stringResource(R.string.computers_add)) },
         text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { onIntent(ComputersIntent.EditName(it)) },
-                label = { Text(stringResource(R.string.computers_name_label)) },
-                placeholder = { Text(stringResource(R.string.computers_name_placeholder)) },
-                singleLine = true,
-                isError = error != null,
-                supportingText = error?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onIntent(ComputersIntent.ConfirmAdd) }),
-            )
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { onIntent(ComputersIntent.EditName(it)) },
+                    label = { Text(stringResource(R.string.computers_name_label)) },
+                    placeholder = { Text(stringResource(R.string.computers_name_placeholder)) },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onIntent(ComputersIntent.ConfirmAdd) }),
+                )
+                if (offerBrowser) {
+                    OutlinedButton(onClick = { onIntent(ComputersIntent.ConnectInBrowser) }, modifier = Modifier.padding(top = 16.dp)) {
+                        Text(stringResource(R.string.computers_browser_use))
+                    }
+                    Text(
+                        stringResource(R.string.computers_browser_use_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
         },
         confirmButton = { TextButton(onClick = { onIntent(ComputersIntent.ConfirmAdd) }) { Text(stringResource(R.string.computers_create_token)) } },
         dismissButton = { TextButton(onClick = { onIntent(ComputersIntent.CancelAdd) }) { Text(stringResource(R.string.common_cancel)) } },
+    )
+}
+
+@Composable
+private fun BrowserWaitDialog(wait: BrowserWait, onIntent: (ComputersIntent) -> Unit) {
+    AlertDialog(
+        // A stray tap beside it shouldn't end what the computer is waiting for.
+        onDismissRequest = {},
+        title = { Text(stringResource(R.string.computers_connect_title, wait.name)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                wait.forwardCommand?.let {
+                    Text(stringResource(R.string.computers_browser_usb))
+                    CodeBlock(it, Modifier.padding(vertical = 8.dp), wrap = true)
+                }
+                Text(stringResource(R.string.computers_browser_open, wait.name))
+                CodeBlock(wait.url, Modifier.padding(vertical = 8.dp), wrap = true)
+                if (wait.requests.isEmpty()) {
+                    Text(stringResource(R.string.computers_browser_waiting), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(stringResource(R.string.computers_browser_compare))
+                }
+                wait.requests.forEach { request ->
+                    Text(spacedCode(request.code), style = MaterialTheme.typography.displaySmall, modifier = Modifier.padding(top = 16.dp))
+                    Text(
+                        stringResource(R.string.computers_browser_from, request.address),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onIntent(ComputersIntent.AllowBrowser(request.id)) }) { Text(stringResource(R.string.computers_browser_allow)) }
+                        TextButton(onClick = { onIntent(ComputersIntent.RefuseBrowser(request.id)) }) { Text(stringResource(R.string.computers_browser_refuse)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onIntent(ComputersIntent.CancelBrowser) }) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

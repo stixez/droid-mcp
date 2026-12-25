@@ -1,6 +1,6 @@
 # droid-mcp
 
-Android MCP SDK (170+ phone capabilities as tools, one module per area) plus `:app`, an installable "MCP server for your phone". Tools serve on-device models (in-process) and desktop MCP clients (HTTP server on the phone).
+Android MCP SDK (175+ phone capabilities as tools, one module per area) plus `:app`, an installable "MCP server for your phone". Tools serve on-device models (in-process) and desktop MCP clients (HTTP server on the phone).
 
 ## Quick reference
 
@@ -30,7 +30,7 @@ Android MCP SDK (170+ phone capabilities as tools, one module per area) plus `:a
 - Don't request permissions from library code; host apps own the permission UX
 - Don't use `SmsManager.getDefault()`; use `context.getSystemService()` on API 31+
 - Don't require media permissions for File API access on API 33+
-- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the `content://`-only rule of `ShareReceiver`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
+- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules, `pairingRequest` who gets the pairing page), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the `content://`-only rule of `ShareReceiver`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
 
 ## Adding a tool module
 
@@ -58,6 +58,8 @@ Android MCP SDK (170+ phone capabilities as tools, one module per area) plus `:a
 - **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`). `ConfirmationCenter.ALWAYS_ASK` (`make_call`) asks on every call, whatever the settings
 - **Share menu:** `ShareActivity` (exported, any app can start it) hands the intent to `ShareReceiver` in `droid-mcp-share`, which copies into the private `SharedInbox`. It reads only `content://` addresses of other apps, and only with a grant from the sender: without one, media is refused and the user is asked about the rest; keep it that way, or an app could make us copy our own files to where clients fetch them. The copy runs in the ViewModel: the access to the files ends with the activity
 - **Tool sets:** `ToolPreset` (Computers) saves the tools it covers at that moment as a chosen list; it names catalog group ids, never `calls`
+- **Browser pairing:** `BrowserPairing` (core) serves a page without a token only while its window is open, never over HTTPS; `ComputersViewModel` opens and closes it. Keep the checks in `HttpTransport.pairingRequest` and the limits on pages
+- **Notification history:** off by default; `AppGraph` starts and stops `NotificationHistory` with the setting, and stopping deletes the file
 - **Per-computer tokens:** saved as `PairedComputer`s and restored on every build with `DroidMcp.restoreClient`
 - **Design:** Material 3, fixed palette (no dynamic color), JetBrains Mono for technical text (`AppTheme.code`), shared pieces in `ui/components`
 - **Release:** R8 with broad keeps for Netty, Ktor and BouncyCastle; per-ABI APKs (~45 MB). Signing from `KEYSTORE_PATH`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`; CI decodes `KEYSTORE_BASE64`. After release-config changes, install the release APK and make real MCP calls; R8 breakage only shows at runtime. `scripts/e2e` does this on the minified build, `recognize_text` included: libraries that load classes by name break first. A tool that depends on such a library belongs in `smoke.mjs`

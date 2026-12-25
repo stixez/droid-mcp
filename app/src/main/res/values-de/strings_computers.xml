@@ -27,6 +27,32 @@
     <string name="computers_name_error_characters">Verwende Buchstaben, Zahlen und Leerzeichen</string>
     <string name="computers_name_error_taken">Du hast schon einen Computer mit diesem Namen</string>
 
+    <!-- Computers: connect through the browser -->
+    <string name="computers_browser_use">Über seinen Browser verbinden</string>
+    <string name="computers_browser_use_note">Kein Token abtippen: Öffne eine Adresse auf dem Computer und vergleiche einen Code.</string>
+    <string name="computers_browser_usb">Leite zuerst den Port weiter, mit dem Handy per USB:</string>
+    <string name="computers_browser_open">Öffne auf %1$s diese Adresse im Browser:</string>
+    <string name="computers_browser_waiting">Warte auf den Computer …</string>
+    <string name="computers_browser_compare">Erlaube es nur, wenn der Computer denselben Code zeigt:</string>
+    <string name="computers_browser_from">Von %1$s</string>
+    <string name="computers_browser_allow">Er ist gleich</string>
+    <string name="computers_browser_refuse">Nein</string>
+    <string name="computers_browser_connected">%1$s ist verbunden. Der Befehl steht im Browser</string>
+    <string name="computers_browser_gone">Diese Seite wartet nicht mehr. Starte neu, um %1$s zu verbinden</string>
+    <string name="computers_browser_timeout">Kein Computer wurde rechtzeitig erlaubt</string>
+    <string name="computers_browser_unreachable">Der Computer erreicht das Handy nicht mehr. Starte neu</string>
+
+    <!-- The page in the computer's browser. pairing_page_language is its HTML language code. -->
+    <string name="pairing_page_language">de</string>
+    <string name="pairing_page_title">Diesen Computer mit deinem Handy verbinden</string>
+    <string name="pairing_page_compare">Prüfe, ob das Handy diesen Code zeigt, und erlaube es dort.</string>
+    <string name="pairing_page_connected">Verbunden. Kopiere, was dein Client braucht:</string>
+    <string name="pairing_page_once">Diese Seite zeigt das Token nur einmal. Schließe sie, wenn du fertig bist.</string>
+    <string name="pairing_page_ended">Das Handy hat abgelehnt oder die Zeit ist abgelaufen. Starte am Handy neu und lade diese Seite dann neu.</string>
+    <string name="pairing_page_copy">Kopieren</string>
+    <string name="pairing_page_copied">Kopiert</string>
+    <string name="pairing_page_needs_script">Diese Seite braucht JavaScript.</string>
+
     <!-- Computers: command sheet -->
     <string name="computers_connect_title">%1$s verbinden</string>
     <string name="computers_connect_text">Führe das auf %1$s aus. Es verwendet ein Token, das nur dieser Computer hat.</string>

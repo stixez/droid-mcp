@@ -27,6 +27,32 @@
     <string name="computers_name_error_characters">请使用字母、数字和空格</string>
     <string name="computers_name_error_taken">你已经有一台同名的电脑</string>
 
+    <!-- Computers: connect through the browser -->
+    <string name="computers_browser_use">通过电脑的浏览器连接</string>
+    <string name="computers_browser_use_note">无需手动输入令牌：在电脑上打开一个地址并核对代码。</string>
+    <string name="computers_browser_usb">先用 USB 连接手机并转发端口：</string>
+    <string name="computers_browser_open">在 %1$s 的浏览器中打开此地址：</string>
+    <string name="computers_browser_waiting">正在等待电脑…</string>
+    <string name="computers_browser_compare">仅当电脑显示相同代码时才允许：</string>
+    <string name="computers_browser_from">来自 %1$s</string>
+    <string name="computers_browser_allow">代码相同</string>
+    <string name="computers_browser_refuse">不允许</string>
+    <string name="computers_browser_connected">%1$s 已连接。命令显示在它的浏览器中</string>
+    <string name="computers_browser_gone">该页面已不再等待。请重新开始以连接 %1$s</string>
+    <string name="computers_browser_timeout">未在规定时间内允许任何电脑</string>
+    <string name="computers_browser_unreachable">电脑已无法连接到手机。请重新开始</string>
+
+    <!-- The page in the computer's browser. pairing_page_language is its HTML language code. -->
+    <string name="pairing_page_language">zh-CN</string>
+    <string name="pairing_page_title">将这台电脑连接到你的手机</string>
+    <string name="pairing_page_compare">请确认手机显示相同的代码，然后在手机上允许。</string>
+    <string name="pairing_page_connected">已连接。请复制你的客户端所需的内容：</string>
+    <string name="pairing_page_once">此页面只显示一次令牌。完成后请关闭。</string>
+    <string name="pairing_page_ended">手机拒绝了请求，或已超时。请在手机上重新开始，然后刷新此页面。</string>
+    <string name="pairing_page_copy">复制</string>
+    <string name="pairing_page_copied">已复制</string>
+    <string name="pairing_page_needs_script">此页面需要 JavaScript。</string>
+
     <!-- Computers: command sheet -->
     <string name="computers_connect_title">连接 %1$s</string>
     <string name="computers_connect_text">在 %1$s 上运行此命令。它使用只有这台电脑拥有的令牌。</string>
