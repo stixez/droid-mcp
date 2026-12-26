@@ -174,10 +174,11 @@ class UpdateEventTool(private val context: Context) : McpTool {
             }
             if (rule != null) {
                 put(CalendarContract.Events.RRULE, rule)
+                // Even when it stays the same: without it the provider keeps showing the old occurrences.
+                put(CalendarContract.Events.DTSTART, start)
                 if (!event.recurring) {
                     if (end == null) return ToolResult.error("The event has no stored end time; provide start and end as well")
                     // A recurring event carries its length instead of an end; the provider refuses both.
-                    put(CalendarContract.Events.DTSTART, start)
                     put(CalendarContract.Events.DURATION, Recurrence.duration(start, end, allDay))
                     putNull(CalendarContract.Events.DTEND)
                 }
@@ -254,7 +255,7 @@ class UpdateEventTool(private val context: Context) : McpTool {
                 put(CalendarContract.Events.DURATION, Recurrence.duration(changed.startMillis, changed.endMillis, event.allDay))
             }
         }
-        val occurrenceEventId = CalendarUtils.replaceOccurrence(context, event.id, occurrence.begin, values).getOrElse {
+        val occurrenceEventId = CalendarUtils.replaceOccurrence(context, event, occurrence.begin, values).getOrElse {
             return ToolResult.error("Failed to change the occurrence of event ${event.id} at $occurrenceStart: ${it.message}")
         }
 

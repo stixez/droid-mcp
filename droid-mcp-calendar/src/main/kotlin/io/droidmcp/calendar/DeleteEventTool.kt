@@ -88,7 +88,7 @@ class DeleteEventTool(private val context: Context) : McpTool {
             ?: return ToolResult.error("Event ${event.id} has no occurrence that starts at $start. Use the start from read_calendar.")
 
         val values = ContentValues().apply { put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CANCELED) }
-        CalendarUtils.replaceOccurrence(context, event.id, begin, values).onFailure {
+        CalendarUtils.replaceOccurrence(context, event, begin, values).onFailure {
             return ToolResult.error("Failed to delete the occurrence of event ${event.id} at $start: ${it.message}")
         }
         return ToolResult.success(mapOf(

@@ -14,7 +14,8 @@ import java.util.TimeZone
  * Snapshot of one (non-deleted) `CalendarContract.Events` row, as needed by [UpdateEventTool]
  * and [DeleteEventTool]. [dtEnd] is null when the provider stores a `DURATION` instead (recurring
  * events); [recurring] is true when the row carries an `RRULE` ([rule]) or `RDATE`. [isException] is
- * true for an occurrence of a series that was changed on its own.
+ * true for an occurrence of a series that was changed on its own. [isSynced] is true once the event has
+ * an id on its account's server; one in a calendar only on the phone never does.
  */
 internal data class EventSnapshot(
     val id: Long,
@@ -27,6 +28,7 @@ internal data class EventSnapshot(
     val rule: String?,
     val timeZone: TimeZone,
     val isException: Boolean,
+    val isSynced: Boolean,
 )
 
 /** One time a recurring event happens: exact epoch millis. */
@@ -139,6 +141,7 @@ internal object CalendarUtils {
             CalendarContract.Events.EVENT_TIMEZONE,
             CalendarContract.Events.ORIGINAL_ID,
             CalendarContract.Events.STATUS,
+            CalendarContract.Events._SYNC_ID,
         )
         val selection = "${CalendarContract.Events._ID} = ? AND ${CalendarContract.Events.DELETED} != 1"
         return context.contentResolver.query(
@@ -158,6 +161,7 @@ internal object CalendarUtils {
                 rule = cursor.getString(5)?.ifEmpty { null },
                 timeZone = cursor.getString(8)?.ifEmpty { null }?.let(TimeZone::getTimeZone) ?: TimeZone.getDefault(),
                 isException = isException,
+                isSynced = !cursor.getString(11).isNullOrEmpty(),
             )
         }
     }
@@ -183,25 +187,29 @@ internal object CalendarUtils {
     }
 
     /**
-     * Replaces the occurrence of [eventId] at [begin] with an event of its own that has [values], or
+     * Replaces the occurrence of [event] at [begin] with an event of its own that has [values], or
      * with nothing when they cancel it. Returns the new event's id; fails when the calendar refuses.
      *
      * The provider matches such an event to its series by the id the series has on its server. Without
-     * one (a calendar only on the phone, or an event not synced yet) the insert works but the original
-     * occurrence stays too, so this looks, and takes the new event out again.
+     * one (a calendar only on the phone, or an event not synced yet) the insert works, but the whole
+     * series drops out of the calendar until the provider next works out its occurrences, and then the
+     * original one is back too. Looking afterwards doesn't show that, so such a series is refused first.
      */
-    fun replaceOccurrence(context: Context, eventId: Long, begin: Long, values: ContentValues): Result<Long> = runCatching {
-        values.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, begin)
-        val series = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, eventId)
-        // The provider reports some refusals only in its log.
-        val id = context.contentResolver.insert(series, values)?.lastPathSegment?.toLongOrNull()?.takeIf { it > 0 }
-            ?: error("the calendar refused it")
-        if (findOccurrence(context, eventId, begin) != null) {
-            context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null)
+    fun replaceOccurrence(context: Context, event: EventSnapshot, begin: Long, values: ContentValues): Result<Long> = runCatching {
+        if (!event.isSynced) {
             error(
                 "Android can't change a single occurrence of an event that isn't synced to an account. " +
                     "If its calendar is synced, try again after the next sync",
             )
+        }
+        values.put(CalendarContract.Events.ORIGINAL_INSTANCE_TIME, begin)
+        val series = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_EXCEPTION_URI, event.id)
+        // The provider reports some refusals only in its log.
+        val id = context.contentResolver.insert(series, values)?.lastPathSegment?.toLongOrNull()?.takeIf { it > 0 }
+            ?: error("the calendar refused it")
+        if (findOccurrence(context, event.id, begin) != null) {
+            context.contentResolver.delete(ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, id), null, null)
+            error("the original occurrence stayed in the calendar")
         }
         id
     }

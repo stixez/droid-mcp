@@ -1,6 +1,8 @@
 package io.droidmcp.notification
 
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -110,7 +112,10 @@ internal class HistoryFile(
     private fun rewrite() {
         val fresh = unfinished(file)
         fresh.writeText(entries.joinToString("\n") { it.toJson() })
-        if (fresh.renameTo(file)) lines = entries.size else fresh.delete()
+        // Not renameTo: on Windows, where the tests run too, that doesn't replace a file.
+        runCatching { Files.move(fresh.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE) }
+            .onSuccess { lines = entries.size }
+            .onFailure { fresh.delete() }
     }
 
     private fun PastNotification.toJson(): String = buildJsonObject {

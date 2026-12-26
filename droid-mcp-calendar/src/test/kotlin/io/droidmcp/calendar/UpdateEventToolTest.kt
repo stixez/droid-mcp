@@ -39,8 +39,8 @@ class UpdateEventToolTest {
     private var reminders = listOf<Long>()
     private var changedOccurrences = listOf<List<Any?>>()
 
-    /** Android replaces an occurrence only of a series its server knows. */
-    private var synced = true
+    /** The provider hid the original occurrence, as it does for a series its server knows. */
+    private var hidesOriginal = true
     private var replaced = false
 
     @BeforeEach
@@ -58,7 +58,7 @@ class UpdateEventToolTest {
         // Its address is built from a constant that unit tests don't have.
         mockkObject(CalendarUtils)
         every { CalendarUtils.findOccurrence(any(), 5L, any()) } answers {
-            occurrence?.takeIf { millis(it.first) == thirdArg() && !(replaced && synced) }?.let { Occurrence(millis(it.first), millis(it.second)) }
+            occurrence?.takeIf { millis(it.first) == thirdArg() && !(replaced && hidesOriginal) }?.let { Occurrence(millis(it.first), millis(it.second)) }
         }
         every { resolver.query(any(), any(), any(), any<Array<String>>(), any()) } answers { cursor(secondArg()) }
         every { resolver.update(any(), any(), any(), any()) } returns 1
@@ -100,8 +100,8 @@ class UpdateEventToolTest {
         }
     }
 
-    private fun stored(start: String, end: String?, rule: String? = null, originalId: String? = null, zone: String = "Europe/Zagreb", status: Int = Events.STATUS_CONFIRMED) {
-        event = listOf(5L, "Gym", millis(start), end?.let { millis(it) }, 0, rule, null, Calendars.CAL_ACCESS_OWNER, zone, originalId, status)
+    private fun stored(start: String, end: String?, rule: String? = null, originalId: String? = null, zone: String = "Europe/Zagreb", status: Int = Events.STATUS_CONFIRMED, syncId: String? = "abc") {
+        event = listOf(5L, "Gym", millis(start), end?.let { millis(it) }, 0, rule, null, Calendars.CAL_ACCESS_OWNER, zone, originalId, status, syncId)
     }
 
     private suspend fun update(vararg params: Pair<String, Any>) = tool.execute(mapOf("event_id" to 5, *params))
@@ -141,15 +141,26 @@ class UpdateEventToolTest {
 
     @Test
     fun `an occurrence of a series that isn't synced stays as it was`() = runTest {
-        stored("2026-01-06 18:00", null, rule = "FREQ=WEEKLY")
+        stored("2026-01-06 18:00", null, rule = "FREQ=WEEKLY", syncId = null)
         occurrence = "2026-05-05 18:00" to "2026-05-05 19:00"
-        synced = false
         val moved = update("occurrence_start" to "2026-05-05 18:00", "start" to "2026-05-05 18:30")
         assertThat(moved.errorMessage).contains("isn't synced")
         val deleted = delete.execute(mapOf("event_id" to 5, "occurrence_start" to "2026-05-05 18:00"))
         assertThat(deleted.errorMessage).contains("isn't synced")
-        // What was put in its place is taken out again.
-        assertThat(deletedIds).containsExactly("77", "77")
+        // Not even for a moment: the provider would drop the whole series from the calendar.
+        verify(exactly = 0) { resolver.insert(any(), any()) }
+        verify(exactly = 0) { resolver.update(any(), any(), any(), any()) }
+        verify(exactly = 0) { resolver.delete(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a replacement that leaves the original in place is taken out again`() = runTest {
+        stored("2026-01-06 18:00", null, rule = "FREQ=WEEKLY")
+        occurrence = "2026-05-05 18:00" to "2026-05-05 19:00"
+        hidesOriginal = false
+        val moved = update("occurrence_start" to "2026-05-05 18:00", "start" to "2026-05-05 18:30")
+        assertThat(moved.errorMessage).contains("the original occurrence stayed")
+        assertThat(deletedIds).containsExactly("77")
     }
 
     @Test
@@ -203,11 +214,13 @@ class UpdateEventToolTest {
     @Test
     fun `a series changes how it repeats or when it ends, but not its times`() = runTest {
         stored("2026-05-05 18:00", null, rule = "FREQ=WEEKLY;BYDAY=TU")
+        // The provider works out the occurrences again only when it gets a start.
+        val start = millis("2026-05-05 18:00")
         update("repeat_until" to "2026-06-30")
-        assertThat(written).containsExactly(Events.RRULE, "FREQ=WEEKLY;BYDAY=TU;UNTIL=20260630T215959Z")
+        assertThat(written).containsExactly(Events.RRULE, "FREQ=WEEKLY;BYDAY=TU;UNTIL=20260630T215959Z", Events.DTSTART, start)
         written.clear()
         update("repeat" to "monthly")
-        assertThat(written).containsExactly(Events.RRULE, "FREQ=MONTHLY")
+        assertThat(written).containsExactly(Events.RRULE, "FREQ=MONTHLY", Events.DTSTART, start)
         assertThat(update("start" to "2026-05-05 20:00", "end" to "2026-05-05 21:00").errorMessage).contains("Pass occurrence_start")
         assertThat(update("repeat" to "weekly", "repeat_days" to "wed").errorMessage).contains("end it with repeat_until")
         assertThat(update("repeat_days" to "tue").errorMessage).isEqualTo("repeat_days needs repeat")
