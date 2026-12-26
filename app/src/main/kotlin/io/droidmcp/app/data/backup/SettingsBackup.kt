@@ -84,6 +84,7 @@ object SettingsBackup {
             put("tls", s.tlsEnabled)
             put("strictShellPolicy", s.strictShellPolicy)
             put("allowFileWrites", s.allowFileWrites)
+            put("keepNotificationHistory", s.keepNotificationHistory)
             put("confirmRiskyCalls", s.confirmRiskyCalls)
             putJsonArray("disabledTools") { s.disabledTools.sorted().forEach { add(it) } }
             put("theme", s.themeMode.name)
@@ -165,6 +166,7 @@ object SettingsBackup {
                 tlsEnabled = bool("tls", current.tlsEnabled),
                 strictShellPolicy = bool("strictShellPolicy", current.strictShellPolicy),
                 allowFileWrites = bool("allowFileWrites", current.allowFileWrites),
+                keepNotificationHistory = bool("keepNotificationHistory", current.keepNotificationHistory),
                 confirmRiskyCalls = bool("confirmRiskyCalls", current.confirmRiskyCalls),
                 disabledTools = strings("disabledTools"),
                 themeMode = ThemeMode.entries.firstOrNull { it.name == s["theme"]?.jsonPrimitive?.content } ?: current.themeMode,

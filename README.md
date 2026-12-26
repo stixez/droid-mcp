@@ -37,6 +37,8 @@ There are 170+ tools in 50+ modules, each with only its own permissions. See [al
    claude mcp add --transport http phone http://192.168.1.20:8080/mcp --header "Authorization: Bearer <token>"
    ```
 
+   To skip retyping the token, open Computers > Add a computer > "Connect through its browser" and copy the command from the page it gives you.
+
    The same card has config for Codex and JSON for other clients. Clients on older MCP versions work too. Phone and computer must share a Wi-Fi, use USB with `adb forward tcp:8080 tcp:8080`, or reach each other over [Tailscale](docs/PAIRING.md#tailscale-and-other-vpns). With HTTPS on, one command per shell also saves the phone's certificate and starts Claude Code trusting it.
 
 Then ask *"What's on my calendar today?"*
@@ -64,8 +66,8 @@ dependencyResolutionManagement {
 
 // build.gradle.kts: pick modules, or droid-mcp-all for everything except the opt-in ones
 dependencies {
-    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.21.0")
-    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.21.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.22.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.22.0")
 }
 ```
 

@@ -180,7 +180,7 @@ class ToolCatalog(private val context: Context, private val currentActivity: () 
         // Notifications and media
         ToolGroup("notifications", R.string.group_notifications, ToolSection.Notifications) { NotificationsTools.all(it.context) },
         ToolGroup("notifications-reply", R.string.group_notifications_reply, ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) {
-            NotificationsReplyTools.all(it.context)
+            NotificationsReplyTools.all(it.context, includeHistory = it.settings.keepNotificationHistory)
         },
         ToolGroup("notification-watch", R.string.group_notification_watch, ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) {
             NotificationWatchTools.all(it.context)

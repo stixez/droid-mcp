@@ -17,7 +17,10 @@ import io.droidmcp.app.R
 import io.droidmcp.app.appGraph
 import io.droidmcp.app.service.nameNotificationChannel
 import io.droidmcp.app.ui.text.Strings
+import io.droidmcp.notification.NotificationHistory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Tells the user a new version is out with a notification, for when the app isn't open to show
@@ -82,7 +85,8 @@ object UpdateAlarm {
 
 /**
  * Receives [UpdateAlarm]: checks if a day has passed, and notifies about a new version. Also deletes
- * shared items past their time, which nothing else does while nobody looks at them.
+ * shared items and kept notifications past their time, which nothing else does while nobody looks
+ * at them.
  */
 class UpdateCheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -91,6 +95,7 @@ class UpdateCheckReceiver : BroadcastReceiver() {
         graph.appScope.launch {
             try {
                 runCatching { graph.shared.deleteExpired() }
+                withContext(Dispatchers.IO) { runCatching { NotificationHistory.deleteExpired() } }
                 graph.updates.checkIfDue()
             } finally {
                 pending.finish()

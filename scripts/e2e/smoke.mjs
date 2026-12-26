@@ -132,6 +132,14 @@ if (process.env.E2E_PICTURE) {
   await use('label_image', picture)
   await use('detect_faces', picture)
   check(true, 'label_image and detect_faces run')
+  // Android files a pushed picture in the gallery by itself only on newer versions.
+  const { results } = await use('search_media', { query: process.env.E2E_PICTURE, media_type: 'images' })
+  if (results.length > 0) {
+    const view = await use('view_media', { media_id: results[0].id })
+    check(view.width > 0 && view.content.some((c) => c.type === 'image'), `view_media returns the picture (${view.width}x${view.height})`)
+  } else {
+    console.log('skipped view_media: the picture is not in the gallery')
+  }
 }
 const qr = await use('generate_qr_code', { text: 'droid-mcp e2e' })
 check(qr.content.some((c) => c.type === 'image'), 'generate_qr_code returns an image')
@@ -157,6 +165,14 @@ check(qr.content.some((c) => c.type === 'image'), 'generate_qr_code returns an i
   await use('delete_file', { path })
   const gone = await fetch(down.url, file)
   check(gone.status === 410, `a deleted file is gone (${gone.status})`)
+}
+
+// A document another app saved, which Android 11+ hides without "All files" access.
+if (process.env.E2E_DOCUMENT) {
+  const { files } = await use('search_downloads', { query: process.env.E2E_DOCUMENT })
+  check(files.length === 1, 'search_downloads finds a document another app saved')
+  const read = await use('read_file', { path: `/sdcard/Download/${process.env.E2E_DOCUMENT}` })
+  check(JSON.stringify(read.content).includes('saved by another app'), 'read_file reads it')
 }
 
 // What was shared from another app: listed, fetched and deleted.

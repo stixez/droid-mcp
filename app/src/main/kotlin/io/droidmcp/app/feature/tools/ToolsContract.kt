@@ -35,6 +35,7 @@ data class ToolsState(
     val readOnly: Boolean = false,
     val confirmRiskyCalls: Boolean = true,
     val allowFileWrites: Boolean = false,
+    val keepNotificationHistory: Boolean = false,
     val restartNeeded: Boolean = false,
 ) {
     /** Groups matching [query], with tools filtered too; a search expands every hit. */
@@ -64,6 +65,7 @@ sealed interface ToolsIntent {
     data class SetReadOnly(val value: Boolean) : ToolsIntent
     data class SetConfirmRiskyCalls(val value: Boolean) : ToolsIntent
     data class SetAllowFileWrites(val value: Boolean) : ToolsIntent
+    data class SetKeepNotificationHistory(val value: Boolean) : ToolsIntent
     data class Grant(val capabilityId: String) : ToolsIntent
     data object RefreshPermissions : ToolsIntent
 }

@@ -27,6 +27,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.LocalDateTime
 import org.junit.jupiter.api.Test
 
 /** Resource and prompt methods in [McpProtocolImpl]. */
@@ -315,6 +316,26 @@ class McpResourcesPromptsTest {
     fun `daily briefing rejects a malformed date`() = runTest {
         val result = runCatching { BuiltInPrompts.DailyBriefing.render(mapOf("date" to "tomorrow")) }
         assertThat(result.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+    }
+
+    @Test
+    fun `what did I miss takes a time or a date and time`() = runTest {
+        val now = LocalDateTime.of(2026, 5, 5, 9, 30)
+        fun since(value: String) = BuiltInPrompts.WhatDidIMiss.parseSince(value, now).toString()
+        assertThat(since("08:15")).isEqualTo("2026-05-05T08:15")
+        assertThat(since("8:15")).isEqualTo("2026-05-05T08:15")
+        // Asked in the morning, 22:00 is last night.
+        assertThat(since("22:00")).isEqualTo("2026-05-04T22:00")
+        assertThat(since("2026-05-03 18:00")).isEqualTo("2026-05-03T18:00")
+        for (bad in listOf("yesterday", "noon", "25:00", "2026-02-31 10:00", "2026-05-05 10:00")) {
+            assertThat(runCatching { since(bad) }.exceptionOrNull()).isInstanceOf(IllegalArgumentException::class.java)
+        }
+        val text = BuiltInPrompts.WhatDidIMiss.render(mapOf("since" to "2026-05-03 18:00")).messages.single().text
+        assertThat(text).contains("since 2026-05-03 18:00")
+        assertThat(text).contains("since \"2026-05-03\"")
+        // The history doesn't reach that far back.
+        assertThat(text).contains("more than 24 hours ago are missing")
+        assertThat(BuiltInPrompts.WhatDidIMiss.render(emptyMap()).messages.single().text).doesNotContain("hours ago are missing")
     }
 
     @Test

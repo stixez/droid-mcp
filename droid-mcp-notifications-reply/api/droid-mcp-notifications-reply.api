@@ -18,6 +18,16 @@ public final class io/droidmcp/notificationsreply/InvokeNotificationActionTool :
 	public fun getParameters ()Ljava/util/List;
 }
 
+public final class io/droidmcp/notificationsreply/ListNotificationHistoryTool : io/droidmcp/core/McpTool {
+	public fun <init> (Landroid/content/Context;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
 public final class io/droidmcp/notificationsreply/ListNotificationsTool : io/droidmcp/core/McpTool {
 	public fun <init> (Landroid/content/Context;)V
 	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -41,6 +51,8 @@ public final class io/droidmcp/notificationsreply/ListRepliableNotificationsTool
 public final class io/droidmcp/notificationsreply/NotificationsReplyTools {
 	public static final field INSTANCE Lio/droidmcp/notificationsreply/NotificationsReplyTools;
 	public final fun all (Landroid/content/Context;)Ljava/util/List;
+	public final fun all (Landroid/content/Context;Z)Ljava/util/List;
+	public static synthetic fun all$default (Lio/droidmcp/notificationsreply/NotificationsReplyTools;Landroid/content/Context;ZILjava/lang/Object;)Ljava/util/List;
 	public final fun hasPermissions (Landroid/content/Context;)Z
 	public final fun isNotificationListenerEnabled (Landroid/content/Context;)Z
 	public final fun permissionStatus (Landroid/content/Context;)Lio/droidmcp/core/PermissionStatus;

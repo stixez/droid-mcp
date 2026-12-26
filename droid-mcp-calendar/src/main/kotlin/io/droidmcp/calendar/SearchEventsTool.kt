@@ -9,7 +9,7 @@ import io.droidmcp.core.support.SqlLike
  * Searches calendar events whose `TITLE` or `DESCRIPTION` contains `query` (SQL `LIKE`
  * substring; `%`, `_` and `\` in `query` match literally), via `ContentResolver` on
  * `CalendarContract.Events`, newest first. Requires `READ_CALENDAR`. Output: `events` (list of
- * {id, title, start, end, location, description, all_day} with times formatted
+ * {id, title, start, end, location, description, all_day, recurring} with times formatted
  * `yyyy-MM-dd HH:mm` — device timezone for timed events, UTC for all-day events, which the
  * provider stores at UTC-midnight boundaries), `count`, and the echoed `query`, capped at
  * `limit` (1–100, default 10). Recurring events appear once (their base row), not per occurrence.
@@ -33,6 +33,7 @@ class SearchEventsTool(private val context: Context) : McpTool {
         string("location", nullable = true)
         string("description", nullable = true)
         boolean("all_day")
+        boolean("recurring", "It repeats: start is the first occurrence; read_calendar lists the others")
         }
         integer("count")
         string("query")
@@ -51,11 +52,16 @@ class SearchEventsTool(private val context: Context) : McpTool {
             CalendarContract.Events.EVENT_LOCATION,
             CalendarContract.Events.DESCRIPTION,
             CalendarContract.Events.ALL_DAY,
+            CalendarContract.Events.RRULE,
+            CalendarContract.Events.RDATE,
         )
 
         val selection = "(${CalendarContract.Events.TITLE} LIKE ? ESCAPE '\\' OR " +
             "${CalendarContract.Events.DESCRIPTION} LIKE ? ESCAPE '\\') " +
-            "AND ${CalendarContract.Events.DELETED} != 1"
+            "AND ${CalendarContract.Events.DELETED} != 1 " +
+            // A deleted occurrence of a recurring event is a cancelled row of its own.
+            "AND (${CalendarContract.Events.ORIGINAL_ID} IS NULL OR ${CalendarContract.Events.STATUS} IS NULL " +
+            "OR ${CalendarContract.Events.STATUS} != ${CalendarContract.Events.STATUS_CANCELED})"
         val pattern = "%${SqlLike.escape(query)}%"
         val selectionArgs = arrayOf(pattern, pattern)
         val sortOrder = "${CalendarContract.Events.DTSTART} DESC"
@@ -79,6 +85,10 @@ class SearchEventsTool(private val context: Context) : McpTool {
                     "location" to cursor.getString(cursor.getColumnIndexOrThrow(CalendarContract.Events.EVENT_LOCATION)),
                     "description" to cursor.getString(cursor.getColumnIndexOrThrow(CalendarContract.Events.DESCRIPTION)),
                     "all_day" to allDay,
+                    "recurring" to (
+                        !cursor.getString(cursor.getColumnIndexOrThrow(CalendarContract.Events.RRULE)).isNullOrEmpty() ||
+                            !cursor.getString(cursor.getColumnIndexOrThrow(CalendarContract.Events.RDATE)).isNullOrEmpty()
+                        ),
                 ))
                 count++
             }

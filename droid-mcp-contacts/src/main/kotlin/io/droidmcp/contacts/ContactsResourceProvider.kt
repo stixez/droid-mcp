@@ -22,7 +22,7 @@ class ContactsResourceProvider(private val context: Context) : ResourceProvider 
             "$PREFIX{id}",
             name = "contact",
             title = "Contact by id",
-            description = "A contact's name, phones, emails and addresses; id is the `id` from search_contacts.",
+            description = "A contact's name, phones, emails, addresses, company, birthday and note; id is the `id` from search_contacts.",
             mimeType = "application/json",
         ),
     )

@@ -58,6 +58,17 @@ public final class io/droidmcp/notification/NotificationEvent {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class io/droidmcp/notification/NotificationHistory {
+	public static final field INSTANCE Lio/droidmcp/notification/NotificationHistory;
+	public static final field KEEP_MILLIS J
+	public final fun deleteExpired ()V
+	public final fun isOn ()Z
+	public final fun list ()Ljava/util/List;
+	public final fun start (Landroid/content/Context;)V
+	public final fun stillShowing (Ljava/util/List;)Ljava/util/Set;
+	public final fun stop (Landroid/content/Context;)V
+}
+
 public final class io/droidmcp/notification/NotificationListenerBus {
 	public static final field INSTANCE Lio/droidmcp/notification/NotificationListenerBus;
 	public final fun dismiss (Ljava/lang/String;)Z
@@ -80,6 +91,27 @@ public final class io/droidmcp/notification/NotificationStore {
 	public final fun findRepliable (Ljava/lang/String;)Lio/droidmcp/notification/RepliableNotification;
 	public final fun repliableSnapshot ()Ljava/util/List;
 	public final fun snapshot ()Ljava/util/List;
+}
+
+public final class io/droidmcp/notification/PastNotification {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lio/droidmcp/notification/PastNotification;
+	public static synthetic fun copy$default (Lio/droidmcp/notification/PastNotification;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lio/droidmcp/notification/PastNotification;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCategory ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getPackageName ()Ljava/lang/String;
+	public final fun getPostedAt ()J
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class io/droidmcp/notification/RepliableNotification {

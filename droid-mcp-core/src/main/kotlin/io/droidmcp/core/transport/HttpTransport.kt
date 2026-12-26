@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import io.droidmcp.core.AuditSink
+import io.droidmcp.core.BrowserPairing
 import io.droidmcp.core.ClientToolPolicy
 import io.droidmcp.core.DROID_MCP_VERSION
 import io.droidmcp.core.FileDownload
@@ -53,7 +54,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
@@ -89,6 +92,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * `GET` and `PUT /files/{id}` move the files tools offered with
  * [offerTransfer][io.droidmcp.core.offerTransfer], behind the same address, origin and token checks:
  * an id works only with the token of the client it was made for ([TransferLinks]).
+ *
+ * `GET /`, `POST /pair` and `POST /pair/answer` are the only routes without a token. They exist
+ * only while the user has a [BrowserPairing] window open, and never over HTTPS.
  *
  * **Older clients** ([McpProtocolImpl.LEGACY_PROTOCOL_VERSIONS]) open with `initialize` and send
  * neither the envelope nor the `Mcp-*` headers. They are served on the same endpoint, behind the
@@ -232,6 +238,9 @@ class HttpTransport(
         val sanitized = (Build.MODEL ?: "device").replace(Regex("[^A-Za-z0-9-]"), "-")
         "droid-mcp-$sanitized".take(MAX_NSD_NAME_LENGTH)
     }
+
+    /** Set before [start]; see [io.droidmcp.core.DroidMcp.Builder.pairInBrowser]. */
+    internal var browserPairing: BrowserPairing? = null
 
     @Volatile private var server: EmbeddedServer<*, *>? = null
     /** False once [stop] has run, until the next [start]; a subscription opened then is ended at once. */
@@ -451,6 +460,43 @@ class HttpTransport(
                 }
             }
 
+            get("/") {
+                if (!checkAddress(call)) return@get
+                val text = openPairing()?.pageText()
+                if (text == null) {
+                    call.respond(HttpStatusCode.NotFound)
+                    return@get
+                }
+                val nonce = TokenStore.generateToken()
+                pairingHeaders(call)
+                call.response.header("Content-Security-Policy", PairingPage.contentSecurityPolicy(nonce))
+                call.respondText(PairingPage.html(text, nonce), ContentType.Text.Html.withCharset(Charsets.UTF_8))
+            }
+            post("/pair") {
+                val (pairing, host) = pairingRequest(call) ?: return@post
+                val asked = pairing.ask(call.request.local.remoteAddress, host.substringBeforePort(), host.port())
+                if (asked == null) {
+                    call.respond(HttpStatusCode.NotFound)
+                    return@post
+                }
+                respondPairing(call, buildJsonObject {
+                    put("ticket", asked.first)
+                    put("code", asked.second)
+                })
+            }
+            post("/pair/answer") {
+                val (pairing, _) = pairingRequest(call) ?: return@post
+                when (val answer = pairing.answer(call.request.header(TICKET_HEADER))) {
+                    BrowserPairing.Answer.No -> call.respond(HttpStatusCode.NotFound)
+                    BrowserPairing.Answer.Wait -> respondPairing(call, JsonObject(emptyMap()))
+                    is BrowserPairing.Answer.Yes -> respondPairing(call, buildJsonObject {
+                        putJsonArray("snippets") {
+                            answer.snippets.forEach { s -> addJsonObject { put("label", s.label); put("text", s.text) } }
+                        }
+                    })
+                }
+            }
+
             get("/health") {
                 if (!checkOrigin(call)) return@get
                 if (authenticate(call) == null) return@get
@@ -461,6 +507,41 @@ class HttpTransport(
                 )
             }
         }
+    }
+
+    /** Not over HTTPS: see [BrowserPairing]. */
+    private fun openPairing(): BrowserPairing? = browserPairing?.takeIf { !isTlsEnabled }
+
+    private fun pairingHeaders(call: ApplicationCall) {
+        call.response.header(HttpHeaders.CacheControl, "no-store")
+        call.response.header("X-Content-Type-Options", "nosniff")
+        call.response.header("Referrer-Policy", "no-referrer")
+    }
+
+    private suspend fun respondPairing(call: ApplicationCall, body: JsonObject) {
+        pairingHeaders(call)
+        call.respondText(body.toString(), ContentType.Application.Json)
+    }
+
+    /**
+     * The pairing and the `Host` of a request that comes from our own page, or null once it was
+     * refused. The `Origin`, which browsers always send with a POST, must be this very address, and
+     * the address one that can only mean the phone: a website's name pointed at it (DNS rebinding)
+     * isn't.
+     */
+    private suspend fun pairingRequest(call: ApplicationCall): Pair<BrowserPairing, String>? {
+        if (!checkAddress(call)) return null
+        val pairing = openPairing()
+        if (pairing?.pageOpen() != true) {
+            call.respond(HttpStatusCode.NotFound)
+            return null
+        }
+        val host = call.request.header(HttpHeaders.Host)?.trim().orEmpty()
+        if (!OWN_HOST.matches(host) || !call.request.header(HttpHeaders.Origin).equals("http://$host", ignoreCase = true)) {
+            call.respond(HttpStatusCode.Forbidden, """{"error":"Origin not allowed"}""")
+            return null
+        }
+        return pairing to host
     }
 
     private suspend fun respondMethodNotAllowed(call: ApplicationCall, allowed: String = "POST") {
@@ -639,16 +720,17 @@ class HttpTransport(
         }
     }
 
-    /**
-     * 403 unless the request arrived on an address [acceptLocalAddress] accepts and has no `Origin`
-     * or one listed in [allowedOrigins].
-     */
+    /** 403 unless the request arrived on an address [acceptLocalAddress] accepts. */
+    private suspend fun checkAddress(call: ApplicationCall): Boolean {
+        val accepts = acceptLocalAddress ?: return true
+        if (runCatching { accepts(call.request.local.localAddress) }.getOrDefault(false)) return true
+        call.respond(HttpStatusCode.Forbidden, """{"error":"Not served on this network"}""")
+        return false
+    }
+
+    /** 403 unless [checkAddress] passes and the request has no `Origin` or one listed in [allowedOrigins]. */
     private suspend fun checkOrigin(call: ApplicationCall): Boolean {
-        val accepts = acceptLocalAddress
-        if (accepts != null && !runCatching { accepts(call.request.local.localAddress) }.getOrDefault(false)) {
-            call.respond(HttpStatusCode.Forbidden, """{"error":"Not served on this network"}""")
-            return false
-        }
+        if (!checkAddress(call)) return false
         val origin = call.request.header(HttpHeaders.Origin) ?: return true
         if (origin in allowedOrigins) return true
         call.respond(HttpStatusCode.Forbidden, """{"error":"Origin not allowed"}""")
@@ -1016,6 +1098,15 @@ class HttpTransport(
         private const val STALL_SECONDS = 60
         /** A host name or address with an optional port, as `Host` carries it. */
         private val PLAIN_HOST = Regex("(?:[A-Za-z0-9._-]+|\\[[0-9A-Fa-f:.]+])(?::\\d{1,5})?")
+        private const val TICKET_HEADER = "Pairing-Ticket"
+        /** An IP address, `localhost` or a `.local` name, with an optional port: never a name from public DNS. */
+        private val OWN_HOST = Regex("(?:\\d{1,3}(?:\\.\\d{1,3}){3}|\\[[0-9A-Fa-f:.]+]|localhost|[A-Za-z0-9-]+\\.local)(?::\\d{1,5})?", RegexOption.IGNORE_CASE)
+
+        private fun String.substringBeforePort(): String = replace(Regex(":\\d+$"), "")
+
+        /** Browsers leave the port out when it's HTTP's own. */
+        private fun String.port(): Int = Regex(":(\\d+)$").find(this)?.groupValues?.get(1)?.toInt() ?: 80
+
         /** Messages a slow subscription reader can fall behind by before the oldest are dropped. */
         private const val STREAM_BUFFER = 64
         /** Open `subscriptions/listen` streams one client may keep. */

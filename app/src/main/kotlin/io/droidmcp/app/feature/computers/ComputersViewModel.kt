@@ -4,6 +4,7 @@ import io.droidmcp.app.feature.home.tokenVariableCommand
 import androidx.lifecycle.viewModelScope
 import io.droidmcp.app.R
 import io.droidmcp.app.core.mvi.MviViewModel
+import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.data.server.LocalNameState
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
@@ -11,6 +12,9 @@ import io.droidmcp.app.data.server.ServerStatus
 import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.SettingsStore
 import io.droidmcp.app.ui.text.Strings
+import io.droidmcp.core.BrowserPairing
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -32,6 +36,9 @@ class ComputersViewModel(
     certificate: Flow<String?> = flowOf(null),
 ) : MviViewModel<ComputersState, ComputersIntent, ComputersEffect>(ComputersState()) {
 
+    /** Ends "Connect through its browser" when its time is up. */
+    private var waitTimeout: Job? = null
+
     init {
         viewModelScope.launch {
             // A broken audit database only costs the "last used" line.
@@ -46,14 +53,23 @@ class ComputersViewModel(
                         },
                         port = live?.port ?: s.activePort,
                         tls = live?.tls ?: s.tlsEnabled,
+                        running = live != null,
+                        usbOnly = live?.usbOnly ?: s.usbOnly,
                         // Keep the open sheet in sync if its computer was revoked elsewhere.
                         showing = showing?.takeIf { open -> s.pairedComputers.any { it.name == open.name } },
                     )
                 }
+                endUnreachableWait()
             }
         }
         viewModelScope.launch {
-            network.collect { n -> setState { copy(host = n.address) } }
+            network.collect { n ->
+                setState { copy(host = n.address) }
+                endUnreachableWait()
+            }
+        }
+        viewModelScope.launch {
+            pairing.browserPairing.requests.collect { r -> setState { copy(browserWait = browserWait?.copy(requests = r)) } }
         }
         viewModelScope.launch {
             localName.collect { n -> setState { copy(localName = (n as? LocalNameState.Active)?.name) } }
@@ -70,17 +86,41 @@ class ComputersViewModel(
             ComputersIntent.CancelAdd -> setState { copy(nameInput = null, nameError = null) }
             ComputersIntent.ConfirmAdd -> {
                 val name = currentState.nameInput ?: return
-                val error = validateComputerName(name, currentState.computers.map { it.name })
-                if (error != null) {
-                    setState { copy(nameError = error) }
-                    return
-                }
+                if (!nameIsFine(name)) return
                 viewModelScope.launch {
                     val created = pairing.addComputer(name.trim())
                     setState { copy(nameInput = null, showing = created) }
                     loadPresets()
                 }
             }
+            ComputersIntent.ConnectInBrowser -> {
+                val name = currentState.nameInput ?: return
+                val url = currentState.browserUrl ?: return
+                if (!nameIsFine(name)) return
+                val forward = if (currentState.usbOnly) ConnectionInfo.adbForwardCommand(currentState.port) else null
+                pairing.openBrowserPairing()
+                setState { copy(nameInput = null, browserWait = BrowserWait(name.trim(), url, forward)) }
+                waitTimeout = viewModelScope.launch {
+                    delay(BrowserPairing.DEFAULT_WINDOW_MILLIS)
+                    endWait(Strings.get(R.string.computers_browser_timeout))
+                }
+            }
+            is ComputersIntent.AllowBrowser -> {
+                val name = currentState.browserWait?.name ?: return
+                waitTimeout?.cancel()
+                // The window closes by itself once the page has the commands.
+                setState { copy(browserWait = null) }
+                viewModelScope.launch {
+                    val connected = pairing.browserPairing.approve(intent.requestId) { request ->
+                        pairingSnippets(request, pairing.addComputer(name).token)
+                    }
+                    val message = if (connected) R.string.computers_browser_connected else R.string.computers_browser_gone
+                    if (!connected) pairing.browserPairing.close()
+                    emit(ComputersEffect.Message(Strings.get(message, name)))
+                }
+            }
+            is ComputersIntent.RefuseBrowser -> pairing.browserPairing.refuse(intent.requestId)
+            ComputersIntent.CancelBrowser -> endWait(null)
             is ComputersIntent.Show -> viewModelScope.launch {
                 val computer = settings.snapshot().pairedComputers.firstOrNull { it.name == intent.name } ?: return@launch
                 setState { copy(showing = computer) }
@@ -175,6 +215,31 @@ class ComputersViewModel(
                 }
             }
         }
+    }
+
+    /** Whether [name] can be used for a new computer; says why not in the dialog. */
+    private fun nameIsFine(name: String): Boolean {
+        val error = validateComputerName(name, currentState.computers.map { it.name })
+        setState { copy(nameError = error) }
+        return error == null
+    }
+
+    /** The server stopped, went HTTPS or lost its address: no browser can get there any more. */
+    private fun endUnreachableWait() {
+        val wait = currentState.browserWait ?: return
+        if (currentState.browserUrl != wait.url) endWait(Strings.get(R.string.computers_browser_unreachable))
+    }
+
+    private fun endWait(message: String?) {
+        if (currentState.browserWait == null) return
+        waitTimeout?.cancel()
+        pairing.browserPairing.close()
+        setState { copy(browserWait = null) }
+        message?.let { emit(ComputersEffect.Message(it)) }
+    }
+
+    override fun onCleared() {
+        if (currentState.browserWait != null) pairing.browserPairing.close()
     }
 
     private suspend fun loadPresets() {

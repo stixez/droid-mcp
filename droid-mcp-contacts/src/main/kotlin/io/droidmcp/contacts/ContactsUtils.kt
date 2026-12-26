@@ -25,6 +25,9 @@ internal object ContactsUtils {
     // characters). The digit count is checked separately so "((((" is rejected.
     private val phoneCharset = Regex("^\\+?[0-9\\s\\-().*#,;]+$")
 
+    // What a search accepts as a number: the slash of "091/234-567" too.
+    private val phoneQueryCharset = Regex("^\\+?[0-9\\s\\-().*#,;/]+$")
+
     // Deliberately loose: one @, no whitespace, a dot in the domain. The provider stores any string.
     private val emailShape = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
 
@@ -48,8 +51,34 @@ internal object ContactsUtils {
      * "+1 555-0100" matches "15550100" but not "5550100".
      */
     fun samePhone(a: String, b: String): Boolean {
-        val digitsA = a.filter { it.isDigit() }
-        val digitsB = b.filter { it.isDigit() }
+        val digitsA = digits(a)
+        val digitsB = digits(b)
         return digitsA.isNotEmpty() && digitsA == digitsB
+    }
+
+    private val birthdayShape = Regex("""^(\d{4}|-)-?(\d{2})-?(\d{2})(?:T.*)?$""")
+
+    /**
+     * The birthday to report when a contact has [known] and another row says [stored]: one with a year
+     * wins, else the first. Written `YYYY-MM-DD`, or `--MM-DD` without a year, whichever of the ISO
+     * forms the contact's account uses; anything else (some apps store free text) comes back unchanged.
+     */
+    fun birthday(known: String?, stored: String?): String? {
+        if (stored == null) return known
+        val date = birthdayShape.matchEntire(stored)?.destructured?.let { (year, month, day) -> "$year-$month-$day" } ?: stored
+        return if (known == null || (known.startsWith("--") && date.first().isDigit())) date else known
+    }
+
+    /** Only the digits of [number]. */
+    fun digits(number: String): String = number.filter { it.isDigit() }
+
+    /**
+     * The digits to look for when a search [query] reads as (part of) a phone number: only digits and
+     * the punctuation numbers are written with, at least 3 digits. Null for anything else, so "Studio 54"
+     * and "4you" stay name searches.
+     */
+    fun phoneQueryDigits(query: String): String? {
+        if (!phoneQueryCharset.matches(query.trim())) return null
+        return digits(query).takeIf { it.length >= 3 }
     }
 }

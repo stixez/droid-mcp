@@ -27,6 +27,32 @@
     <string name="computers_name_error_characters">Usa letras, números y espacios</string>
     <string name="computers_name_error_taken">Ya tienes un ordenador con ese nombre</string>
 
+    <!-- Computers: connect through the browser -->
+    <string name="computers_browser_use">Conectar desde su navegador</string>
+    <string name="computers_browser_use_note">Sin volver a escribir el token: abre una dirección en el ordenador y compara un código.</string>
+    <string name="computers_browser_usb">Primero redirige el puerto, con el móvil por USB:</string>
+    <string name="computers_browser_open">En %1$s, abre esta dirección en un navegador:</string>
+    <string name="computers_browser_waiting">Esperando al ordenador…</string>
+    <string name="computers_browser_compare">Permítelo solo si el ordenador muestra el mismo código:</string>
+    <string name="computers_browser_from">Desde %1$s</string>
+    <string name="computers_browser_allow">Es el mismo</string>
+    <string name="computers_browser_refuse">No</string>
+    <string name="computers_browser_connected">%1$s está conectado. Su navegador muestra el comando</string>
+    <string name="computers_browser_gone">Esa página ya no está esperando. Empieza de nuevo para conectar %1$s</string>
+    <string name="computers_browser_timeout">No se permitió ningún ordenador a tiempo</string>
+    <string name="computers_browser_unreachable">El ordenador ya no puede llegar al móvil. Empieza de nuevo</string>
+
+    <!-- The page in the computer's browser. pairing_page_language is its HTML language code. -->
+    <string name="pairing_page_language">es</string>
+    <string name="pairing_page_title">Conecta este ordenador a tu móvil</string>
+    <string name="pairing_page_compare">Comprueba que el móvil muestra este código y permítelo allí.</string>
+    <string name="pairing_page_connected">Conectado. Copia lo que necesite tu cliente:</string>
+    <string name="pairing_page_once">Esta página muestra el token una sola vez. Ciérrala cuando termines.</string>
+    <string name="pairing_page_ended">El móvil dijo que no o se acabó el tiempo. Empieza de nuevo en el móvil y recarga esta página.</string>
+    <string name="pairing_page_copy">Copiar</string>
+    <string name="pairing_page_copied">Copiado</string>
+    <string name="pairing_page_needs_script">Esta página necesita JavaScript.</string>
+
     <!-- Computers: command sheet -->
     <string name="computers_connect_title">Conectar %1$s</string>
     <string name="computers_connect_text">Ejecuta esto en %1$s. Usa un token que solo tiene este ordenador.</string>

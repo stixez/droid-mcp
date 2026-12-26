@@ -24,6 +24,7 @@ import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.calendar.CalendarTools
 import io.droidmcp.contacts.ContactsTools
 import io.droidmcp.core.AuditSink
+import io.droidmcp.core.BrowserPairing
 import io.droidmcp.core.DroidMcp
 import io.droidmcp.core.McpTool
 import io.droidmcp.core.ToolCallConfirmer
@@ -115,6 +116,7 @@ private data class BakedSettings(
     val tls: Boolean,
     val strictShellPolicy: Boolean,
     val allowFileWrites: Boolean,
+    val keepNotificationHistory: Boolean,
     val confirmRiskyCalls: Boolean,
     val token: String?,
     val usbOnly: Boolean,
@@ -126,7 +128,8 @@ private data class BakedSettings(
     // With HTTPS the server always binds the HTTPS port, so the HTTP port doesn't matter then.
     constructor(s: AppSettings) : this(
         s.activePort,
-        s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.confirmRiskyCalls, s.token, s.usbOnly,
+        s.readOnly, s.tlsEnabled, s.strictShellPolicy, s.allowFileWrites, s.keepNotificationHistory,
+        s.confirmRiskyCalls, s.token, s.usbOnly,
         s.certificateHosts(localNameSupported).takeIf { s.tlsEnabled },
         s.certificateAddresses().takeIf { s.tlsEnabled },
     )
@@ -182,6 +185,12 @@ interface ServerControl {
 
 /** Computers with their own tokens. */
 interface PairingControl {
+    /** Lets a computer fetch its command with a browser; open it with [openBrowserPairing]. */
+    val browserPairing: BrowserPairing
+
+    /** Opens [browserPairing] for [BrowserPairing.DEFAULT_WINDOW_MILLIS], in the user's language. */
+    fun openBrowserPairing()
+
     /** Create a token for a new computer named [name]; replaces one with the same name. */
     suspend fun addComputer(name: String): PairedComputer
 
@@ -257,6 +266,14 @@ class ServerController(
     private val network: Flow<LocalNetwork>,
     private val currentNetwork: () -> LocalNetwork,
 ) : ServerControl, PairingControl {
+
+    override val browserPairing = BrowserPairing()
+
+    override fun openBrowserPairing() {
+        // The user is at it: "Stop when unused" shouldn't end it halfway.
+        markUsed()
+        browserPairing.open(pairingPageText())
+    }
 
     private val _status = MutableStateFlow<ServerStatus>(ServerStatus.Stopped)
     override val status: StateFlow<ServerStatus> = _status.asStateFlow()
@@ -741,6 +758,7 @@ class ServerController(
                 )
                 .withAuditSink(auditSink().let { sink -> AuditSink { markUsed(); sink.record(it) } })
                 .addBuiltInPrompts()
+                .pairInBrowser(browserPairing)
                 // Read on every request, so access changes apply without a restart.
                 .restrictClientTools { label, tool -> clientAllows(computers, label, tool.name, tool.annotations.readOnlyHint) }
                 // Read on every request, so turning VPN access on or off applies at once.
@@ -1076,6 +1094,19 @@ class ServerController(
         const val BOUNDARY_SLACK_MS = 1_000L
     }
 }
+
+/** The words of the page a computer's browser shows, from the app's own translations. */
+private fun pairingPageText() = BrowserPairing.PageText(
+    language = Strings.get(R.string.pairing_page_language),
+    title = Strings.get(R.string.pairing_page_title),
+    compare = Strings.get(R.string.pairing_page_compare),
+    connected = Strings.get(R.string.pairing_page_connected),
+    once = Strings.get(R.string.pairing_page_once),
+    ended = Strings.get(R.string.pairing_page_ended),
+    copy = Strings.get(R.string.pairing_page_copy),
+    copied = Strings.get(R.string.pairing_page_copied),
+    needsScript = Strings.get(R.string.pairing_page_needs_script),
+)
 
 /** Where the HTTPS key and certificate live; a backup with secrets carries this file. */
 fun tlsKeystoreFile(context: Context): File = File(context.filesDir, "droid-mcp-tls.p12")

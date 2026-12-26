@@ -36,6 +36,23 @@ class CalendarWriteToolsTest {
     }
 
     @Test
+    fun `create_event checks dates, repeats and reminders first`() = runTest {
+        val create = CreateEventTool(mockk(relaxed = true))
+        val timed = mapOf("title" to "Gym", "start" to "2026-05-05 18:00", "end" to "2026-05-05 19:00")
+        val allDay = mapOf("title" to "Trip", "start" to "2026-05-05", "end" to "2026-05-06", "all_day" to true)
+        suspend fun error(event: Map<String, Any>, vararg more: Pair<String, Any>) = create.execute(event + more).errorMessage
+        assertThat(error(timed, "all_day" to true)).startsWith("Invalid start")
+        assertThat(error(timed, "all_day" to "yes")).isEqualTo("all_day must be true or false")
+        assertThat(error(allDay - "all_day")).startsWith("Invalid start")
+        assertThat(error(allDay, "end" to "2026-05-05")).startsWith("end must be after start: for all-day")
+        assertThat(error(timed, "repeat" to "sometimes")).startsWith("repeat must be one of")
+        assertThat(error(timed, "repeat" to "daily", "repeat_count" to "many")).isEqualTo("repeat_count must be a whole number")
+        assertThat(error(timed, "reminder_minutes" to 50_000)).startsWith("reminder_minutes must be")
+        // Everything checks out, so it gets as far as looking for a calendar.
+        assertThat(error(allDay, "repeat" to "yearly", "reminder_minutes" to 0)).isEqualTo("No writable calendar found on device")
+    }
+
+    @Test
     fun `write tools advertise destructive and idempotent hints`() {
         listOf(update, delete).forEach {
             assertThat(it.annotations.destructiveHint).isTrue()

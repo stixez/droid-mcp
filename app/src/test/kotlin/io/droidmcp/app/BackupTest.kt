@@ -52,6 +52,7 @@ class BackupTest {
         readOnly = true,
         tlsEnabled = true,
         allowFileWrites = true,
+        keepNotificationHistory = true,
         confirmRiskyCalls = false,
         disabledTools = setOf("send_sms"),
         setupCompleted = true,
@@ -101,6 +102,7 @@ class BackupTest {
         assertThat(s.tailscaleAddress).isNull()
         assertThat(s.activeHours()).isEqualTo(io.droidmcp.app.data.server.ActiveHours(22 * 60, 6 * 60, setOf(6, 7)))
         assertThat(s.idleStopMinutes).isEqualTo(60)
+        assertThat(s.keepNotificationHistory).isTrue()
         // What belongs to the phone isn't taken from the old one.
         assertThat(s.setupCompleted).isFalse()
         assertThat(s.rootGranted).isFalse()

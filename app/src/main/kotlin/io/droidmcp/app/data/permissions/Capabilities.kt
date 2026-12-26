@@ -6,9 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -48,6 +50,7 @@ object Capabilities {
     const val CALL_LOG = "call_log"
     const val PHOTOS = "photos"
     const val FILES = "files"
+    const val ALL_FILES = "all_files"
     const val LOCATION = "location"
     const val WIFI = "wifi"
     const val CAMERA = "camera"
@@ -179,6 +182,9 @@ object Capabilities {
             grant = GrantMethod.SystemSettings { Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
             isGranted = { PlaybackTools.permissionStatus(it).granted },
         ),
+        // Android 11+ only: before it, the storage permission already covers every shared file. The file
+        // tools work without this, so no tool group depends on it; they just see more.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) allFiles() else null,
         Capability(
             id = OPEN_APPS,
             titleRes = R.string.cap_open_apps_title,
@@ -267,6 +273,18 @@ object Capabilities {
         isGranted = { ctx ->
             permissions.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
         },
+    )
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun allFiles() = Capability(
+        id = ALL_FILES,
+        titleRes = R.string.cap_all_files_title,
+        descriptionRes = R.string.cap_all_files_description,
+        section = CapabilitySection.PhoneControl,
+        grant = GrantMethod.SystemSettings { ctx ->
+            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:${ctx.packageName}".toUri())
+        },
+        isGranted = { Environment.isExternalStorageManager() },
     )
 
     private fun appNotificationSettings(context: Context): Intent =

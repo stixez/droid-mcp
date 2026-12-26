@@ -47,6 +47,8 @@
     <!-- Phone control -->
     <string name="cap_notification_access_title">Acceso a notificaciones</string>
     <string name="cap_notification_access_description">Leer las notificaciones de todas las apps, responderlas y controlar la música.</string>
+    <string name="cap_all_files_title">Todos los archivos</string>
+    <string name="cap_all_files_description">Ver también documentos, archivos comprimidos y otros archivos guardados por otras apps, incluso en Descargas. Si no, Android los oculta.</string>
     <string name="cap_open_apps_title">Abrir apps</string>
     <string name="cap_open_apps_description">Mostrar sobre otras apps, para que los clientes puedan abrir apps mientras droid-mcp está en segundo plano.</string>
     <string name="cap_usage_access_title">Acceso a datos de uso</string>

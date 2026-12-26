@@ -10,6 +10,7 @@ import io.droidmcp.app.data.settings.AccessLevel
 import io.droidmcp.app.data.settings.ApprovalLevel
 import io.droidmcp.app.data.settings.PairedComputer
 import io.droidmcp.app.ui.text.Strings
+import io.droidmcp.core.BrowserPairing
 
 data class ComputerUi(
     val name: String,
@@ -82,6 +83,15 @@ data class ToolChooser(
         }
 }
 
+/** "Connect through its browser", waiting for the computer named [name] to open [url]. */
+data class BrowserWait(
+    val name: String,
+    val url: String,
+    /** Over USB only, the port has to be forwarded first. */
+    val forwardCommand: String? = null,
+    val requests: List<BrowserPairing.Request> = emptyList(),
+)
+
 data class ComputersState(
     val computers: List<ComputerUi> = emptyList(),
     /** Name field of the "Add a computer" dialog; null when the dialog is closed. */
@@ -103,7 +113,15 @@ data class ComputersState(
     val chooser: ToolChooser? = null,
     /** What each preset covers with the tools on offer now; those that would cover nothing are left out. */
     val presets: Map<ToolPreset, Set<String>> = emptyMap(),
+    /** The server is up, so a browser can reach it. */
+    val running: Boolean = false,
+    val usbOnly: Boolean = false,
+    val browserWait: BrowserWait? = null,
 ) {
+    /** What to open in the computer's browser to connect it, or null when that can't work now. Not over HTTPS: see [BrowserPairing]. */
+    val browserUrl: String?
+        get() = (if (usbOnly) "localhost" else host)?.takeIf { running && !tls }?.let { "http://$it:$port" }
+
     /** The preset [computer] has exactly the tools of, or null. */
     fun presetOf(computer: ComputerUi): ToolPreset? =
         if (computer.access != AccessLevel.Chosen) null else presets.entries.firstOrNull { it.value == computer.chosen }?.key
@@ -132,6 +150,11 @@ sealed interface ComputersIntent {
     data class EditName(val text: String) : ComputersIntent
     data object ConfirmAdd : ComputersIntent
     data object CancelAdd : ComputersIntent
+    /** Connect the computer being added through its browser instead of showing the command here. */
+    data object ConnectInBrowser : ComputersIntent
+    data class AllowBrowser(val requestId: String) : ComputersIntent
+    data class RefuseBrowser(val requestId: String) : ComputersIntent
+    data object CancelBrowser : ComputersIntent
     data class Show(val name: String) : ComputersIntent
     data object HideCommand : ComputersIntent
     data object CopyCommand : ComputersIntent
@@ -177,6 +200,19 @@ fun validateComputerName(name: String, existing: List<String>): String? {
         existing.any { it.equals(trimmed, ignoreCase = true) } -> Strings.get(R.string.computers_name_error_taken)
         else -> null
     }
+}
+
+/** Pure: a code as the browser's page shows it, "123 456". */
+fun spacedCode(code: String): String = code.chunked(3).joinToString(" ")
+
+/** Pure: what the computer that sent [request] gets to copy, with the address its browser used. */
+fun pairingSnippets(request: BrowserPairing.Request, token: String): List<BrowserPairing.Snippet> {
+    val connection = ConnectionInfo(host = request.host, port = request.port, tls = false, token = token)
+    return listOf(
+        BrowserPairing.Snippet("Claude Code", connection.claudeCodeCommand()),
+        BrowserPairing.Snippet("Codex (~/.codex/config.toml)", connection.codexConfig()),
+        BrowserPairing.Snippet("JSON (Cursor, …)", connection.jsonConfig()),
+    )
 }
 
 /** Pure: the confirmation after saving a computer's chosen tools. */

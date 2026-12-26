@@ -29,6 +29,32 @@
     <string name="computers_name_error_characters">Use letters, numbers and spaces</string>
     <string name="computers_name_error_taken">You already have a computer with that name</string>
 
+    <!-- Computers: connect through the browser -->
+    <string name="computers_browser_use">Connect through its browser</string>
+    <string name="computers_browser_use_note">No token to retype: open an address on the computer and compare a code.</string>
+    <string name="computers_browser_usb">First forward the port, with the phone on USB:</string>
+    <string name="computers_browser_open">On %1$s, open this address in a browser:</string>
+    <string name="computers_browser_waiting">Waiting for the computer…</string>
+    <string name="computers_browser_compare">Allow it only if the computer shows the same code:</string>
+    <string name="computers_browser_from">From %1$s</string>
+    <string name="computers_browser_allow">It\'s the same</string>
+    <string name="computers_browser_refuse">No</string>
+    <string name="computers_browser_connected">%1$s is connected. Its browser shows the command</string>
+    <string name="computers_browser_gone">That page is no longer waiting. Start again to connect %1$s</string>
+    <string name="computers_browser_timeout">No computer was allowed in time</string>
+    <string name="computers_browser_unreachable">The computer can\'t reach the phone any more. Start again</string>
+
+    <!-- The page in the computer's browser. pairing_page_language is its HTML language code. -->
+    <string name="pairing_page_language">en</string>
+    <string name="pairing_page_title">Connect this computer to your phone</string>
+    <string name="pairing_page_compare">Check that the phone shows this code, then allow it there.</string>
+    <string name="pairing_page_connected">Connected. Copy what your client needs:</string>
+    <string name="pairing_page_once">This page shows the token only once. Close it when you\'re done.</string>
+    <string name="pairing_page_ended">The phone said no, or the time ran out. Start again on the phone, then reload this page.</string>
+    <string name="pairing_page_copy">Copy</string>
+    <string name="pairing_page_copied">Copied</string>
+    <string name="pairing_page_needs_script">This page needs JavaScript.</string>
+
     <!-- Computers: command sheet. PHONE_IP is a placeholder in the command: keep it as is. -->
     <string name="computers_connect_title">Connect %1$s</string>
     <string name="computers_connect_text">Run this on %1$s. It uses a token only this computer has.</string>

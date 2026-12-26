@@ -42,6 +42,25 @@ class ContactsUtilsTest {
     }
 
     @Test
+    fun `birthdays read the same however they are stored`() {
+        assertThat(ContactsUtils.birthday(null, "1990-05-12")).isEqualTo("1990-05-12")
+        assertThat(ContactsUtils.birthday(null, "19900512")).isEqualTo("1990-05-12")
+        assertThat(ContactsUtils.birthday(null, "1990-05-12T00:00:00.000Z")).isEqualTo("1990-05-12")
+        assertThat(ContactsUtils.birthday(null, "--05-12")).isEqualTo("--05-12")
+        assertThat(ContactsUtils.birthday(null, "--0512")).isEqualTo("--05-12")
+        assertThat(ContactsUtils.birthday(null, "12 May")).isEqualTo("12 May")
+        assertThat(ContactsUtils.birthday(null, null)).isNull()
+    }
+
+    @Test
+    fun `of several birthdays, one with the year wins`() {
+        assertThat(ContactsUtils.birthday("--05-12", "1990-05-12")).isEqualTo("1990-05-12")
+        assertThat(ContactsUtils.birthday("1990-05-12", "--05-12")).isEqualTo("1990-05-12")
+        assertThat(ContactsUtils.birthday("1990-05-12", "1991-05-12")).isEqualTo("1990-05-12")
+        assertThat(ContactsUtils.birthday("--05-12", null)).isEqualTo("--05-12")
+    }
+
+    @Test
     fun `advertised enums match the accepted labels`() {
         val tool = CreateContactTool(mockk(relaxed = true))
         assertThat(tool.parameters.single { it.name == "phone_type" }.enumValues).containsExactly("mobile", "home", "work", "other").inOrder()
@@ -64,6 +83,23 @@ class ContactsUtilsTest {
         assertThat(ContactsUtils.samePhone("555 0100", "555-0100")).isTrue()
         assertThat(ContactsUtils.samePhone("5550100", "15550100")).isFalse()
         assertThat(ContactsUtils.samePhone("()", "--")).isFalse()
+    }
+
+    @Test
+    fun `a search reads as a number only without letters`() {
+        assertThat(ContactsUtils.phoneQueryDigits("091/234-567")).isEqualTo("091234567")
+        assertThat(ContactsUtils.phoneQueryDigits(" +385 (91) 234-5678 ")).isEqualTo("385912345678")
+        assertThat(ContactsUtils.phoneQueryDigits("0100")).isEqualTo("0100")
+        assertThat(ContactsUtils.phoneQueryDigits("54")).isNull()
+        assertThat(ContactsUtils.phoneQueryDigits("Studio 54123")).isNull()
+        assertThat(ContactsUtils.phoneQueryDigits("ann@example.com")).isNull()
+    }
+
+    @Test
+    fun `search needs a query`() = runTest {
+        val tool = SearchContactsTool(mockk(relaxed = true))
+        assertThat(tool.execute(emptyMap()).errorMessage).isEqualTo("query is required")
+        assertThat(tool.execute(mapOf("query" to " ")).errorMessage).isEqualTo("query must not be blank")
     }
 
     private suspend fun update(vararg params: Pair<String, Any>): ToolResult =

@@ -3,6 +3,14 @@ package io.droidmcp.app
 import com.google.common.truth.Truth.assertThat
 import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.PairingControl
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import io.droidmcp.app.feature.computers.spacedCode
+import io.droidmcp.app.feature.computers.pairingSnippets
+import io.droidmcp.app.feature.computers.ComputersState
+import io.droidmcp.app.feature.computers.BrowserWait
+import io.droidmcp.app.data.server.ServerStatus
+import io.droidmcp.core.BrowserPairing
 import io.droidmcp.app.data.server.clientAllows
 import io.droidmcp.app.data.server.needsApproval
 import io.droidmcp.app.data.settings.AccessLevel
@@ -155,6 +163,8 @@ class ComputerAccessTest {
     }
 
     private class RecordingPairing(private val settings: FakeSettingsStore) : PairingControl {
+        override val browserPairing = BrowserPairing()
+        override fun openBrowserPairing() = browserPairing.open()
         val accessCalls = mutableListOf<Triple<String, AccessLevel, Set<String>>>()
         override suspend fun addComputer(name: String) = error("unused")
         override suspend fun revokeComputer(name: String) = Unit
@@ -286,5 +296,101 @@ class ComputerAccessTest {
         vm.onIntent(ComputersIntent.ApplyPreset("Laptop", ToolPreset.Files))
         advanceUntilIdle()
         assertThat(pairing.accessCalls).hasSize(1)
+    }
+
+    // ---- Connect through the browser
+
+    private class AddingPairing(private val settings: FakeSettingsStore) : PairingControl {
+        override val browserPairing = BrowserPairing()
+        val added = mutableListOf<String>()
+        override fun openBrowserPairing() = browserPairing.open()
+        override suspend fun addComputer(name: String): PairedComputer {
+            added += name
+            val computer = PairedComputer(name, "token-of-$name-0123456789", 1)
+            settings.update { it.copy(pairedComputers = it.pairedComputers + computer) }
+            return computer
+        }
+        override suspend fun revokeComputer(name: String) = Unit
+        override suspend fun replaceToken(name: String) = error("unused")
+        override suspend fun setComputerAccess(name: String, access: AccessLevel, tools: Set<String>) = Unit
+        override suspend fun setComputerApprovals(name: String, approvals: ApprovalLevel) = Unit
+    }
+
+    private fun running(tls: Boolean = false, usbOnly: Boolean = false) =
+        ServerStatus.Running(port = if (tls) 8443 else 8080, tls = tls, token = "x", toolCount = 1, startedAt = 0, usbOnly = usbOnly)
+
+    @Test fun `the browser is offered only while a browser can get there safely`() {
+        val up = ComputersState(host = "10.0.0.2", running = true)
+        assertThat(up.browserUrl).isEqualTo("http://10.0.0.2:8080")
+        assertThat(up.copy(running = false).browserUrl).isNull()
+        assertThat(up.copy(tls = true).browserUrl).isNull()
+        assertThat(up.copy(host = null).browserUrl).isNull()
+        assertThat(up.copy(host = null, usbOnly = true).browserUrl).isEqualTo("http://localhost:8080")
+    }
+
+    @Test fun `waiting for the browser opens the window, and cancelling or timing out closes it`() = runTest(dispatcher) {
+        val settings = FakeSettingsStore()
+        val pairing = AddingPairing(settings)
+        val vm = ComputersViewModel(pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), MutableStateFlow(emptyMap()), MutableStateFlow(running()))
+        runCurrent()
+        vm.onIntent(ComputersIntent.AskAdd)
+        vm.onIntent(ComputersIntent.ConnectInBrowser)
+        // A name first.
+        assertThat(vm.state.value.nameError).isNotNull()
+        assertThat(vm.state.value.browserWait).isNull()
+
+        vm.onIntent(ComputersIntent.EditName(" Laptop "))
+        vm.onIntent(ComputersIntent.ConnectInBrowser)
+        runCurrent()
+        assertThat(vm.state.value.nameInput).isNull()
+        assertThat(vm.state.value.browserWait).isEqualTo(BrowserWait("Laptop", "http://10.0.0.2:8080"))
+        vm.onIntent(ComputersIntent.CancelBrowser)
+        assertThat(vm.state.value.browserWait).isNull()
+
+        vm.onIntent(ComputersIntent.AskAdd)
+        vm.onIntent(ComputersIntent.EditName("Laptop"))
+        vm.onIntent(ComputersIntent.ConnectInBrowser)
+        advanceTimeBy(BrowserPairing.DEFAULT_WINDOW_MILLIS + 1)
+        assertThat(vm.state.value.browserWait).isNull()
+        assertThat(vm.effects.first()).isEqualTo(ComputersEffect.Message("No computer was allowed in time"))
+        assertThat(pairing.added).isEmpty()
+    }
+
+    @Test fun `it ends when the server stops`() = runTest(dispatcher) {
+        val settings = FakeSettingsStore()
+        val status = MutableStateFlow<ServerStatus>(running(usbOnly = true))
+        val vm = ComputersViewModel(AddingPairing(settings), settings, MutableStateFlow(LocalNetwork(null, onWifi = false)), MutableStateFlow(emptyMap()), status)
+        runCurrent()
+        vm.onIntent(ComputersIntent.AskAdd)
+        vm.onIntent(ComputersIntent.EditName("Laptop"))
+        vm.onIntent(ComputersIntent.ConnectInBrowser)
+        runCurrent()
+        assertThat(vm.state.value.browserWait?.forwardCommand).isEqualTo("adb forward tcp:8080 tcp:8080")
+        status.value = ServerStatus.Stopped
+        runCurrent()
+        assertThat(vm.state.value.browserWait).isNull()
+    }
+
+    @Test fun `a page that's gone adds no computer`() = runTest(dispatcher) {
+        val settings = FakeSettingsStore()
+        val pairing = AddingPairing(settings)
+        val vm = ComputersViewModel(pairing, settings, MutableStateFlow(LocalNetwork("10.0.0.2", onWifi = true)), MutableStateFlow(emptyMap()), MutableStateFlow(running()))
+        runCurrent()
+        vm.onIntent(ComputersIntent.AskAdd)
+        vm.onIntent(ComputersIntent.EditName("Laptop"))
+        vm.onIntent(ComputersIntent.ConnectInBrowser)
+        vm.onIntent(ComputersIntent.AllowBrowser("gone"))
+        runCurrent()
+        assertThat(pairing.added).isEmpty()
+        assertThat(vm.effects.first()).isEqualTo(ComputersEffect.Message("That page is no longer waiting. Start again to connect Laptop"))
+    }
+
+    @Test fun `the computer gets commands for the address its browser used`() {
+        val request = BrowserPairing.Request("id", "012345", "10.0.0.7", host = "localhost", port = 9090)
+        val snippets = pairingSnippets(request, "token-0123456789abcdef")
+        assertThat(snippets.first().text)
+            .isEqualTo("claude mcp add --transport http phone http://localhost:9090/mcp --header \"Authorization: Bearer token-0123456789abcdef\"")
+        assertThat(snippets.all { "http://localhost:9090/mcp" in it.text && "token-0123456789abcdef" in it.text }).isTrue()
+        assertThat(spacedCode("012345")).isEqualTo("012 345")
     }
 }

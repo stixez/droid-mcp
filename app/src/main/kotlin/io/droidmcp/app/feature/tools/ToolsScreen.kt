@@ -165,6 +165,13 @@ fun ToolsContent(state: ToolsState, onIntent: (ToolsIntent) -> Unit, contentPadd
                         checked = state.allowFileWrites,
                         onChange = { onIntent(ToolsIntent.SetAllowFileWrites(it)) },
                     )
+                    RowDivider()
+                    SwitchRow(
+                        title = stringResource(R.string.tools_notification_history_title),
+                        subtitle = stringResource(R.string.tools_notification_history_subtitle),
+                        checked = state.keepNotificationHistory,
+                        onChange = { onIntent(ToolsIntent.SetKeepNotificationHistory(it)) },
+                    )
                 }
             }
         }

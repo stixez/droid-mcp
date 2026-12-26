@@ -31,14 +31,16 @@ class ToolsViewModel(
         // Building the catalog is the expensive part, and only these inputs change it; theme,
         // port or a single switch flip shouldn't rebuild ~160 tools.
         val resolved = combine(
-            settings.settings.map { it.allowFileWrites to it.strictShellPolicy }.distinctUntilChanged(),
+            settings.settings.map {
+                AppSettings(
+                    allowFileWrites = it.allowFileWrites,
+                    strictShellPolicy = it.strictShellPolicy,
+                    keepNotificationHistory = it.keepNotificationHistory,
+                )
+            }.distinctUntilChanged(),
             permissions.granted,
-        ) { (fileWrites, strictShell), granted ->
-            Triple(fileWrites, strictShell, granted)
-        }
-            .mapLatest { (fileWrites, strictShell, granted) ->
-                resolve(AppSettings(allowFileWrites = fileWrites, strictShellPolicy = strictShell), granted)
-            }
+        ) { relevant, granted -> relevant to granted }
+            .mapLatest { (relevant, granted) -> resolve(relevant, granted) }
             .flowOn(resolveDispatcher)
         viewModelScope.launch {
             combine(resolved, settings.settings) { groups, s -> buildGroups(groups, s.disabledTools) to s }
@@ -50,6 +52,7 @@ class ToolsViewModel(
                             readOnly = s.readOnly,
                             confirmRiskyCalls = s.confirmRiskyCalls,
                             allowFileWrites = s.allowFileWrites,
+                            keepNotificationHistory = s.keepNotificationHistory,
                         )
                     }
                 }
@@ -74,6 +77,7 @@ class ToolsViewModel(
             is ToolsIntent.SetReadOnly -> update { it.copy(readOnly = intent.value) }
             is ToolsIntent.SetConfirmRiskyCalls -> update { it.copy(confirmRiskyCalls = intent.value) }
             is ToolsIntent.SetAllowFileWrites -> update { it.copy(allowFileWrites = intent.value) }
+            is ToolsIntent.SetKeepNotificationHistory -> update { it.copy(keepNotificationHistory = intent.value) }
             is ToolsIntent.Grant -> emit(ToolsEffect.LaunchGrant(Capabilities.get(intent.capabilityId)))
             ToolsIntent.RefreshPermissions -> permissions.refresh()
         }

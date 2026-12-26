@@ -20,7 +20,7 @@ import java.util.*
  * in UTC and their `start`/`end` are formatted in UTC — an all-day event on 2024-05-01 reads back
  * as `2024-05-01 00:00` – `2024-05-02 00:00` regardless of the device's offset.
  *
- * Output: `events` (list of {id, title, start, end, location, description, all_day} with times
+ * Output: `events` (list of {id, title, start, end, location, description, all_day, recurring} with times
  * formatted `yyyy-MM-dd HH:mm`; `id` is the underlying event id, so all occurrences of a
  * recurring event share it) and `count`, sorted by instance start and capped at `limit`
  * (1–100, default 10). `start_date`/`end_date` are strict `yyyy-MM-dd`.
@@ -28,7 +28,7 @@ import java.util.*
 class ReadCalendarTool(private val context: Context) : McpTool {
 
     override val name = "read_calendar"
-    override val description = "List calendar events on a date or in a date range, including recurring and multi-day events. Returns each event's id, title, start, end, location and description. Use search_events to find an event by keyword."
+    override val description = "List calendar events on a date or in a date range, including recurring and multi-day events. Returns each event's id, title, start, end, location, description and whether it repeats. Use search_events to find an event by keyword."
     override val parameters = listOf(
         ToolParameter("start_date", "Start date in YYYY-MM-DD format", ParameterType.STRING, required = true),
         ToolParameter("end_date", "End date in YYYY-MM-DD format. Defaults to start_date.", ParameterType.STRING),
@@ -45,6 +45,7 @@ class ReadCalendarTool(private val context: Context) : McpTool {
         string("location", nullable = true)
         string("description", nullable = true)
         boolean("all_day")
+        boolean("recurring", "One occurrence of a repeating event; the id is the whole series")
         }
         integer("count")
     }
@@ -92,6 +93,8 @@ class ReadCalendarTool(private val context: Context) : McpTool {
             CalendarContract.Instances.EVENT_LOCATION,
             CalendarContract.Instances.DESCRIPTION,
             CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.RRULE,
+            CalendarContract.Instances.RDATE,
         )
         val sortOrder = "${CalendarContract.Instances.BEGIN} ASC"
 
@@ -105,6 +108,8 @@ class ReadCalendarTool(private val context: Context) : McpTool {
             val locIdx = cursor.getColumnIndexOrThrow(CalendarContract.Instances.EVENT_LOCATION)
             val descIdx = cursor.getColumnIndexOrThrow(CalendarContract.Instances.DESCRIPTION)
             val allDayIdx = cursor.getColumnIndexOrThrow(CalendarContract.Instances.ALL_DAY)
+            val rruleIdx = cursor.getColumnIndexOrThrow(CalendarContract.Instances.RRULE)
+            val rdateIdx = cursor.getColumnIndexOrThrow(CalendarContract.Instances.RDATE)
             while (cursor.moveToNext() && events.size < limit) {
                 val begin = cursor.getLong(beginIdx)
                 val end = cursor.getLong(endIdx)
@@ -124,6 +129,7 @@ class ReadCalendarTool(private val context: Context) : McpTool {
                     "location" to cursor.getString(locIdx),
                     "description" to cursor.getString(descIdx),
                     "all_day" to allDay,
+                    "recurring" to (!cursor.getString(rruleIdx).isNullOrEmpty() || !cursor.getString(rdateIdx).isNullOrEmpty()),
                 ))
             }
         }

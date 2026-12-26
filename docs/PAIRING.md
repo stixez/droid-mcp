@@ -11,6 +11,7 @@ The server speaks MCP 2026-07-28 over Streamable HTTP at `/mcp`. That revision h
 | `POST /mcp` | JSON-RPC, one message per request. `Content-Type: application/json` (else 415), at most 4 MB (else 413). |
 | `GET /mcp`, `DELETE /mcp` | 405. Notifications come through `subscriptions/listen` instead. |
 | `GET /files/{id}`, `PUT /files/{id}` | Download or upload one file, at an address a tool gave out. See [File links](#file-links). |
+| `GET /`, `POST /pair`, `POST /pair/answer` | The [browser pairing](#pairing-through-the-browser) page, only while its window is open; otherwise 404. No token. |
 | `GET /health` | Tool count and read-only state. Needs the token. |
 
 Every request is checked for (the last two only from 2026-07-28 clients):
@@ -36,6 +37,23 @@ A client that opens with `initialize` is served the way its version expects: `in
 - **HTTP+SSE.** The separate transport from 2024-11-05 isn't served, only Streamable HTTP.
 
 A request counts as an older client's only if its `_meta` names no protocol version, it has no `Mcp-Method` or `Mcp-Name` header (`initialize` aside), and `MCP-Protocol-Version` is absent or one of the versions above. Anything else must follow the 2026-07-28 rules, so where those headers are present they always match what runs. SDK hosts that call `McpProtocolImpl.handleMessage` themselves get 2026-07-28 only.
+
+## Pairing through the browser
+
+Saves retyping a token. In the app: Computers > Add a computer > "Connect through its browser". The phone shows an address; the page there shows a six-digit code, and once the user confirms on the phone that the codes match, the page shows the commands with a token only for that computer.
+
+In the SDK, pass a `BrowserPairing` to `pairInBrowser(...)`:
+
+```kotlin
+val pairing = BrowserPairing()
+val mcp = DroidMcp.builder().enableHttpServer(context = context).pairInBrowser(pairing).build()
+
+pairing.open()                          // when the user asks; 5 minutes by default
+pairing.requests.collect { show(it) }   // each has the code its page shows
+pairing.approve(request.id) { listOf(BrowserPairing.Snippet("Claude Code", commandWith(mcp.pairClient("Laptop")))) }
+```
+
+It works over plain HTTP only. Over HTTPS a browser would warn about the phone's certificate, so use the one-line command from Home there. The limits are in [SECURITY.md](SECURITY.md).
 
 ## File links
 

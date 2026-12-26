@@ -26,7 +26,7 @@ import io.droidmcp.notification.NotificationStore
 class ListNotificationsTool(private val context: Context) : McpTool {
 
     override val name = "list_notifications"
-    override val description = "List the notifications currently showing from all apps, newest first. Returns each one's key, app, title, text and action labels; use list_repliable_notifications for just the ones you can reply to."
+    override val description = "List the notifications currently showing from all apps, newest first. Returns each one's key, app, title, text and action labels; use list_repliable_notifications for just the ones you can reply to, and list_notification_history, if available, for ones already dismissed."
     override val parameters = listOf(
         ToolParameter("limit", "Maximum notifications to return (1-100, default 20).", ParameterType.INTEGER, required = false, minimum = 1.0, maximum = 100.0),
         ToolParameter("package_name", "Only return notifications from this app, e.g. com.whatsapp.", ParameterType.STRING, required = false),
