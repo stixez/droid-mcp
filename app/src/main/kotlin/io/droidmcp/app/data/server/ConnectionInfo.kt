@@ -44,10 +44,15 @@ data class ConnectionInfo(
         append("http_headers = { Authorization = \"Bearer $token\" }")
     }
 
-    /** `mcpServers` JSON for Cursor, Claude Desktop config files and most other clients. */
-    fun jsonConfig(name: String = SERVER_NAME): String = """
+    /** `mcp.json` for VS Code, which names the list `servers`. */
+    fun vsCodeConfig(name: String = SERVER_NAME): String = json("servers", name)
+
+    /** `mcpServers` JSON, which most other clients read. */
+    fun jsonConfig(name: String = SERVER_NAME): String = json("mcpServers", name)
+
+    private fun json(list: String, name: String): String = """
         {
-          "mcpServers": {
+          "$list": {
             "$name": {
               "type": "http",
               "url": "$url",

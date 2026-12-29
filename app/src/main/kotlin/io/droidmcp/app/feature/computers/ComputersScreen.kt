@@ -78,6 +78,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.droidmcp.app.R
+import io.droidmcp.app.data.server.ConnectionInfo
 import io.droidmcp.app.ui.components.CodeBlock
 import io.droidmcp.app.ui.components.RowDivider
 import io.droidmcp.app.ui.components.ScreenScaffold
@@ -352,7 +353,7 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                     OneLineSetup(onCopy = { onIntent(ComputersIntent.CopySetup(it)) })
                 }
             }
-            if (state.host == null && state.localName == null) {
+            if (!state.usbOnly && state.host == null && state.localName == null) {
                 Text(
                     stringResource(R.string.computers_connect_no_address),
                     style = MaterialTheme.typography.bodySmall,
@@ -368,6 +369,19 @@ private fun CommandSheet(state: ComputersState, onIntent: (ComputersIntent) -> U
                 }
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(onClick = { onIntent(ComputersIntent.CopyJson) }) { Text(stringResource(R.string.computers_copy_json)) }
+            }
+            if (state.usbOnly) {
+                Text(
+                    stringResource(R.string.home_usb_first_run),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CodeBlock(ConnectionInfo.adbForwardCommand(state.port), Modifier.weight(1f))
+                    IconButton(onClick = { onIntent(ComputersIntent.CopyAdbForward) }) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.home_copy_adb_command))
+                    }
+                }
             }
             Spacer(Modifier.height(16.dp))
             TokenVariable(onCopy = { onIntent(ComputersIntent.CopyTokenVariable(it)) })

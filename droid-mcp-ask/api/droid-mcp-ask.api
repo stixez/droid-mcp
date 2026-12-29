@@ -1,0 +1,88 @@
+public final class io/droidmcp/ask/AskTools {
+	public static final field INSTANCE Lio/droidmcp/ask/AskTools;
+	public final fun all (Landroid/content/Context;)Ljava/util/List;
+	public final fun hasPermissions (Landroid/content/Context;)Z
+	public final fun requiredPermissions ()Ljava/util/List;
+}
+
+public final class io/droidmcp/ask/AskUserTool : io/droidmcp/core/McpTool {
+	public static final field MAX_OPTION_CHARS I
+	public static final field MAX_QUESTION_CHARS I
+	public fun <init> (Lio/droidmcp/ask/UserQuestions;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
+public final class io/droidmcp/ask/CancelQuestionTool : io/droidmcp/core/McpTool {
+	public fun <init> (Lio/droidmcp/ask/UserQuestions;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
+public final class io/droidmcp/ask/GetAnswerTool : io/droidmcp/core/McpTool {
+	public fun <init> (Lio/droidmcp/ask/UserQuestions;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
+public final class io/droidmcp/ask/NotifyUserTool : io/droidmcp/core/McpTool {
+	public static final field MAX_PER_WINDOW I
+	public static final field MAX_TEXT_CHARS I
+	public static final field MAX_TITLE_CHARS I
+	public fun <init> (Landroid/content/Context;)V
+	public fun execute (Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getAnnotations ()Lio/droidmcp/core/ToolAnnotations;
+	public fun getDescription ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun getOutputSchema ()Ljava/util/Map;
+	public fun getParameters ()Ljava/util/List;
+}
+
+public final class io/droidmcp/ask/UserQuestion {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;JJ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;JJ)Lio/droidmcp/ask/UserQuestion;
+	public static synthetic fun copy$default (Lio/droidmcp/ask/UserQuestion;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;JJILjava/lang/Object;)Lio/droidmcp/ask/UserQuestion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAskedAt ()J
+	public final fun getClient ()Ljava/lang/String;
+	public final fun getExpiresAt ()J
+	public final fun getId ()Ljava/lang/String;
+	public final fun getOptions ()Ljava/util/List;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/droidmcp/ask/UserQuestions {
+	public static final field Companion Lio/droidmcp/ask/UserQuestions$Companion;
+	public static final field MAX_OPTIONS I
+	public final fun answer (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun dismiss (Ljava/lang/String;)Z
+	public final fun forget (Ljava/lang/String;)V
+	public final fun getPending ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun hasPending ()Z
+	public final fun setShownInApp (Z)V
+}
+
+public final class io/droidmcp/ask/UserQuestions$Companion {
+	public final fun shared (Landroid/content/Context;)Lio/droidmcp/ask/UserQuestions;
+}
+

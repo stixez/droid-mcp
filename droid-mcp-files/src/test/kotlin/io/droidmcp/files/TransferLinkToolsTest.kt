@@ -44,7 +44,7 @@ class TransferLinkToolsTest {
     fun `download refuses what read_file would`() = runTest {
         assertThat(downloadError(File(base, "private.txt").path)).contains("Access denied")
         assertThat(downloadError(File(download, "../../private.txt").path)).contains("Access denied")
-        assertThat(downloadError(download.path)).contains("directory")
+        assertThat(downloadError(download.path)).contains("No files")
         assertThat(downloadError(File(download, "none.pdf").path)).contains("not found")
     }
 

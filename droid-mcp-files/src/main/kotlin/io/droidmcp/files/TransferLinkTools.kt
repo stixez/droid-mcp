@@ -3,6 +3,7 @@ package io.droidmcp.files
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Environment
 import io.droidmcp.core.FileDownload
 import io.droidmcp.core.FileUpload
 import io.droidmcp.core.McpTool
@@ -17,6 +18,7 @@ import io.droidmcp.core.offerTransfer
 import io.droidmcp.core.support.CurlCommands
 import io.droidmcp.core.support.FileTypes
 import java.io.File
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
@@ -24,19 +26,24 @@ import java.nio.file.StandardCopyOption
 import java.util.UUID
 
 /**
- * Makes a temporary address from which the client's computer can download one file of any type and
- * size, inside the same [PathValidator] sandbox as `read_file`, which must be available to the
- * client too. The path is checked again on each download. See [offerTransfer] for who can use the
- * address and for how long.
+ * Makes a temporary address from which the client's computer can download a file of any type and
+ * size, or a folder or several files as one zip, inside the same [PathValidator] sandbox as
+ * `read_file`, which must be available to the client too. Every path is checked again on each
+ * download. See [offerTransfer] for who can use the address and for how long.
  *
- * Output: `url`, `method` (`GET`), `file_name`, `size_bytes`, `expires_in_seconds`, `command`.
+ * A zip leaves out links, hidden files and what other apps keep under `Android/`, and counts files and
+ * folders it can't read in `skipped`.
+ *
+ * Output: `url`, `method` (`GET`), `file_name`, `size_bytes`, `expires_in_seconds`, `command`, and
+ * for a zip `file_count`, `skipped` and sometimes `note`.
  */
 class CreateDownloadLinkTool : McpTool {
 
     override val name = "create_download_link"
-    override val description = "Get a temporary URL for copying a file of any type or size from the phone to the computer (PDFs, photos, videos, APKs). Fetch it with GET and the same Authorization header this MCP connection uses; `command` does that with curl if the environment variable DROID_MCP_TOKEN holds the token. For reading text, use read_file."
+    override val description = "Get a temporary URL for copying a file of any type or size from the phone to the computer (PDFs, photos, videos, APKs), or a folder or several files as one zip. Fetch it with GET and the same Authorization header this MCP connection uses; `command` does that with curl if the environment variable DROID_MCP_TOKEN holds the token. For reading text, use read_file."
     override val parameters = listOf(
-        ToolParameter("path", "Absolute path of the file on the phone", ParameterType.STRING, required = true),
+        ToolParameter("path", "Absolute path of the file or folder on the phone", ParameterType.STRING),
+        ToolParameter("paths", "Several files and folders to put in one zip, instead of path", ParameterType.ARRAY, itemsType = ParameterType.STRING),
     )
     override val annotations = ToolAnnotations(readOnlyHint = true)
     override val outputSchema = OutputSchema.obj {
@@ -46,45 +53,172 @@ class CreateDownloadLinkTool : McpTool {
         integer("size_bytes")
         integer("expires_in_seconds")
         string("command", "curl command for a POSIX shell; expects the token in the DROID_MCP_TOKEN environment variable")
+        integer("file_count", "For a zip: files in it", optional = true)
+        integer("skipped", "For a zip: files and folders left out because they can't be read", optional = true)
+        string("note", "For a zip of a folder: why it may be incomplete", optional = true)
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
-        val path = params["path"]?.toString() ?: return ToolResult.error("path is required")
+        val paths = (params["paths"] as? List<*>).orEmpty().mapNotNull { it?.toString() }
+        val path = params["path"]?.toString()
+        if ((path == null) == paths.isEmpty()) return ToolResult.error("Give either path or paths")
         if (!canCallTool("read_file")) return ToolResult.error("tool_not_allowed", "create_download_link needs read_file, which is off for this client")
+        return if (path != null && !(PathValidator.isAllowed(path) && File(path).isDirectory)) one(path) else zip(path?.let(::listOf) ?: paths)
+    }
+
+    private suspend fun one(path: String): ToolResult {
         val file = File(path)
         problemReading(file)?.let { return ToolResult.error(it) }
         val size = file.length()
-        // A resumed download would otherwise join parts of two versions.
-        val modified = file.lastModified()
-        val link = offerTransfer(
+        val open = unchanged(file)
+        return offer(
             FileDownload(
                 fileName = file.name,
                 size = size,
                 mimeType = FileTypes.guess(file.name) ?: "application/octet-stream",
                 requiredTools = setOf("read_file"),
                 auditArguments = mapOf("path" to path),
+                open = open,
+            ),
+        )
+    }
+
+    private suspend fun zip(paths: List<String>): ToolResult {
+        val plan = when (val made = planZip(paths)) {
+            is ZipPlan.Ready -> made
+            is ZipPlan.Refused -> return ToolResult.error(made.reason)
+        }
+        return offer(
+            FileDownload(
+                fileName = plan.name,
+                size = plan.zip.size,
+                mimeType = "application/zip",
+                requiredTools = setOf("read_file"),
+                auditArguments = if (paths.size == 1) mapOf("path" to paths.single()) else mapOf("paths" to paths),
             ) {
-                problemReading(file)?.let(::error)
-                check(file.length() == size && file.lastModified() == modified) { "The file changed; ask for a new link" }
-                file.inputStream()
+                // All of them first: a file that is gone should answer 410, not break off the zip.
+                plan.check()
+                plan.zip.open()
             },
-        ) ?: return ToolResult.error(NO_CLIENT)
+            buildMap {
+                put("file_count", plan.fileCount)
+                put("skipped", plan.skipped)
+                if (plan.hasFolder && hidesDocuments()) {
+                    put("note", "Without \"All files\" access Android hides documents that other apps saved, so the folder may hold more than this zip.")
+                }
+            },
+        )
+    }
+
+    private suspend fun offer(download: FileDownload, more: Map<String, Any> = emptyMap()): ToolResult {
+        val link = offerTransfer(download) ?: return ToolResult.error(NO_CLIENT)
         return ToolResult.success(mapOf(
             "url" to link.url,
             "method" to "GET",
-            "file_name" to file.name,
-            "size_bytes" to size,
+            "file_name" to download.fileName,
+            "size_bytes" to download.size,
             "expires_in_seconds" to link.expiresInSeconds,
-            "command" to CurlCommands.download(link.url, file.name),
-        ))
+            "command" to CurlCommands.download(link.url, download.fileName),
+        ) + more)
+    }
+}
+
+/** What a zip of some files and folders will hold, or why there is none. */
+internal sealed interface ZipPlan {
+    class Ready(val name: String, val zip: ZipStream, val fileCount: Int, val skipped: Int, val hasFolder: Boolean, val check: () -> Unit) : ZipPlan
+    class Refused(val reason: String) : ZipPlan
+}
+
+/** Lists the readable files of [paths] and names them inside the zip. */
+internal fun planZip(paths: List<String>): ZipPlan {
+    val files = LinkedHashMap<String, File>()
+    var skipped = 0
+    var tooMany = false
+
+    fun add(name: String, file: File) {
+        if (files.size >= ZipStream.MAX_ENTRIES) tooMany = true else files[name] = file
     }
 
-    private fun problemReading(file: File): String? = PathValidator.validate(file.path) ?: when {
-        file.isDirectory -> "Path is a directory: ${file.path}"
-        !file.exists() -> "File not found: ${file.path}"
-        !file.canRead() -> "Can't read ${file.path}. On Android 11+ other apps' documents need \"All files\" access."
-        else -> null
+    /** The first free one of `a.jpg`, `a (2).jpg`, …: two folders can hold files of the same name. */
+    fun freeName(file: File, taken: Set<String>): String = generateSequence(1) { it + 1 }
+        .map { n ->
+            val name = zipName(file)
+            val extension = if (file.isDirectory) "" else name.substringAfterLast('.', "")
+            when {
+                n == 1 -> name
+                extension.isEmpty() -> "$name ($n)"
+                else -> "${name.substringBeforeLast('.')} ($n).$extension"
+            }
+        }
+        .first { it.lowercase() !in taken }
+
+    fun walk(folder: File, prefix: String) {
+        val children = folder.listFiles()
+        if (children == null) skipped++
+        for (child in children.orEmpty().sortedBy { it.name }) {
+            if (tooMany) return
+            when {
+                child.name.startsWith(".") || PathValidator.isSymlink(child) || PathValidator.isInAndroidDir(child.path) -> Unit
+                child.isDirectory -> walk(child, "$prefix/${zipName(child)}")
+                problemReading(child) != null -> skipped++
+                else -> add("$prefix/${zipName(child)}", child)
+            }
+        }
     }
+
+    val taken = mutableSetOf<String>()
+    for (path in paths.distinct()) {
+        val file = File(path)
+        if (PathValidator.isAllowed(path) && file.isDirectory) {
+            PathValidator.validate(path)?.let { return ZipPlan.Refused(it) }
+            if (PathValidator.isInAndroidDir(path)) return ZipPlan.Refused("Android/ holds other apps' data: $path")
+            walk(file, freeName(file, taken).also { taken += it.lowercase() })
+        } else {
+            problemReading(file)?.let { return ZipPlan.Refused(it) }
+            add(freeName(file, taken).also { taken += it.lowercase() }, file)
+        }
+    }
+    if (tooMany) return ZipPlan.Refused("More than ${ZipStream.MAX_ENTRIES} files; ask for smaller folders one by one")
+    if (files.isEmpty()) {
+        return ZipPlan.Refused(if (skipped > 0) "None of the $skipped files and folders in it can be read. On Android 11+ other apps' documents need \"All files\" access." else "No files in ${paths.joinToString()}")
+    }
+    val opens = files.values.map(::unchanged)
+    val zip = ZipStream(files.entries.mapIndexed { i, (name, file) -> ZipStream.Entry(name, file.length(), file.lastModified(), opens[i]) })
+    if (zip.size > ZipStream.MAX_SIZE) return ZipPlan.Refused("Together larger than 4 GB; ask for fewer files at a time, or for a large file by itself")
+    val sizes = files.values.map { Triple(it, it.length(), it.lastModified()) }
+    val name = paths.distinct().singleOrNull()?.let { zipName(File(it)) + ".zip" } ?: "phone-files.zip"
+    return ZipPlan.Ready(name, zip, files.size, skipped, hasFolder = paths.any { File(it).isDirectory }) { sizes.forEach { (file, size, modified) -> checkUnchanged(file, size, modified) } }
+}
+
+/**
+ * What [file] is called inside a zip: never `..` or `.`, which a path may end in and which would
+ * lead out of the folder it's unpacked to, and without the backslash, a separator on Windows.
+ */
+internal fun zipName(file: File): String = file.absoluteFile.toPath().normalize().toFile().name.replace('\\', '_').ifEmpty { "phone" }
+
+/** Android 11+ leaves other apps' documents out of folder listings without an error, unless "All files" is on. */
+private fun hidesDocuments(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()
+
+/** Opens [file] as long as it's still readable and the same: a resumed download would otherwise join parts of two versions. */
+private fun unchanged(file: File): () -> InputStream {
+    val size = file.length()
+    val modified = file.lastModified()
+    return {
+        checkUnchanged(file, size, modified)
+        file.inputStream()
+    }
+}
+
+private fun checkUnchanged(file: File, size: Long, modified: Long) {
+    problemReading(file)?.let(::error)
+    check(file.length() == size && file.lastModified() == modified) { "The file changed; ask for a new link: ${file.path}" }
+}
+
+private fun problemReading(file: File): String? = PathValidator.validate(file.path) ?: when {
+    file.isDirectory -> "Path is a directory: ${file.path}"
+    !file.exists() -> "File not found: ${file.path}"
+    !file.canRead() -> "Can't read ${file.path}. On Android 11+ other apps' documents need \"All files\" access."
+    else -> null
 }
 
 /**

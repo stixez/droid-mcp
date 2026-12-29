@@ -44,7 +44,8 @@
     <string name="home_start_first">Primero inicia el servidor. El comando funciona cuando esté activado.</string>
     <string name="home_instruction_claude_code">Ejecuta esto en un terminal de tu ordenador. Después, Claude Code podrá usar el móvil en cualquier sesión.</string>
     <string name="home_instruction_codex">Añade esto a ~/.codex/config.toml en tu ordenador.</string>
-    <string name="home_instruction_json">Pega esto en la configuración MCP de tu cliente, por ejemplo ~/.cursor/mcp.json para Cursor.</string>
+    <string name="home_instruction_vscode">En VS Code, ejecuta «MCP: Open User Configuration» desde la paleta de comandos y añade esto al mcp.json que se abre.</string>
+    <string name="home_instruction_json">Pega esto en la configuración MCP de tu cliente. La mayoría de los clientes lo aceptan tal cual.</string>
     <string name="home_copy_command">Copiar comando</string>
     <string name="home_copy_config">Copiar configuración</string>
     <string name="home_hide_token">Ocultar token</string>

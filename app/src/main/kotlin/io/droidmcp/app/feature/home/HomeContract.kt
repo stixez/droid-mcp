@@ -16,6 +16,7 @@ import io.droidmcp.core.ToolCallAudit
 enum class ClientKind(val label: String) {
     ClaudeCode("Claude Code"),
     Codex("Codex"),
+    VsCode("VS Code"),
     Json("JSON"),
 }
 
@@ -103,6 +104,7 @@ data class HomeState(
             when (client) {
                 ClientKind.ClaudeCode -> it.claudeCodeCommand()
                 ClientKind.Codex -> it.codexConfig()
+                ClientKind.VsCode -> it.vsCodeConfig()
                 ClientKind.Json -> it.jsonConfig()
             }
         }

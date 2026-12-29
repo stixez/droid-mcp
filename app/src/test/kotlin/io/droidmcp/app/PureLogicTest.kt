@@ -103,6 +103,7 @@ class HomeStateTest {
 
     @Test fun `client kind picks the config format`() {
         assertThat(base.copy(client = ClientKind.Json).configText).contains("mcpServers")
+        assertThat(base.copy(client = ClientKind.VsCode).configText).contains("\"servers\": {")
         assertThat(base.copy(client = ClientKind.Codex).configText).contains("[mcp_servers.phone]")
     }
 

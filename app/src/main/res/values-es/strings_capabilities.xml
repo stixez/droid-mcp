@@ -12,7 +12,7 @@
 
     <!-- Essentials -->
     <string name="cap_notifications_title">Notificaciones</string>
-    <string name="cap_notifications_description">Muestra cuándo está encendido el servidor y te pregunta antes de que un cliente envíe, borre o cambie algo.</string>
+    <string name="cap_notifications_description">Muestra cuándo está encendido el servidor y te pregunta antes de que un cliente envíe, borre o cambie algo. También muestra preguntas y mensajes de tu IA.</string>
     <string name="cap_screen_control_title">Control de pantalla</string>
     <string name="cap_screen_control_description">Permite a los clientes leer lo que hay en pantalla y tocar, escribir y desplazarse por ti.</string>
     <string name="cap_background_title">Seguir en marcha en segundo plano</string>

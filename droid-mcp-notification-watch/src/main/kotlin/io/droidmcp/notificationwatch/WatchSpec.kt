@@ -16,8 +16,18 @@ internal data class WatchSpec(
     val ttlSeconds: Int,
     val fireOnUpdate: Boolean,
     val createdAt: Long,
+    /** Kept until then at least, because a call waits on it. */
+    val extendedTo: Long = 0L,
+    /** Set when `wait_for_notification` started it, so the same client's next call can reuse it. */
+    val waiter: Waiter? = null,
 ) {
-    val expiresAt: Long get() = createdAt + ttlSeconds * 1000L
+    /** The client that waits; [label] is null in-process. */
+    data class Waiter(val label: String?)
+
+    val expiresAt: Long get() = maxOf(createdAt + ttlSeconds * 1000L, extendedTo)
+
+    fun sameFilter(other: WatchSpec) =
+        packageName == other.packageName && senderPattern == other.senderPattern && keyword == other.keyword
     fun isExpired(now: Long = System.currentTimeMillis()) = now >= expiresAt
 }
 

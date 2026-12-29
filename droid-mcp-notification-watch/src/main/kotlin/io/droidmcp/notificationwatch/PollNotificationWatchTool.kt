@@ -25,53 +25,59 @@ import io.droidmcp.notification.NotificationEvent
 class PollNotificationWatchTool(private val context: Context) : McpTool {
 
     override val name = "poll_notification_watch"
-    override val description = "Return the notifications matched by a watch (from watch_notifications) since registration or the last clearing poll, oldest first. clear=true (default) drains the buffer; clear=false peeks. Up to ${WatchRegistry.MAX_BUFFERED_EVENTS} events are kept per watch; overflow drops the oldest and is reported in `dropped`."
+    override val description = "Return the notifications matched by a watch (from watch_notifications) since registration or the last clearing poll, oldest first. clear=true (default) drains the buffer; clear=false peeks. To wait for the next match instead, use wait_for_notification. Up to ${WatchRegistry.MAX_BUFFERED_EVENTS} events are kept per watch; overflow drops the oldest and is reported in `dropped`."
     override val parameters = listOf(
         ToolParameter("watch_id", "Watch id returned by watch_notifications.", ParameterType.STRING, required = true),
         ToolParameter("clear", "Drain the buffer after reading. Default true.", ParameterType.BOOLEAN, required = false),
     )
     override val annotations = ToolAnnotations()
-    override val outputSchema = OutputSchema.obj {
-        string("watch_id")
-        integer("count")
-        integer("dropped", "Events lost because the buffer was full")
-        integer("expires_at", "Epoch millis")
-        array("events") {
-            string("key")
-            string("package_name")
-            string("title", nullable = true)
-            string("text", nullable = true)
-            string("big_text", nullable = true)
-            string("sub_text", nullable = true)
-            string("ticker_text", nullable = true)
-            string("category", nullable = true)
-            string("channel_id", nullable = true)
-            string("group_key", nullable = true)
-            boolean("is_ongoing")
-            boolean("is_clearable")
-            integer("channel_importance")
-            integer("posted_at", "Epoch millis")
-            integer("when", "Epoch millis")
-            boolean("has_reply_action")
-            arrayOf("action_labels", OutputSchema.string())
-        }
-    }
+    override val outputSchema = OutputSchema.obj { watchEvents() }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
         val id = params["watch_id"]?.toString()?.takeIf { it.isNotBlank() }
             ?: return ToolResult.error("invalid_selector", "watch_id is required")
         val clear = (params["clear"] as? Boolean) ?: true
-        val spec = WatchRegistry.get(id)
-            ?: return ToolResult.error("watch_not_found", null)
-        val polled = WatchRegistry.poll(id, clear)
-            ?: return ToolResult.error("watch_not_found", null)
-        return ToolResult.success(mapOf(
-            "watch_id" to id,
-            "count" to polled.events.size,
-            "dropped" to polled.dropped,
-            "expires_at" to spec.expiresAt,
-            "events" to polled.events.map { it.toResultMap() },
-        ))
+        return ToolResult.success(watchResult(id, clear) ?: return ToolResult.error("watch_not_found", null))
+    }
+}
+
+/** What watch [id] has matched, as [watchEvents] declares it; null when it's unknown or expired. */
+internal fun watchResult(id: String, clear: Boolean): Map<String, Any?>? {
+    val spec = WatchRegistry.get(id) ?: return null
+    val polled = WatchRegistry.poll(id, clear) ?: return null
+    return mapOf(
+        "watch_id" to id,
+        "count" to polled.events.size,
+        "dropped" to polled.dropped,
+        "expires_at" to spec.expiresAt,
+        "events" to polled.events.map { it.toResultMap() },
+    )
+}
+
+/** The result fields poll_notification_watch and wait_for_notification share. */
+internal fun OutputSchema.ObjectBuilder.watchEvents() {
+    string("watch_id")
+    integer("count")
+    integer("dropped", "Events lost because the buffer was full")
+    integer("expires_at", "Epoch millis")
+    array("events") {
+        string("key")
+        string("package_name")
+        string("title", nullable = true)
+        string("text", nullable = true)
+        string("big_text", nullable = true)
+        string("sub_text", nullable = true)
+        string("ticker_text", nullable = true)
+        string("category", nullable = true)
+        string("channel_id", nullable = true)
+        string("group_key", nullable = true)
+        boolean("is_ongoing")
+        boolean("is_clearable")
+        integer("channel_importance")
+        integer("posted_at", "Epoch millis")
+        integer("when", "Epoch millis")
+        boolean("has_reply_action")
+        arrayOf("action_labels", OutputSchema.string())
     }
 }
 

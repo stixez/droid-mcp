@@ -385,6 +385,15 @@ class ComputerAccessTest {
         assertThat(vm.effects.first()).isEqualTo(ComputersEffect.Message("That page is no longer waiting. Start again to connect Laptop"))
     }
 
+    @Test fun `with USB only a computer's command uses localhost`() {
+        val state = ComputersState(showing = PairedComputer("Laptop", "token-0123456789abcdef", createdAt = 0), host = "10.0.0.2")
+        assertThat(state.showingConnection?.url).isEqualTo("http://10.0.0.2:8080/mcp")
+        assertThat(state.copy(usbOnly = true).showingConnection?.url).isEqualTo("http://localhost:8080/mcp")
+        // The certificate names localhost, so the one-line HTTPS setup works too.
+        assertThat(state.copy(usbOnly = true, tls = true, certificate = "pem").canSetUpInOneLine).isTrue()
+        assertThat(state.copy(tls = true, certificate = "pem").canSetUpInOneLine).isFalse()
+    }
+
     @Test fun `the computer gets commands for the address its browser used`() {
         val request = BrowserPairing.Request("id", "012345", "10.0.0.7", host = "localhost", port = 9090)
         val snippets = pairingSnippets(request, "token-0123456789abcdef")

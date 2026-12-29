@@ -653,6 +653,7 @@ public final class io/droidmcp/core/ToolCallConfirmer$Companion {
 }
 
 public final class io/droidmcp/core/ToolCallContextKt {
+	public static final fun callingClient (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun elicit (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun reportProgress (DLjava/lang/Double;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun reportProgress$default (DLjava/lang/Double;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -870,6 +871,11 @@ public final class io/droidmcp/core/support/CurlCommands {
 public final class io/droidmcp/core/support/FileTypes {
 	public static final field INSTANCE Lio/droidmcp/core/support/FileTypes;
 	public final fun guess (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class io/droidmcp/core/support/OwnNotifications {
+	public static final field EXTRA_CLIENT_TEXT Ljava/lang/String;
+	public static final field INSTANCE Lio/droidmcp/core/support/OwnNotifications;
 }
 
 public final class io/droidmcp/core/support/PictureSupport {

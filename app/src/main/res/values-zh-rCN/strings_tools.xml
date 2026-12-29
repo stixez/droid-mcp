@@ -90,6 +90,7 @@
     <string name="group_guide">指示并等待</string>
 
     <!-- Tool groups: notifications and media -->
+    <string name="group_ask">给你的提问和消息</string>
     <string name="group_notifications">自身通知</string>
     <string name="group_notifications_reply">所有通知</string>
     <string name="group_notification_watch">通知监听</string>

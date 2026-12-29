@@ -10,6 +10,7 @@ import io.droidmcp.app.data.permissions.Capabilities
 import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.apps.AppsTools
+import io.droidmcp.ask.AskTools
 import io.droidmcp.audio.AudioTools
 import io.droidmcp.biometric.BiometricTools
 import io.droidmcp.bluetooth.BluetoothTools
@@ -178,6 +179,8 @@ class ToolCatalog(private val context: Context, private val currentActivity: () 
         ToolGroup("guide", R.string.group_guide, ToolSection.Control, Capabilities.OPEN_APPS) { OverlayTools.all(it.context) },
 
         // Notifications and media
+        // Without notification permission questions still show while the app is open.
+        ToolGroup("ask", R.string.group_ask, ToolSection.Notifications) { AskTools.all(it.context) },
         ToolGroup("notifications", R.string.group_notifications, ToolSection.Notifications) { NotificationsTools.all(it.context) },
         ToolGroup("notifications-reply", R.string.group_notifications_reply, ToolSection.Notifications, Capabilities.NOTIFICATION_ACCESS) {
             NotificationsReplyTools.all(it.context, includeHistory = it.settings.keepNotificationHistory)

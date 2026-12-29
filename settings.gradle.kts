@@ -38,6 +38,7 @@ include(
     ":droid-mcp-wifi",
     ":droid-mcp-downloads",
     ":droid-mcp-share",
+    ":droid-mcp-ask",
     ":droid-mcp-screen",
     ":droid-mcp-tts",
     ":droid-mcp-web",

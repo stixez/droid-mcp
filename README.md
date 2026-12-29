@@ -5,7 +5,7 @@
 <p align="center">
   <b>Let an AI use your Android phone.</b><br/>
   An app and an SDK that turn calendar, contacts, SMS, files, camera, notifications, screen control and more
-  into <a href="https://modelcontextprotocol.io">MCP</a> tools for Claude, Codex, Cursor or an on-device model.
+  into <a href="https://modelcontextprotocol.io">MCP</a> tools for Claude Code, Codex, any other MCP client or an on-device model.
 </p>
 
 <p align="center">
@@ -21,11 +21,11 @@
 
 Three ways to use it:
 
-- **The app:** install it, allow what you're comfortable with, and connect Claude Code, Codex or Cursor. [No code needed](#use-your-phone-from-claude-code).
+- **The app:** install it, allow what you're comfortable with, and connect Claude Code, Codex, VS Code or any other MCP client. [No code needed](#use-your-phone-from-claude-code).
 - **SDK, on-device:** your app runs a local model that calls the tools directly.
 - **SDK, MCP server:** your app runs an HTTP server on the phone that any MCP client can reach over Wi-Fi.
 
-There are 170+ tools in 50+ modules, each with only its own permissions. See [all tools](docs/TOOLS.md).
+There are 180+ tools in 50+ modules, each with only its own permissions. See [all tools](docs/TOOLS.md).
 
 ## Use your phone from Claude Code
 
@@ -39,7 +39,7 @@ There are 170+ tools in 50+ modules, each with only its own permissions. See [al
 
    To skip retyping the token, open Computers > Add a computer > "Connect through its browser" and copy the command from the page it gives you.
 
-   The same card has config for Codex and JSON for other clients. Clients on older MCP versions work too. Phone and computer must share a Wi-Fi, use USB with `adb forward tcp:8080 tcp:8080`, or reach each other over [Tailscale](docs/PAIRING.md#tailscale-and-other-vpns). With HTTPS on, one command per shell also saves the phone's certificate and starts Claude Code trusting it.
+   The same card has config for Codex and VS Code, and JSON for other clients. Clients on older MCP versions work too. Phone and computer must share a Wi-Fi, use USB with `adb forward tcp:8080 tcp:8080`, or reach each other over [Tailscale](docs/PAIRING.md#tailscale-and-other-vpns). With HTTPS on, one command per shell also saves the phone's certificate and starts Claude Code trusting it.
 
 Then ask *"What's on my calendar today?"*
 
@@ -47,7 +47,7 @@ Then ask *"What's on my calendar today?"*
   <img src="docs/images/ask-first.gif" width="820" alt="Claude Code is asked to text Mom; the phone shows an approval notification, the user taps Allow, the text appears in Messages, and Claude confirms it was sent" />
 </p>
 
-The app asks you before a client sends, deletes or changes anything (once, for an hour, or always; per computer, if you like), copies files of any size between phone and computer, takes photos, files and links you send it with the Share button of any app, logs every call with totals and CSV export, can give each computer its own token and its own set of tools (picked by hand or from ready-made sets), can pause itself off your home Wi-Fi or outside set hours, and can stop when unused. Clients can subscribe to your notifications and text messages to hear when they change. With HTTPS it answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access, so the app checks GitHub once a day and notifies you of a new version (Settings > Check for updates).
+The app asks you before a client sends, deletes or changes anything (once, for an hour, or always; per computer, if you like), copies files of any size between phone and computer, takes photos, files and links you send it with the Share button of any app, shows you questions from your AI that you answer right in the notification, logs every call with totals and CSV export, can give each computer its own token and its own set of tools (picked by hand or from ready-made sets), can pause itself off your home Wi-Fi or outside set hours, and can stop when unused. Clients can subscribe to your notifications and text messages to hear when they change. With HTTPS it answers as `droid-mcp.local` on Wi-Fi, moves to a new phone through a password-protected backup, and is in English, Chinese (Simplified), Spanish and German. It isn't on Google Play, whose policies don't allow AI control through accessibility or SMS access, so the app checks GitHub once a day and notifies you of a new version (Settings > Check for updates).
 
 <p align="center">
   <img src="docs/images/home.png" width="260" alt="Home screen: server on, a client connected, and the command to copy" />
@@ -66,8 +66,8 @@ dependencyResolutionManagement {
 
 // build.gradle.kts: pick modules, or droid-mcp-all for everything except the opt-in ones
 dependencies {
-    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.22.0")
-    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.22.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-core:0.23.0")
+    implementation("com.github.stixez.droid-mcp:droid-mcp-calendar:0.23.0")
 }
 ```
 
@@ -134,7 +134,7 @@ android {
 | Connectivity | `network` `wifi` `bluetooth` `telephony` `nfc` `location` `web` |
 | Camera & vision | `camera` `screenshot` `qr` `mlkit` |
 | Apps & intents | `apps` `alarms` `intent` `print` `tts` `playback` |
-| Notifications | `notifications` `notifications-reply` `notification-watch` |
+| Notifications | `notifications` `notifications-reply` `notification-watch` `ask` |
 | UI automation | `accessibility` `ime` `overlay` |
 | Opt-in | `shizuku` `root` ([shell tools](docs/SHELL.md)), `health-connect` (sleep, workouts, heart rate; Android 14+), `audit`, `tls`, `server-service` |
 
