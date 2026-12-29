@@ -53,8 +53,6 @@ MSYS_NO_PATHCONV=1 "$ADB" push "$(native "$WORK/document.txt")" "/sdcard/Downloa
 "$ADB" shell appops set --uid "$PKG" MANAGE_EXTERNAL_STORAGE allow >/dev/null 2>&1 || true # not on Android 9
 # Android starts the server's foreground service only while the app is in front.
 "$ADB" shell am start -W -n "$PKG/io.droidmcp.app.MainActivity" >/dev/null
-"$ADB" forward "tcp:$HTTP_PORT" tcp:8080 >/dev/null
-"$ADB" forward "tcp:$HTTPS_PORT" tcp:8443 >/dev/null
 
 # Sets the token and scheme, allows file changes without asking, and restarts the server (test
 # builds only; see E2eReceiver).
@@ -85,19 +83,41 @@ await_server() {
 # On an emulator, smoke.mjs also sends it an SMS and waits for the subscription update.
 if "$ADB" emu avd name >/dev/null 2>&1; then export E2E_ADB="$ADB"; fi
 
+# Every check over HTTP or, with "true", HTTPS. The steps are joined with && because set -e doesn't
+# work inside an "if".
+attempt() {
+  local url="http://localhost:$HTTP_PORT/mcp"
+  [ "$1" = true ] && url="https://localhost:$HTTPS_PORT/mcp"
+  "$ADB" forward "tcp:$HTTP_PORT" tcp:8080 >/dev/null \
+    && "$ADB" forward "tcp:$HTTPS_PORT" tcp:8443 >/dev/null \
+    && serve "$1" && await_server "$url" || return 1
+  if [ "$1" = true ]; then
+    # Trust the phone's own certificate, as the one-line setup does; this also checks it names localhost.
+    openssl s_client -connect "localhost:$HTTPS_PORT" -servername localhost </dev/null 2>/dev/null \
+      | openssl x509 >"$WORK/phone.pem" || return 1
+    export NODE_EXTRA_CA_CERTS="$WORK/phone.pem"
+  fi
+  share && node "$HERE/smoke.mjs" "$url" "$TOKEN"
+}
+
+# On GitHub's machines adb sometimes loses the emulator for a second, which cuts every connection.
+# Only then the checks start over: adb drops its forwards with the phone, while a crash of the app
+# or a failed check leaves them in place and fails the run.
+checks() {
+  for _ in 1 2 3; do
+    if attempt "$1"; then return 0; fi
+    sleep 1
+    if "$ADB" forward --list | grep -q "tcp:$HTTP_PORT "; then return 1; fi
+    echo "adb lost the phone; starting these checks again" >&2
+    "$ADB" wait-for-device
+  done
+  return 1
+}
+
 echo "== HTTP"
-serve false
-await_server "http://localhost:$HTTP_PORT/mcp"
-share
-node "$HERE/smoke.mjs" "http://localhost:$HTTP_PORT/mcp" "$TOKEN"
+checks false
 
 echo "== HTTPS"
-serve true
-await_server "https://localhost:$HTTPS_PORT/mcp"
-# Trust the phone's own certificate, as the one-line setup does; this also checks it names localhost.
-openssl s_client -connect "localhost:$HTTPS_PORT" -servername localhost </dev/null 2>/dev/null \
-  | openssl x509 >"$WORK/phone.pem"
-share
-NODE_EXTRA_CA_CERTS="$WORK/phone.pem" node "$HERE/smoke.mjs" "https://localhost:$HTTPS_PORT/mcp" "$TOKEN"
+checks true
 
 echo "== end-to-end checks passed"
