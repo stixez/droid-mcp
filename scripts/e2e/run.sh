@@ -29,7 +29,13 @@ cleanup() {
   "$ADB" forward --remove "tcp:$HTTPS_PORT"
   rm -rf "$WORK"
 }
-trap 'cleanup >/dev/null 2>&1 || true' EXIT
+# What happened on the phone, when a check fails: crashes, kills and the app's own lines.
+report() {
+  echo "== the phone's log"
+  "$ADB" logcat -d -b main,system,crash,events | tr -d '\r' \
+    | grep -iE "droidmcp|AndroidRuntime|am_(crash|anr|kill|proc_died)|lowmemorykiller|adbd|F DEBUG" | tail -n 150 | cut -c1-300
+}
+trap '[ $? = 0 ] || report >&2 || true; cleanup >/dev/null 2>&1 || true' EXIT
 TOKEN=$(openssl rand -hex 24)
 # adb.exe needs a Windows path when this runs in Git Bash.
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
