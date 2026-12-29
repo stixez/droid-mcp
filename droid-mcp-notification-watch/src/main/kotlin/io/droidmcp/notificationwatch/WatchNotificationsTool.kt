@@ -44,44 +44,64 @@ class WatchNotificationsTool(private val context: Context) : McpTool {
     }
 
     override suspend fun execute(params: Map<String, Any>): ToolResult {
-        if (NotificationListenerHolder.componentName == null) {
-            return ToolResult.error("notification_listener_not_enabled", null)
-        }
-        if (!NotificationWatchTools.isNotificationListenerEnabled(context)) {
-            return ToolResult.error("notification_listener_not_enabled", null)
-        }
-
-        val pkg = (params["package_name"] as? String)?.takeIf { it.isNotBlank() }
-        val sender = (params["sender_pattern"] as? String)?.takeIf { it.isNotBlank() }
-        val keyword = (params["keyword"] as? String)?.takeIf { it.isNotBlank() }
-        if (pkg == null && sender == null && keyword == null) {
-            return ToolResult.error("invalid_filter", "at least one of package_name, sender_pattern, keyword is required")
-        }
-
-        val ttl = (params["ttl_seconds"] as? Number)?.toInt()?.coerceIn(60, 86_400) ?: 3600
-        val fireOnUpdate = (params["fire_on_update"] as? Boolean) ?: false
-
-        val spec = WatchSpec(
-            id = WatchRegistry.newWatchId(),
-            packageName = pkg,
-            senderPattern = sender,
-            keyword = keyword,
-            ttlSeconds = ttl,
-            fireOnUpdate = fireOnUpdate,
-            createdAt = System.currentTimeMillis(),
-        )
-        if (!WatchRegistry.register(spec)) {
-            return ToolResult.error(
-                "too_many_watches",
-                "at most ${WatchRegistry.MAX_WATCHES} watches may be active; unwatch_notifications some first",
-            )
+        val spec = when (val started = startWatch(context, params, waiter = null)) {
+            is WatchStart.Started -> started.spec
+            is WatchStart.Refused -> return started.error
         }
 
         return ToolResult.success(mapOf(
             "watch_id" to spec.id,
             "expires_at" to spec.expiresAt,
-            "ttl_seconds" to ttl,
-            "fire_on_update" to fireOnUpdate,
+            "ttl_seconds" to spec.ttlSeconds,
+            "fire_on_update" to spec.fireOnUpdate,
         ))
     }
+}
+
+internal sealed interface WatchStart {
+    data class Started(val spec: WatchSpec) : WatchStart
+    data class Refused(val error: ToolResult) : WatchStart
+}
+
+/**
+ * Registers a watch from the filter arguments that watch_notifications and wait_for_notification
+ * share; [waiter] is set by the latter. A waiting client gets every update of a notification too:
+ * chat apps put a person's next message into the notification that is already there.
+ */
+internal fun startWatch(context: Context, params: Map<String, Any>, waiter: WatchSpec.Waiter?): WatchStart {
+    if (NotificationListenerHolder.componentName == null) {
+        return WatchStart.Refused(ToolResult.error("notification_listener_not_enabled", null))
+    }
+    if (!NotificationWatchTools.isNotificationListenerEnabled(context)) {
+        return WatchStart.Refused(ToolResult.error("notification_listener_not_enabled", null))
+    }
+
+    val pkg = (params["package_name"] as? String)?.takeIf { it.isNotBlank() }
+    val sender = (params["sender_pattern"] as? String)?.takeIf { it.isNotBlank() }
+    val keyword = (params["keyword"] as? String)?.takeIf { it.isNotBlank() }
+    if (pkg == null && sender == null && keyword == null) {
+        return WatchStart.Refused(ToolResult.error("invalid_filter", "at least one of package_name, sender_pattern, keyword is required"))
+    }
+
+    val ttl = (params["ttl_seconds"] as? Number)?.toInt()?.coerceIn(60, 86_400) ?: 3600
+    val fireOnUpdate = (params["fire_on_update"] as? Boolean) ?: (waiter != null)
+
+    val spec = WatchSpec(
+        id = WatchRegistry.newWatchId(),
+        packageName = pkg,
+        senderPattern = sender,
+        keyword = keyword,
+        ttlSeconds = ttl,
+        fireOnUpdate = fireOnUpdate,
+        createdAt = System.currentTimeMillis(),
+        waiter = waiter,
+    )
+    val registered = if (waiter != null) WatchRegistry.registerWaiter(spec) else spec.takeIf(WatchRegistry::register)
+    if (registered == null) {
+        return WatchStart.Refused(ToolResult.error(
+            "too_many_watches",
+            "at most ${WatchRegistry.MAX_WATCHES} watches may be active; unwatch_notifications some first",
+        ))
+    }
+    return WatchStart.Started(registered)
 }

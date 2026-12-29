@@ -130,17 +130,17 @@ data class ComputersState(
     val showingUi: ComputerUi? get() = showing?.let { open -> computers.firstOrNull { it.name == open.name } }
 
     /**
-     * The one-line HTTPS setup works: the sheet's address is the `.local` name, which the
-     * certificate carries. A Wi-Fi IP address isn't in it, so Claude Code would refuse that.
+     * The one-line HTTPS setup works: the sheet's address is the `.local` name or `localhost`, which
+     * the certificate carries. A Wi-Fi IP address isn't in it, so Claude Code would refuse that.
      */
-    val canSetUpInOneLine: Boolean get() = tls && localName != null && certificate != null
+    val canSetUpInOneLine: Boolean get() = tls && (usbOnly || localName != null) && certificate != null
 
     /** Connection details for [showing], or null. */
     val showingConnection: ConnectionInfo?
         get() {
             val computer = showing ?: return null
-            // The name only over HTTPS: see localNameTarget.
-            val address = localName?.takeIf { tls }?.let(::localHost) ?: host ?: "PHONE_IP"
+            // USB only: nothing on Wi-Fi reaches the server. The name only over HTTPS: see localNameTarget.
+            val address = if (usbOnly) "localhost" else localName?.takeIf { tls }?.let(::localHost) ?: host ?: "PHONE_IP"
             return ConnectionInfo(host = address, port = port, tls = tls, token = computer.token)
         }
 }
@@ -159,6 +159,7 @@ sealed interface ComputersIntent {
     data object HideCommand : ComputersIntent
     data object CopyCommand : ComputersIntent
     data object CopyJson : ComputersIntent
+    data object CopyAdbForward : ComputersIntent
     data class CopySetup(val shell: TrustShell) : ComputersIntent
     data class CopyTokenVariable(val shell: TrustShell) : ComputersIntent
     data class AskRevoke(val name: String) : ComputersIntent
@@ -211,7 +212,8 @@ fun pairingSnippets(request: BrowserPairing.Request, token: String): List<Browse
     return listOf(
         BrowserPairing.Snippet("Claude Code", connection.claudeCodeCommand()),
         BrowserPairing.Snippet("Codex (~/.codex/config.toml)", connection.codexConfig()),
-        BrowserPairing.Snippet("JSON (Cursor, …)", connection.jsonConfig()),
+        BrowserPairing.Snippet("VS Code (mcp.json)", connection.vsCodeConfig()),
+        BrowserPairing.Snippet("JSON (mcpServers)", connection.jsonConfig()),
     )
 }
 

@@ -10,7 +10,7 @@ import io.droidmcp.notification.NotificationListenerHolder
 
 /**
  * Provider for the notification-watch module. Wires up [WatchNotificationsTool],
- * [UnwatchNotificationsTool], [ListNotificationWatchesTool], and [PollNotificationWatchTool],
+ * [UnwatchNotificationsTool], [ListNotificationWatchesTool], [PollNotificationWatchTool] and [WaitForNotificationTool],
  * all backed by [WatchRegistry].
  * Watches match against the live stream via
  * [NotificationListenerBus.events][io.droidmcp.notification.NotificationListenerBus] rather
@@ -27,6 +27,7 @@ object NotificationWatchTools {
         UnwatchNotificationsTool(context),
         ListNotificationWatchesTool(context),
         PollNotificationWatchTool(context),
+        WaitForNotificationTool(context),
     )
 
     /**

@@ -57,7 +57,7 @@ class ShareActivity : ComponentActivity() {
     /** Before Android 12 overlays can't be hidden: no answering a question that one covers, even in part. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val covered = event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0
-        if (!covered || !appGraph.confirmations.hasPending()) return super.dispatchTouchEvent(event)
+        if (!covered || !appGraph.confirmations.isAsking()) return super.dispatchTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_DOWN) Toast.makeText(this, R.string.shared_unsure_covered, Toast.LENGTH_LONG).show()
         return true
     }

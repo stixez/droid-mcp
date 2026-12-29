@@ -50,6 +50,8 @@ class ListRepliableNotificationsTool(private val context: Context) : McpTool {
 
         val labels = AppLabels(context.packageManager)
         val items = NotificationStore.repliableSnapshot()
+            // Our own can't be replied to, and can hold another client's question.
+            .filter { it.packageName != context.packageName }
             .sortedByDescending { it.postedAt }
             .take(limit)
             .map { it.toMap(labels.labelFor(it.packageName, NotificationStore.findByKey(it.key)?.postingAppInfo())) }

@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Android 13+: without it, questions can only be shown by the host app itself. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <application>
+        <!-- The buttons on a question's notification. -->
+        <receiver
+            android:name="io.droidmcp.ask.AnswerReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -97,6 +97,7 @@
     <string name="group_guide">Point and wait</string>
 
     <!-- Tool groups: notifications and media -->
+    <string name="group_ask">Questions and messages to you</string>
     <string name="group_notifications">Own notifications</string>
     <string name="group_notifications_reply">All notifications</string>
     <string name="group_notification_watch">Notification watching</string>

@@ -57,7 +57,8 @@ class ListNotificationsTool(private val context: Context) : McpTool {
         val includeOngoing = params["include_ongoing"] as? Boolean ?: false
 
         val labels = AppLabels(context.packageManager)
-        val events = NotificationStore.eventSnapshot()
+        // Not our own: they can hold what another client asks the user (approvals, ask_user).
+        val events = NotificationStore.eventSnapshot().filter { it.packageName != context.packageName }
         val summaryKeys = events.mapNotNullTo(HashSet()) { e ->
             e.key.takeIf { NotificationStore.findByKey(it)?.isGroupSummary == true }
         }

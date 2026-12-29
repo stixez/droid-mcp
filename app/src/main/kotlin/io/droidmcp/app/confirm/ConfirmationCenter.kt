@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -17,6 +18,7 @@ import io.droidmcp.app.ui.text.Strings
 import io.droidmcp.core.ToolCallConfirmer
 import io.droidmcp.core.ToolCallNotAnswered
 import io.droidmcp.core.ToolCallRequest
+import io.droidmcp.core.support.OwnNotifications
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,6 +76,8 @@ class ConfirmationCenter(
     /** Remembered approvals; null in tests that only exercise the prompt. */
     private val policy: ApprovalPolicy? = null,
     private val timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+    /** A client's own question (`ask_user`) waits for the user, who must be the one to answer it. */
+    private val clientQuestion: () -> Boolean = { false },
 ) : ToolCallConfirmer {
 
     /**
@@ -109,7 +113,10 @@ class ConfirmationCenter(
     }
 
     /** An approval, or another question ([whileAsking]), is waiting for the user. */
-    fun hasPending(): Boolean = _pending.value.isNotEmpty() || questions.get() > 0
+    fun hasPending(): Boolean = _pending.value.isNotEmpty() || questions.get() > 0 || clientQuestion()
+
+    /** One of our own screens asks something ([whileAsking]); clients' questions and approvals don't count. */
+    fun isAsking(): Boolean = questions.get() > 0
 
     /** Questions the app's screens ask that a model must not answer either. */
     private val questions = AtomicInteger(0)
@@ -246,9 +253,12 @@ class ConfirmationCenter(
                 NotificationCompat.BigTextStyle()
                     .bigText(if (item.clipped) "${item.detail}\n${Strings.get(R.string.approval_open_to_read_all)}" else item.detail),
             )
+            .addExtras(Bundle().apply { putBoolean(OwnNotifications.EXTRA_CLIENT_TEXT, true) })
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(open)
+            // A group of its own: bundled with other notifications it could go unseen until it runs out.
+            .setGroup("$NOTIFICATION_TAG:${item.id}")
             .setAutoCancel(false)
             .setOngoing(true)
             .setTimeoutAfter(timeoutMs)
@@ -291,7 +301,7 @@ class ConfirmationCenter(
 
         /** `tool_call_declined` details for calls the user never got to answer. */
         const val COULD_NOT_ASK = "Couldn't ask on the phone: the app isn't open and approval notifications are off. It did not run."
-        const val BLOCKED_WHILE_PENDING = "Screen control is blocked while an approval is waiting on the phone. It did not run."
+        const val BLOCKED_WHILE_PENDING = "Screen control is blocked while an approval or a question is waiting on the phone. It did not run."
 
         /**
          * Tools that act on whatever is on screen or in the notification shade, which includes

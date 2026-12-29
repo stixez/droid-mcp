@@ -33,7 +33,7 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 
 | Area | Modules |
 |------|---------|
-| Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Share](#share), [Clipboard](#clipboard), [Notifications](#notifications) |
+| Personal data | [Calendar](#calendar), [Contacts](#contacts), [SMS](#sms), [Call Log](#call-log), [Files](#files), [Media](#media), [Downloads](#downloads), [Share](#share), [Clipboard](#clipboard), [Notifications](#notifications), [Ask](#ask) |
 | Device state | [Device](#device), [Screen](#screen), [Keyguard](#keyguard), [Telephony](#telephony), [Network](#network), [WiFi](#wifi), [Bluetooth](#bluetooth), [Audio](#audio), [USB](#usb), [NFC](#nfc), [Biometric](#biometric) |
 | Sensors and location | [Location](#location), [Sensors](#sensors), [Health](#health), [Health Connect](#health-connect) (opt-in) |
 | Device actions | [Apps](#apps), [Alarms](#alarms), [Settings](#settings), [Do Not Disturb](#do-not-disturb), [Flashlight](#flashlight), [Vibration](#vibration), [Wallpaper](#wallpaper), [Ringtone](#ringtone), [Text-to-Speech](#text-to-speech), [Print](#print), [Intent and Share](#intent-and-share) |
@@ -52,11 +52,14 @@ The host app's [manifest](../app/src/main/AndroidManifest.xml) declares each of 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `read_calendar` | Events in a date range, including occurrences of recurring events and multi-day events | `start_date` (required, YYYY-MM-DD)<br>`end_date` (YYYY-MM-DD, default `start_date`)<br>`limit` (1-100, default 10) |
+| `find_free_time` | Gaps between events within the same hours of each day, plus all-day events, which don't count as busy | `start_date` (YYYY-MM-DD, default today)<br>`end_date` (default `start_date`, at most 31 days in all)<br>`duration_minutes` (5-1440, default 30)<br>`day_start` (HH:mm, default 09:00)<br>`day_end` (HH:mm or 24:00, default 17:00)<br>`skip_weekends` (default false)<br>`limit` (1-100, default 20) |
 | `search_events` | Events whose title or description contains a keyword. A recurring event is returned once, not per occurrence. | `query` (required)<br>`limit` (1-100, default 10) |
 | `list_calendars` | Calendars on the device: id, name, account, color, whether events can be added, and which one `create_event` uses by default | `writable_only` (default false) |
 | `create_event` | Create an event, once or repeating | `title` (required)<br>`start` (required, YYYY-MM-DD HH:mm, or YYYY-MM-DD for all-day)<br>`end` (required, same format; exclusive for all-day)<br>`location`<br>`description`<br>`calendar_id` (integer from `list_calendars`, default: primary writable calendar)<br>`all_day` (default false)<br>`repeat` (`daily`/`weekly`/`monthly`/`yearly`)<br>`repeat_interval` (1-99, default 1)<br>`repeat_days` (with `weekly`, e.g. `mon,wed`)<br>`repeat_until` (YYYY-MM-DD, inclusive) or `repeat_count` (1-999)<br>`reminder_minutes` (0-40320) |
 | `update_event` | Change an event, or one occurrence of a recurring event with `occurrence_start`. Only the fields passed are written. | `event_id` (required, ≥ 1)<br>`title`<br>`description`<br>`location`<br>`start` (YYYY-MM-DD HH:mm, or YYYY-MM-DD for all-day)<br>`end` (same format; exclusive for all-day)<br>`all_day` (changing it needs both `start` and `end`)<br>`occurrence_start` (the `start` from `read_calendar`)<br>`repeat`, `repeat_interval`, `repeat_days`, `repeat_until`, `repeat_count` (as in `create_event`)<br>`reminder_minutes` (0-40320, or -1 to remove) |
 | `delete_event` | Delete an event. For a recurring event this deletes the whole series, or one occurrence with `occurrence_start`. | `event_id` (required, ≥ 1)<br>`occurrence_start` (the `start` from `read_calendar`) |
+
+`find_free_time` looks at the calendars shown in the calendar app and skips events marked as free, cancelled or declined. A client without `read_calendar` gets the gaps but not the all-day events.
 
 `update_event` and `delete_event` return an error when the event doesn't exist (so a second delete reports not-found) or its calendar is read-only. When `update_event` gets only one of `start`/`end`, it checks the new value against the event's stored other end. `reminder_minutes` replaces the reminders the event has.
 
@@ -130,7 +133,7 @@ The write tools (`write_file`, `create_upload_link`, `create_directory`, `move_f
 | `view_pdf` | One page of a PDF as an image content block, with the number of pages. What was filled into a form, signatures and comments may be missing, above all before Android 15. PDFs with a password return an error. | `path` (required)<br>`page` (≥ 1, default 1)<br>`max_dimension` (64-4096, default 1600) |
 | `search_files` | Case-insensitive filename search, recursive to depth 5 and time-bounded | `query` (required)<br>`path` (default `/sdcard`)<br>`limit` (1-100, default 10) |
 | `write_file` | Write UTF-8 text (up to 1M characters). Creates new files only, unless `mode` says otherwise. | `path` (required)<br>`content` (required)<br>`mode` (`create`/`overwrite`/`append`, default `create`)<br>`create_dirs` (default false) |
-| `create_download_link` | A temporary URL for copying a file of any type or size to the computer, with a ready `curl` command. HTTP server only. | `path` (required) |
+| `create_download_link` | A temporary URL for copying a file of any type or size to the computer, or a folder or several files as one zip, with a ready `curl` command. HTTP server only. | `path` (file or folder) or `paths` (array) |
 | `create_upload_link` | A temporary URL for copying one file of any type or size from the computer to the phone. HTTP server only. | `path` (required, including the file name)<br>`overwrite` (default false)<br>`create_dirs` (default false) |
 | `create_directory` | Create a directory and any missing parents. Succeeds unchanged when it already exists. | `path` (required) |
 | `move_file` | Move or rename a file or directory | `source` (required)<br>`destination` (required)<br>`overwrite` (default false) |
@@ -139,6 +142,7 @@ The write tools (`write_file`, `create_upload_link`, `create_directory`, `move_f
 Paths are sandboxed to external storage; anything outside it is rejected.
 
 - `view_pdf` needs `read_file` to be allowed for the same client, and the link tools need `read_file` and `write_file`. How the URLs work: [File links](PAIRING.md#file-links).
+- A zip holds up to 5,000 files and 4 GB, uncompressed. It leaves out hidden files, symbolic links and everything under `Android/`, and `skipped` counts files and folders that can't be read. For a folder, `note` says when Android may be hiding other apps' documents. If one of its files changes or goes away before the download starts, the link answers 410.
 - On Android 11+, other apps' non-media files are not visible, and writes work only on this app's own files and on new files in shared folders such as Download/ and Documents/. "All files" access (`MANAGE_EXTERNAL_STORAGE`) lifts both: declare it in your app and send the user to `ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION`. The droid-mcp app offers it under Permissions. Google Play allows it only for a few kinds of apps, so the modules don't declare it.
 - The storage root, its top-level folders (DCIM, Download, …) and everything under `Android/` (other apps' data) can't be moved, deleted or replaced, and the write tools don't write under `Android/`. Plain files in the root are fine.
 - `move_file` with `overwrite` sets the old destination aside and puts it back if the move fails. If a cross-volume move copies a directory but can't remove all of the original, it reports an error saying both now exist. A rename that only changes letter case works.
@@ -207,7 +211,25 @@ lifecycleScope.launch {
 |------|--------------|------------|
 | `get_active_notifications` | The host app's own active notifications | `limit` (1-100, default 10) |
 
-This returns only notifications the host app posted. To read other apps' notifications, use `list_notifications` in [Notification Reply](#notification-reply), or [Notification Watch](#notification-watch) for a live feed.
+This returns only notifications the host app posted, except approvals and what clients show with [Ask](#ask). To read other apps' notifications, use `list_notifications` in [Notification Reply](#notification-reply), or [Notification Watch](#notification-watch) for a live feed.
+
+## Ask
+
+**Needs:** `POST_NOTIFICATIONS` on Android 13+, unless your app shows the questions itself.
+
+| Tool | What it does | Parameters |
+|------|--------------|------------|
+| `ask_user` | Ask the phone's user a question. They answer from a notification, with a button or in their own words. | `question` (required, up to 1000 characters)<br>`options` (array, up to 3 of 40 characters)<br>`wait_seconds` (0-55, default 50)<br>`expires_in_minutes` (1-60, default 10) |
+| `get_answer` | Wait for the answer to an earlier question | `question_id` (default: this client's newest)<br>`wait_seconds` (0-55, default 50) |
+| `cancel_question` | Take back a question that no longer needs an answer | `question_id` (required) |
+| `notify_user` | Show a notification that needs no answer | `title` (required, up to 100 characters)<br>`text` (up to 1000) |
+
+- Many MCP clients give up on a call after about a minute, so `ask_user` returns `status: waiting` before that and the client goes on with `get_answer`. The other statuses are `answered`, `dismissed`, `expired`, `cancelled` and `not_shown` (your app's screen went away and notifications are off). The result repeats the question.
+- A client sees only its own questions. Clients that share a token count as one. It can have 3 waiting (10 for all clients together), and ask 10 questions and send 10 messages in 5 minutes. The newest 10 messages stay on the phone, since Android drops an app's notifications past about 50. Answers are kept for an hour, in memory only: they go when the app's process ends.
+- Android shows three buttons on a notification, so with three options there is no "Reply…"; other words can then be typed only in your app.
+- Answering needs an unlocked phone.
+
+To show the questions in your own app, collect `UserQuestions.shared(context).pending`, call `answer(id, text)` or `dismiss(id)`, and call `setShownInApp(true)` while that screen is in front. Call `forget(label)` when you revoke a client or replace its token, so the next one with that label can't read the old answers. While `hasPending()` is true, refuse tools that tap, type or press notification buttons, or a model could answer its own question. The droid-mcp app does both.
 
 ## Device
 
@@ -569,7 +591,7 @@ By default both tools block loopback, private, link-local and similar addresses.
 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
-| `list_notifications` | Every active notification from any app, newest first. Ongoing ones (media players, running services) are skipped unless `include_ongoing` is true, and so is a bundle's summary ("3 new messages") while its messages show. `text` is the expanded body when the app provides one. | `limit` (1-100, default 20)<br>`package_name`<br>`include_ongoing` (default false) |
+| `list_notifications` | Every active notification from other apps, newest first. Ongoing ones (media players, running services) are skipped unless `include_ongoing` is true, and so is a bundle's summary ("3 new messages") while its messages show. `text` is the expanded body when the app provides one. | `limit` (1-100, default 20)<br>`package_name`<br>`include_ongoing` (default false) |
 | `list_notification_history` | Notifications from the last 24 hours, dismissed ones included, newest first. `is_showing` says whether one is still there. Only with `includeHistory` (see below). | `limit` (1-100, default 20)<br>`package_name`<br>`query` (in the title or text) |
 | `list_repliable_notifications` | Active notifications that have a free-form RemoteInput reply action | `limit` (1-100, default 20) |
 | `reply_to_notification` | Reply through a notification's RemoteInput action. Success means the PendingIntent fired, not that the app delivered the message. | `key` (required)<br>`text` (required) |
@@ -585,9 +607,14 @@ History is off by default. In the app it's Tools > "Keep notification history". 
 | Tool | What it does | Parameters |
 |------|--------------|------------|
 | `watch_notifications` | Register a filter on newly posted notifications; returns a `watch_id` | At least one of:<br>`package_name` (exact)<br>`sender_pattern` (substring of title)<br>`keyword` (substring of text, big text, sub text or ticker)<br>Optional:<br>`ttl_seconds` (60-86400, default 3600)<br>`fire_on_update` (default false) |
+| `wait_for_notification` | Wait for the next match and return it, on a new watch or an earlier one. `matched` is false when none came in time; call again with the `watch_id` to go on without missing any. | `watch_id`, or the filters of `watch_notifications`<br>`wait_seconds` (1-55, default 50) |
 | `unwatch_notifications` | Remove a watch. An unknown ID succeeds with `removed = false`. | `watch_id` (required) |
 | `list_notification_watches` | Active watches with remaining TTL | - |
 | `poll_notification_watch` | Notifications a watch matched, oldest first (up to 50 buffered per watch) | `watch_id` (required)<br>`clear` (default true) |
+
+`wait_for_notification` also returns updates of a notification that already matched, since chat apps add a person's next message to the one that is showing. Each wait keeps its watch for at least 10 minutes more, and a new wait with the same filter reuses the idle one. The host app's own notifications never match, and neither does the same message posted again.
+
+Android 15+ hides the title and text of notifications it considers sensitive (one-time codes, but others too) from apps like this one. `sender_pattern` can't match those; filter by `package_name` or `keyword` instead.
 
 Filters combine with AND, and substring matches ignore case. A watch fires once per notification key unless `fire_on_update` is set, and sees only notifications posted after it was registered. At most 50 watches can be active.
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A question a client asks the user: who asks, the answer field, the buttons -->
+    <string name="ask_title">%1$s 提问</string>
+    <string name="ask_your_answer">你的回答</string>
+    <string name="ask_other_answer">或自己填写</string>
+    <string name="ask_send">发送</string>
+    <string name="ask_dismiss">不回答</string>
+</resources>

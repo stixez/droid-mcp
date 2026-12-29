@@ -58,6 +58,18 @@ data class ElicitationResult(
 suspend fun elicit(message: String, requestedSchema: Map<String, Any>): ElicitationResult? =
     currentCoroutineContext()[ElicitationSink]?.request?.invoke(message, requestedSchema)
 
+/**
+ * The client whose call is running: a pairing label, `"primary"` for the main token, `"anonymous"`
+ * on a server without one. Null in-process and outside a [ToolRegistry] call. Use it to keep what
+ * one client started (a question, say) away from the others.
+ */
+suspend fun callingClient(): String? = currentCoroutineContext()[CallingClient]?.label
+
+/** Installed by [ToolRegistry] around a tool; see [callingClient]. */
+internal class CallingClient(val label: String?) : AbstractCoroutineContextElement(CallingClient) {
+    companion object Key : CoroutineContext.Key<CallingClient>
+}
+
 /** Installed by a transport around a tool call so [reportProgress] reaches the caller. */
 internal class ProgressSink(val sink: suspend (ProgressUpdate) -> Unit) : AbstractCoroutineContextElement(ProgressSink) {
     companion object Key : CoroutineContext.Key<ProgressSink>

@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.droidmcp.app.confirm.ApprovalScope
 import io.droidmcp.app.confirm.ConfirmationCenter
 import io.droidmcp.app.confirm.PendingConfirmation
+import io.droidmcp.app.confirm.QuestionDialogHost
 import io.droidmcp.app.ui.navigation.AppShell
 import io.droidmcp.app.ui.theme.ActivityTheme
 import io.droidmcp.app.ui.theme.AppTheme
@@ -90,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 }
                 startOnSetup?.let { AppShell(graph, startOnSetup = it) }
                 ConfirmationDialogHost(graph.confirmations)
+                QuestionDialogHost(graph.questions, graph.confirmations)
             }
         }
     }

@@ -42,7 +42,8 @@
     <string name="home_start_first">请先启动服务器。服务器开启后命令才能生效。</string>
     <string name="home_instruction_claude_code">在你电脑的终端中运行此命令。之后 Claude Code 在任何会话中都能使用这部手机。</string>
     <string name="home_instruction_codex">将此内容添加到你电脑上的 ~/.codex/config.toml。</string>
-    <string name="home_instruction_json">将此内容粘贴到客户端的 MCP 配置中，例如 Cursor 的 ~/.cursor/mcp.json。</string>
+    <string name="home_instruction_vscode">在 VS Code 的命令面板中运行“MCP: Open User Configuration”，然后将此内容添加到打开的 mcp.json。</string>
+    <string name="home_instruction_json">将此内容粘贴到客户端的 MCP 配置中。大多数客户端可以直接使用。</string>
     <string name="home_copy_command">复制命令</string>
     <string name="home_copy_config">复制配置</string>
     <string name="home_hide_token">隐藏令牌</string>

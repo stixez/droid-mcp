@@ -94,6 +94,7 @@
     <string name="group_guide">Zeigen und warten</string>
 
     <!-- Tool groups: notifications and media -->
+    <string name="group_ask">Fragen und Nachrichten an dich</string>
     <string name="group_notifications">Eigene Benachrichtigungen</string>
     <string name="group_notifications_reply">Alle Benachrichtigungen</string>
     <string name="group_notification_watch">Benachrichtigungen beobachten</string>

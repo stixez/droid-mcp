@@ -49,7 +49,8 @@
     <string name="home_start_first">Start the server first. The command works once it\'s on.</string>
     <string name="home_instruction_claude_code">Run this in a terminal on your computer. Claude Code can then use the phone in any session.</string>
     <string name="home_instruction_codex">Add this to ~/.codex/config.toml on your computer.</string>
-    <string name="home_instruction_json">Paste this into your client\'s MCP config, for example ~/.cursor/mcp.json for Cursor.</string>
+    <string name="home_instruction_vscode">In VS Code, run “MCP: Open User Configuration” from the Command Palette and add this to the mcp.json that opens.</string>
+    <string name="home_instruction_json">Paste this into your client\'s MCP config. Most clients take it as it is.</string>
     <string name="home_copy_command">Copy command</string>
     <string name="home_copy_config">Copy config</string>
     <string name="home_hide_token">Hide token</string>

@@ -57,7 +57,7 @@ It works over plain HTTP only. Over HTTPS a browser would warn about the phone's
 
 ## File links
 
-`create_download_link`, `create_upload_link` and `get_shared_item` return a temporary URL, so a file of any type or size travels outside the JSON messages. `command` in the result is a `curl` line for it, for a POSIX shell (Git Bash on Windows). It never contains the token but reads it from an environment variable, so set that before starting the client. The droid-mcp app has the command ready to copy, on Home and for each computer under Computers. Over HTTPS the line also uses the certificate the app's setup command saved as `~/droid-mcp.pem`.
+`create_download_link`, `create_upload_link` and `get_shared_item` return a temporary URL, so a file of any type or size travels outside the JSON messages. `create_download_link` also packs a folder or several files into one zip. `command` in the result is a `curl` line for it, for a POSIX shell (Git Bash on Windows). It never contains the token but reads it from an environment variable, so set that before starting the client. The droid-mcp app has the command ready to copy, on Home and for each computer under Computers. Over HTTPS the line also uses the certificate the app's setup command saved as `~/droid-mcp.pem`.
 
 ```bash
 export DROID_MCP_TOKEN='<the token this computer uses>'   # macOS, Linux, Git Bash

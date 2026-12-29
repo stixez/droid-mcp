@@ -26,10 +26,13 @@ import io.droidmcp.app.data.server.LocalNetwork
 import io.droidmcp.app.data.server.localNameTarget
 import io.droidmcp.app.data.server.NetworkAddress
 import io.droidmcp.app.data.server.ServerController
+import io.droidmcp.app.data.settings.AppSettings
 import io.droidmcp.app.data.settings.SettingsRepository
 import io.droidmcp.app.data.tools.ToolCatalog
 import io.droidmcp.app.service.McpNotificationListenerService
+import io.droidmcp.ask.UserQuestions
 import io.droidmcp.audit.RoomAuditSink
+import io.droidmcp.core.transport.TokenStore
 import io.droidmcp.notification.NotificationHistory
 import io.droidmcp.overlay.GuideOverlay
 import io.droidmcp.playback.NotificationListenerHolder
@@ -117,7 +120,15 @@ class AppGraph(app: Application) {
 
     val approvals = ApprovalPolicy(settings, appScope)
 
-    val confirmations = ConfirmationCenter(app, isAppInForeground = { foreground.isForeground.value }, policy = approvals)
+    /** What clients ask with `ask_user`: a dialog while the app is open, otherwise a notification. */
+    val questions = UserQuestions.shared(app)
+
+    val confirmations = ConfirmationCenter(
+        app,
+        isAppInForeground = { foreground.isForeground.value },
+        policy = approvals,
+        clientQuestion = questions::hasPending,
+    )
 
     // Home's banner says it while the app is open; the notification is for when it isn't.
     val updates = UpdateChecker(
@@ -180,6 +191,7 @@ class AppGraph(app: Application) {
         appScope.launch {
             foreground.isForeground.drop(1).collect { visible ->
                 if (visible) confirmations.onAppForegrounded() else confirmations.onAppBackgrounded()
+                questions.setShownInApp(visible)
             }
         }
         // Answer for <name>.local while the server is reachable over Wi-Fi. collectLatest stops the
@@ -195,14 +207,27 @@ class AppGraph(app: Application) {
                 withContext(Dispatchers.IO) { if (keep) NotificationHistory.start(app) else NotificationHistory.stop(app) }
             }
         }
-        // A guide on screen could cover an approval's details; take it down when one appears.
+        // Whoever gets a computer's name or the main token next must not read the answers to the old one's questions.
         appScope.launch {
-            confirmations.pending
-                .map { it.isNotEmpty() }
+            var before = emptyMap<String, String>()
+            server.currentSettings.map { it.clientTokens() }.distinctUntilChanged().collect { after ->
+                before.filter { (label, token) -> after[label] != token }.keys.forEach(questions::forget)
+                before = after
+            }
+        }
+        // A guide on screen could cover an approval's details or a question; take it down when one appears.
+        appScope.launch {
+            combine(confirmations.pending, questions.pending) { approvals, asked -> approvals.isNotEmpty() || asked.isNotEmpty() }
                 .distinctUntilChanged()
                 .collect { waiting -> if (waiting) GuideOverlay.shared(app).hide() }
         }
     }
+}
+
+/** Pure: every client label with the token it has now. */
+internal fun AppSettings.clientTokens(): Map<String, String> = buildMap {
+    token?.let { put(TokenStore.PRIMARY_LABEL, it) }
+    pairedComputers.forEach { put(it.name, it.token) }
 }
 
 private const val SHARE_STOP_MS = 5_000L

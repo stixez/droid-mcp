@@ -569,6 +569,21 @@ class ViewModelTest {
         answer.complete(true)
         assertThat(question.await()).isTrue()
         assertThat(center.hasPending()).isFalse()
+        assertThat(center.isAsking()).isFalse()
+    }
+
+    @Test fun `no tap while a client's question waits`() = runTest(dispatcher) {
+        var asked = true
+        val center = ConfirmationCenter(ContextWrapper(null), isAppInForeground = { true }, clientQuestion = { asked })
+        suspend fun tap() = runCatching { center.confirm(ToolCallRequest("reply_to_notification", emptyMap(), ToolAnnotations(), "Laptop")) }
+        assertThat(tap().exceptionOrNull()?.message).isEqualTo(ConfirmationCenter.BLOCKED_WHILE_PENDING)
+        // The Share screen doesn't show it, so it mustn't block touches there.
+        assertThat(center.isAsking()).isFalse()
+        asked = false
+        val allowed = async { tap() }
+        runCurrent()
+        center.answer(center.pending.value.single().id, allow = true)
+        assertThat(allowed.await().getOrNull()).isTrue()
     }
 
     @Test fun `approval policy remembers and forgets`() = runTest(dispatcher) {
