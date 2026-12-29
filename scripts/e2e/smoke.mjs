@@ -283,8 +283,10 @@ if (process.env.E2E_ADB && inbox) {
   const sms = spawnSync(process.env.E2E_ADB, ['emu', 'sms', 'send', '5550100', marker], { encoding: 'utf8' })
   check(sms.status === 0, 'the emulator receives an SMS')
   // As long as the inbox check below waits: on a slow CI machine the messaging app starts late.
-  const timeout = new Promise((resolve) => setTimeout(() => resolve(false), 60000))
+  let timer
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve(false), 60000) })
   const updated = await Promise.race([heard, timeout])
+  clearTimeout(timer) // or node stays up until it runs out
   abort.abort()
   check(updated, 'the subscriber gets notifications/resources/updated for the inbox')
   // The first update can come as the SMS arrives, before the messaging app files it in the inbox,
