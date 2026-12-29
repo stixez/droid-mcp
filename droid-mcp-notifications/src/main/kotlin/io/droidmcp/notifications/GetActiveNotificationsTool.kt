@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import io.droidmcp.core.*
+import io.droidmcp.core.support.OwnNotifications
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -14,6 +15,8 @@ import java.util.*
  * No permissions required. KNOWN LIMITATION: this only returns notifications posted by the MCP
  * host app itself. Cross-app access needs a `NotificationListenerService` — use `list_notifications` in
  * `droid-mcp-notifications-reply` (or `droid-mcp-notification-watch` for a live feed).
+ *
+ * Leaves out what clients put on the screen themselves ([OwnNotifications.EXTRA_CLIENT_TEXT]).
  *
  * Result keys: `notifications` (list of maps with `id`, `tag`, `package_name`, `title`, `text`,
  * `timestamp`, `is_ongoing`, `is_foreground_service`), `count`, and a `note` describing the limitation.
@@ -54,6 +57,7 @@ class GetActiveNotificationsTool(private val context: Context) : McpTool {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
 
         val notifications = activeNotifications
+            .filterNot { it.notification.extras.getBoolean(OwnNotifications.EXTRA_CLIENT_TEXT) }
             .take(limit)
             .map { sbn ->
                 val notification = sbn.notification

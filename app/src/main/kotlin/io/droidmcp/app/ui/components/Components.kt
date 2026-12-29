@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -21,11 +22,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -150,7 +154,10 @@ fun CodeBlock(text: String, modifier: Modifier = Modifier, wrap: Boolean = false
 
 enum class BannerTone { Info, Attention, Error }
 
-/** A one-line nudge with an optional action, e.g. "2 permissions missing · Review". */
+/**
+ * A short nudge with an optional action, e.g. "2 permissions missing · Review". With two buttons they
+ * go below the text, which would otherwise get only half the width.
+ */
 @Composable
 fun Banner(
     text: String,
@@ -168,24 +175,66 @@ fun Banner(
         BannerTone.Error -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = container, contentColor = content) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(vertical = 10.dp),
-            )
+        val buttons: @Composable () -> Unit = {
             if (dismissLabel != null) {
                 TextButton(onClick = onDismiss) { Text(dismissLabel, color = content.copy(alpha = 0.75f)) }
             }
             if (actionLabel != null) {
                 TextButton(onClick = onAction) { Text(actionLabel, color = content) }
+            }
+        }
+        val below = dismissLabel != null && actionLabel != null
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 10.dp, bottom = if (below) 2.dp else 10.dp),
+                )
+                if (!below) buttons()
+            }
+            if (below) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { buttons() }
+            }
+        }
+    }
+}
+
+/**
+ * One choice out of a few short labels. Each is as wide as its text, and the row scrolls when they
+ * don't fit (large text), so no label is ever cut.
+ */
+@Composable
+fun ChoiceTabs(labels: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .horizontalScroll(rememberScrollState())
+            .selectableGroup(),
+    ) {
+        labels.forEachIndexed { index, label ->
+            val chosen = index == selected
+            Box(
+                Modifier
+                    .clip(CircleShape)
+                    .background(if (chosen) MaterialTheme.colorScheme.primary else Color.Transparent)
+                    .selectable(selected = chosen, role = Role.Tab, onClick = { onSelect(index) })
+                    .heightIn(min = 48.dp)
+                    .padding(horizontal = 13.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (chosen) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
             }
         }
     }

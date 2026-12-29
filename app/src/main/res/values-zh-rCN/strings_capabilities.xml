@@ -12,7 +12,7 @@
 
     <!-- Essentials -->
     <string name="cap_notifications_title">通知</string>
-    <string name="cap_notifications_description">显示服务器何时开启，并在客户端发送、删除或更改内容前先询问你。</string>
+    <string name="cap_notifications_description">显示服务器何时开启，并在客户端发送、删除或更改内容前先询问你。也会显示 AI 的提问和消息。</string>
     <string name="cap_screen_control_title">屏幕控制</string>
     <string name="cap_screen_control_description">让客户端读取屏幕内容，并替你点按、输入和滚动。</string>
     <string name="cap_background_title">在后台保持运行</string>

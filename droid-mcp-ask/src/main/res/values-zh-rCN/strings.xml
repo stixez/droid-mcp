@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="droid_mcp_ask_reply">回复…</string>
+    <string name="droid_mcp_ask_reply_hint">你的回答</string>
+    <string name="droid_mcp_ask_sent">回答已发送</string>
+    <string name="droid_mcp_ask_public_question">有一个问题在等你回答</string>
+    <string name="droid_mcp_ask_public_question_text">解锁后查看</string>
+    <string name="droid_mcp_ask_public_message">来自你的 AI 的消息</string>
+    <string name="droid_mcp_ask_channel_questions">提问</string>
+    <string name="droid_mcp_ask_channel_questions_description">你的 AI 向你提问并等待回答</string>
+    <string name="droid_mcp_ask_channel_messages">来自你的 AI 的消息</string>
+    <string name="droid_mcp_ask_channel_messages_description">你的 AI 告诉你一些事，例如任务已完成</string>
+    <string name="droid_mcp_ask_client_any">一个已连接的客户端</string>
+</resources>

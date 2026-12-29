@@ -7,7 +7,7 @@ import io.droidmcp.core.PermissionHelper
 import io.droidmcp.core.ResourceProvider
 
 /**
- * Provider for the calendar tool module. Wires up [ReadCalendarTool], [SearchEventsTool],
+ * Provider for the calendar tool module. Wires up [ReadCalendarTool], [SearchEventsTool], [FindFreeTimeTool],
  * [ListCalendarsTool], [CreateEventTool], [UpdateEventTool] and [DeleteEventTool], which read/write events via
  * `CalendarContract`.
  *
@@ -23,6 +23,7 @@ object CalendarTools {
     fun all(context: Context): List<McpTool> = buildList {
         add(ReadCalendarTool(context))
         add(SearchEventsTool(context))
+        add(FindFreeTimeTool(context))
         add(ListCalendarsTool(context))
         if (PermissionHelper.hasPermissions(context, listOf(Manifest.permission.WRITE_CALENDAR))) {
             add(CreateEventTool(context))

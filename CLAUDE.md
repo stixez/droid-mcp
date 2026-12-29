@@ -1,6 +1,6 @@
 # droid-mcp
 
-Android MCP SDK (175+ phone capabilities as tools, one module per area) plus `:app`, an installable "MCP server for your phone". Tools serve on-device models (in-process) and desktop MCP clients (HTTP server on the phone).
+Android MCP SDK (180+ phone capabilities as tools, one module per area) plus `:app`, an installable "MCP server for your phone". Tools serve on-device models (in-process) and desktop MCP clients (HTTP server on the phone).
 
 ## Quick reference
 
@@ -30,7 +30,7 @@ Android MCP SDK (175+ phone capabilities as tools, one module per area) plus `:a
 - Don't request permissions from library code; host apps own the permission UX
 - Don't use `SmsManager.getDefault()`; use `context.getSystemService()` on API 31+
 - Don't require media permissions for File API access on API 33+
-- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules, `pairingRequest` who gets the pairing page), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the `content://`-only rule of `ShareReceiver`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
+- Don't loosen a security check without saying so in the PR: Origin/token/header checks (`HttpTransport.isLegacy` decides who skips the header rules, `pairingRequest` who gets the pairing page), the numbers `make_call` refuses, `PathValidator`, the web SSRF guard, the `send_intent` action and URI allowlists, `ShellPolicy.RECOMMENDED`, the `run_shell` allowlist rules, password-field refusal in `get_text_around_cursor`, the lock check in `AnswerReceiver`, the `content://`-only rule of `ShareReceiver`, the app's VPN filter (`acceptConnectionsOn`), the `DUMP` permission on the debug-only `E2eReceiver`. The model is in `docs/SECURITY.md`
 
 ## Adding a tool module
 
@@ -57,6 +57,7 @@ Android MCP SDK (175+ phone capabilities as tools, one module per area) plus `:a
 - **Live resources:** `ServerController` sends `notifyResourceUpdated` for the notifications and SMS resources from `NotificationListenerBus.changes` and `SmsTools.observeInbox`
 - **Approvals:** `ConfirmationCenter` is the `ToolCallConfirmer`: an in-app dialog when visible, otherwise a notification. "Always" is saved, "1 hour" is memory only (`ApprovalPolicy`). `ConfirmationCenter.ALWAYS_ASK` (`make_call`) asks on every call, whatever the settings
 - **Share menu:** `ShareActivity` (exported, any app can start it) hands the intent to `ShareReceiver` in `droid-mcp-share`, which copies into the private `SharedInbox`. It reads only `content://` addresses of other apps, and only with a grant from the sender: without one, media is refused and the user is asked about the rest; keep it that way, or an app could make us copy our own files to where clients fetch them. The copy runs in the ViewModel: the access to the files ends with the activity
+- **Questions from clients:** `ask_user` (module `droid-mcp-ask`) keeps questions in `UserQuestions`, in memory. `QuestionDialogHost` shows them while MainActivity is in front, otherwise they are notifications (`setShownInApp`). `ConfirmationCenter.hasPending` counts them, so screen control is refused while one waits; keep it that way, or a model answers itself. `AppGraph` drops a client's questions when its token goes or changes (`clientTokens`). Notifications with one client's words carry `OwnNotifications.EXTRA_CLIENT_TEXT`, and the listing tools leave them out. The module's notification text is in its own `res/values*`, translated like the app's
 - **Tool sets:** `ToolPreset` (Computers) saves the tools it covers at that moment as a chosen list; it names catalog group ids, never `calls`
 - **Browser pairing:** `BrowserPairing` (core) serves a page without a token only while its window is open, never over HTTPS; `ComputersViewModel` opens and closes it. Keep the checks in `HttpTransport.pairingRequest` and the limits on pages
 - **Notification history:** off by default; `AppGraph` starts and stops `NotificationHistory` with the setting, and stopping deletes the file

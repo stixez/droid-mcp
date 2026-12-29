@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="droid_mcp_ask_reply">Responder…</string>
+    <string name="droid_mcp_ask_reply_hint">Tu respuesta</string>
+    <string name="droid_mcp_ask_sent">Respuesta enviada</string>
+    <string name="droid_mcp_ask_public_question">Una pregunta te espera</string>
+    <string name="droid_mcp_ask_public_question_text">Desbloquea para leerla</string>
+    <string name="droid_mcp_ask_public_message">Un mensaje de tu IA</string>
+    <string name="droid_mcp_ask_channel_questions">Preguntas</string>
+    <string name="droid_mcp_ask_channel_questions_description">Tu IA te pregunta algo y espera la respuesta</string>
+    <string name="droid_mcp_ask_channel_messages">Mensajes de tu IA</string>
+    <string name="droid_mcp_ask_channel_messages_description">Tu IA te avisa de algo, por ejemplo de que una tarea ha terminado</string>
+    <string name="droid_mcp_ask_client_any">Un cliente conectado</string>
+</resources>

@@ -45,7 +45,8 @@
     <string name="home_start_first">Starte zuerst den Server. Der Befehl funktioniert, sobald er läuft.</string>
     <string name="home_instruction_claude_code">Führe das in einem Terminal auf deinem Computer aus. Claude Code kann das Handy dann in jeder Sitzung nutzen.</string>
     <string name="home_instruction_codex">Füge das auf deinem Computer in ~/.codex/config.toml ein.</string>
-    <string name="home_instruction_json">Füge das in die MCP-Konfiguration deines Clients ein, zum Beispiel ~/.cursor/mcp.json für Cursor.</string>
+    <string name="home_instruction_vscode">Führe in VS Code über die Befehlspalette „MCP: Open User Configuration“ aus und füge das in die geöffnete mcp.json ein.</string>
+    <string name="home_instruction_json">Füge das in die MCP-Konfiguration deines Clients ein. Die meisten Clients nehmen es so an.</string>
     <string name="home_copy_command">Befehl kopieren</string>
     <string name="home_copy_config">Konfiguration kopieren</string>
     <string name="home_hide_token">Token verbergen</string>

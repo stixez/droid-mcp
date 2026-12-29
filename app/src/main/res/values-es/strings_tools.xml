@@ -98,6 +98,7 @@
     <string name="group_guide">Señalar y esperar</string>
 
     <!-- Tool groups: notifications and media -->
+    <string name="group_ask">Preguntas y mensajes para ti</string>
     <string name="group_notifications">Notificaciones propias</string>
     <string name="group_notifications_reply">Todas las notificaciones</string>
     <string name="group_notification_watch">Vigilar notificaciones</string>

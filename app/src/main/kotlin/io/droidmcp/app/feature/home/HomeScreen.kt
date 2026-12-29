@@ -15,6 +15,7 @@ import android.content.Intent
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,9 +54,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,6 +83,7 @@ import io.droidmcp.app.ui.grant.rememberGrantLauncher
 import io.droidmcp.app.ui.components.FingerprintRow
 import io.droidmcp.app.ui.components.Banner
 import io.droidmcp.app.ui.components.BannerTone
+import io.droidmcp.app.ui.components.ChoiceTabs
 import io.droidmcp.app.ui.components.CodeBlock
 import io.droidmcp.app.ui.components.ScreenScaffold
 import io.droidmcp.app.ui.components.StatusDot
@@ -360,12 +359,14 @@ private fun StatusHero(state: HomeState, onToggle: () -> Unit, onServeHere: () -
             when (status) {
                 is ServerStatus.Running, is ServerStatus.Paused -> OutlinedButton(
                     onClick = onToggle,
+                    border = BorderStroke(1.dp, content.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
                 ) { Text(stringResource(R.string.home_stop_server), color = content) }
                 ServerStatus.Starting -> OutlinedButton(
                     onClick = onToggle,
+                    border = BorderStroke(1.dp, content.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp),
@@ -392,19 +393,14 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
             Text(stringResource(R.string.home_connect_title), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(16.dp))
 
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                ClientKind.entries.forEachIndexed { index, kind ->
-                    SegmentedButton(
-                        selected = state.client == kind,
-                        onClick = { onIntent(HomeIntent.SelectClient(kind)) },
-                        shape = SegmentedButtonDefaults.itemShape(index, ClientKind.entries.size),
-                        icon = {},
-                    ) { Text(kind.label, maxLines = 1) }
-                }
-            }
+            ChoiceTabs(
+                labels = ClientKind.entries.map { it.label },
+                selected = state.client.ordinal,
+                onSelect = { onIntent(HomeIntent.SelectClient(ClientKind.entries[it])) },
+            )
 
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // USB only: the server can't be reached over Wi-Fi, so don't offer it.
+            // USB only: the server can't be reached over Wi-Fi, so there is nothing to choose.
+            if (state.routes.size > 1) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 state.routes.forEach { route ->
                     FilterChip(
                         selected = state.route == route,
@@ -548,6 +544,7 @@ private fun ConnectCard(state: HomeState, onIntent: (HomeIntent) -> Unit) {
 private fun instructionFor(state: HomeState): Int = when (state.client) {
     ClientKind.ClaudeCode -> R.string.home_instruction_claude_code
     ClientKind.Codex -> R.string.home_instruction_codex
+    ClientKind.VsCode -> R.string.home_instruction_vscode
     ClientKind.Json -> R.string.home_instruction_json
 }
 

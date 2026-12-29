@@ -12,7 +12,7 @@
 
     <!-- Essentials -->
     <string name="cap_notifications_title">Benachrichtigungen</string>
-    <string name="cap_notifications_description">Zeigt an, wann der Server läuft, und fragt dich, bevor ein Client etwas sendet, löscht oder ändert.</string>
+    <string name="cap_notifications_description">Zeigt an, wann der Server läuft, und fragt dich, bevor ein Client etwas sendet, löscht oder ändert. Zeigt auch Fragen und Nachrichten deiner KI.</string>
     <string name="cap_screen_control_title">Bildschirmsteuerung</string>
     <string name="cap_screen_control_description">Lässt Clients lesen, was auf dem Bildschirm ist, und für dich tippen, schreiben und scrollen.</string>
     <string name="cap_background_title">Im Hintergrund weiterlaufen</string>

@@ -133,6 +133,8 @@ class ComputersViewModel(
             ComputersIntent.CopyJson -> currentState.showingConnection?.let {
                 emit(ComputersEffect.Copy(it.jsonConfig(), Strings.get(R.string.computers_copied_config)))
             }
+            ComputersIntent.CopyAdbForward ->
+                emit(ComputersEffect.Copy(ConnectionInfo.adbForwardCommand(currentState.port), Strings.get(R.string.home_copied_adb)))
             is ComputersIntent.CopySetup -> currentState.takeIf { it.canSetUpInOneLine }
                 ?.let { setupCommand(it.showingConnection, it.certificate, intent.shell) }?.let {
                 emit(ComputersEffect.Copy(it, Strings.get(R.string.computers_copied_command)))

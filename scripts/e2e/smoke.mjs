@@ -167,6 +167,36 @@ check(qr.content.some((c) => c.type === 'image'), 'generate_qr_code returns an i
   check(gone.status === 410, `a deleted file is gone (${gone.status})`)
 }
 
+// A folder and several files as one zip.
+{
+  const folder = `/sdcard/Download/droid-mcp-e2e-zip-${Date.now()}`
+  await use('write_file', { path: `${folder}/a.txt`, content: 'first', create_dirs: true })
+  await use('write_file', { path: `${folder}/sub/b.txt`, content: 'second', create_dirs: true })
+  const down = await use('create_download_link', { path: folder })
+  check(down.file_count === 2 && down.skipped === 0 && down.file_name.endsWith('.zip'), 'create_download_link offers a folder as a zip')
+  const auth = { authorization: `Bearer ${token}` }
+  const zip = Buffer.from(await (await fetch(down.url, { headers: auth })).arrayBuffer())
+  check(zip.length === down.size_bytes && zip.includes('first') && zip.includes('second'), `downloads the zip (${zip.length} bytes)`)
+  const rest = await fetch(down.url, { headers: { ...auth, range: 'bytes=100-' } })
+  check(rest.status === 206 && Buffer.from(await rest.arrayBuffer()).equals(zip.subarray(100)), 'a broken zip download can be resumed')
+  await use('delete_file', { path: `${folder}/sub/b.txt` })
+  check((await fetch(down.url, { headers: auth })).status === 410, 'a zip with a deleted file is gone')
+  await use('delete_file', { path: folder, recursive: true })
+}
+
+// Questions for the user. Nobody answers here, so it's asked, found again and taken back.
+{
+  const asked = await use('ask_user', { question: 'droid-mcp e2e?', options: ['Yes', 'No'], wait_seconds: 0 })
+  check(asked.status === 'waiting' && asked.answer === null, 'ask_user returns while nobody has answered')
+  check((await use('get_answer', { wait_seconds: 1 })).question_id === asked.question_id, 'get_answer finds the question')
+  check((await use('cancel_question', { question_id: asked.question_id })).cancelled, 'cancel_question takes it back')
+  check((await use('get_answer', { question_id: asked.question_id })).status === 'cancelled', 'and get_answer says so')
+  check((await use('notify_user', { title: 'droid-mcp e2e' })).shown, 'notify_user shows a notification')
+}
+
+const free = await use('find_free_time', { start_date: '2030-01-07', day_start: '09:00', day_end: '17:00' })
+check(Array.isArray(free.slots) && Array.isArray(free.all_day_events), `find_free_time finds ${free.count} gaps`)
+
 // A document another app saved, which Android 11+ hides without "All files" access.
 if (process.env.E2E_DOCUMENT) {
   const { files } = await use('search_downloads', { query: process.env.E2E_DOCUMENT })
@@ -252,7 +282,8 @@ if (process.env.E2E_ADB && inbox) {
   const marker = `droid-mcp e2e ${Date.now()}`
   const sms = spawnSync(process.env.E2E_ADB, ['emu', 'sms', 'send', '5550100', marker], { encoding: 'utf8' })
   check(sms.status === 0, 'the emulator receives an SMS')
-  const timeout = new Promise((resolve) => setTimeout(() => resolve(false), 20000))
+  // As long as the inbox check below waits: on a slow CI machine the messaging app starts late.
+  const timeout = new Promise((resolve) => setTimeout(() => resolve(false), 60000))
   const updated = await Promise.race([heard, timeout])
   abort.abort()
   check(updated, 'the subscriber gets notifications/resources/updated for the inbox')

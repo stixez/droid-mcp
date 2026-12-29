@@ -13,7 +13,7 @@
 
     <!-- Essentials -->
     <string name="cap_notifications_title">Notifications</string>
-    <string name="cap_notifications_description">Shows when the server is on, and asks you before a client sends, deletes or changes something.</string>
+    <string name="cap_notifications_description">Shows when the server is on, and asks you before a client sends, deletes or changes something. Also shows questions and messages from your AI.</string>
     <string name="cap_screen_control_title">Screen control</string>
     <string name="cap_screen_control_description">Lets clients read what is on screen and tap, type and scroll for you.</string>
     <string name="cap_background_title">Keep running in the background</string>
